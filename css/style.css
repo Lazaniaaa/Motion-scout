@@ -176,6 +176,7 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 
 /* my cards dialog */
 .modal-narrow { width: min(560px, calc(100vw - 24px)); }
+.modal-share { width: min(780px, calc(100vw - 24px)); }
 .cards-filter, .cards-row select {
   min-height: 38px; padding: 6px 10px; font: 600 16px/1 var(--f-cond); color: var(--text);
   background: rgba(1, 14, 31, 0.7); border: 1px solid var(--line);
@@ -715,6 +716,20 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .cd-sound input { accent-color: var(--pink); width: 16px; height: 16px; margin: 0; }
 .cd-clip-status { flex-basis: 100%; margin: 4px 0 0; min-height: 1.2em; font-size: 13px; color: var(--muted); }
 .cd-rec-canvas { position: fixed; left: -10000px; top: 0; pointer-events: none; }
+/* after the countdown: "Motion is live · Build your deck" */
+.cd-live { border-color: var(--cyan); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 22px rgba(122, 253, 253, 0.28); }
+.cd-live .cd-open { text-decoration: none; }
+.cd-live .cd-dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+.cd-live .cd-mini { min-width: 0; }
+
+/* ---------- share a deck as an image ---------- */
+.lineup-total .btn-share { margin-left: auto; }
+.share-prev { display: grid; place-items: center; min-height: 160px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #020a18; border: 1px solid var(--line); }
+.share-prev img { display: block; width: 100%; height: auto; }
+.share-tip { margin: 10px 0 0; font-size: 14px; }
+.share-actions { flex-wrap: wrap; }
+.share-actions .btn[disabled] { opacity: 0.45; cursor: default; }
+.share-status { margin: 0; padding: 0 20px 16px; min-height: 1.2em; font-size: 14px; }
 .cd-dlg.cd-in .cd-date { animation: cdDate 1.2s ease-out both; }
 .cd-dlg.cd-in .cd-unit { animation: cdIn 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(var(--i) * 130ms + 150ms); }
 .cd-unit b.tick { animation: cdTick 0.45s ease-out; }

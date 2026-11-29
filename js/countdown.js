@@ -1,11 +1,25 @@
 /* Countdown to Motion's 11.30.2026 drop (00:00 UTC, 30 Nov): a small floating pill, and a big countdown when you click it.
- * Self-contained: builds its own elements. Gone once the moment has passed. */
+ * When it reaches zero the pill turns into "Motion is live · Build your deck", shown for a week.
+ * Self-contained: builds its own elements. */
 (function () {
   'use strict';
-  var TARGET = Date.UTC(2026, 10, 30, 0, 0, 0);
-  var SS_HIDE = 'motionScout.countdownHidden.v1';
-  if (Date.now() >= TARGET || !document.body) return;
-  try { if (window.sessionStorage.getItem(SS_HIDE)) return; } catch (e) { /* storage unavailable: show it */ }
+  var TARGET = Date.UTC(2026, 10, 30, 0, 0, 0), LIVE_UNTIL = TARGET + 7 * 864e5;
+  var SS_HIDE = 'motionScout.countdownHidden.v1', SS_HIDE_LIVE = 'motionScout.liveHidden.v1';
+  function hidden(k) { try { return !!window.sessionStorage.getItem(k); } catch (e) { return false; } }
+  function hide(k) { try { window.sessionStorage.setItem(k, '1'); } catch (e) { /* hide for this page only */ } }
+  // "Motion is live" pill: the deck builder link, and the game's site.
+  function livePill() {
+    if (!document.body || Date.now() >= LIVE_UNTIL || hidden(SS_HIDE_LIVE) || document.querySelector('.cd-live')) return;
+    var p = document.createElement('div');
+    p.className = 'cd-float cd-live';
+    p.innerHTML = '<a class="cd-open" href="#build"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">Motion is live</span><span class="cd-mini">Build your deck →</span></a>' +
+      '<button type="button" class="cd-hide" aria-label="Hide">×</button>';
+    p.querySelector('.cd-hide').addEventListener('click', function () { hide(SS_HIDE_LIVE); p.remove(); });
+    document.body.appendChild(p);
+  }
+  if (!document.body) return;
+  if (Date.now() >= TARGET) { livePill(); return; }
+  if (hidden(SS_HIDE)) return;
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function left() {
@@ -59,6 +73,8 @@
       clearInterval(timer);
       mini.textContent = 'It’s time';
       dlg.querySelector('.cd-kicker').textContent = '@motiongame_ · it’s time';
+      setTimeout(function () { if (!dlg.open) { pill.remove(); livePill(); } }, 4000); // the live pill takes over
+      dlg.addEventListener('close', function () { if (pill.parentNode) { pill.remove(); livePill(); } });
     }
   }
 
@@ -69,7 +85,7 @@
     void dlg.offsetWidth; dlg.classList.add('cd-in');
   });
   pill.querySelector('.cd-hide').addEventListener('click', function () {
-    try { window.sessionStorage.setItem(SS_HIDE, '1'); } catch (e) { /* hide for this page only */ }
+    hide(SS_HIDE);
     pill.remove();
   });
   // Backdrop click and the × close it (app.js handles [data-close] and backdrop clicks; this works without it too).

@@ -145,6 +145,14 @@
 
   // Motion's public leaderboard has names and ranks only. Names are matched to X handles
   // through js/creators-data.js (generated from data/creators.csv).
+  // First field of `names` that holds a number in [lo, hi] (whole numbers for stars), else null.
+  function pickNum(r, names, lo, hi) {
+    for (var i = 0; i < names.length; i++) {
+      var v = r[names[i]];
+      if (v != null && v !== '' && isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi) return hi === 8 ? Math.round(Number(v)) : Number(v);
+    }
+    return null;
+  }
   function loadOfficial() {
     var url = state.cfg.officialUrl;
     if (!url || !window.fetch) { state.officialError = 'not configured'; rebuild(); return; }
@@ -159,7 +167,9 @@
           var name = String(r.name), c = byName[name.toLowerCase()];
           var key = (c && (c.x || c.name) || name).toLowerCase();
           return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: c && c.x ? c.x : null,
-            position: Math.round(Number(r.position)), delta: Math.round(num(r.delta)) };
+            position: Math.round(Number(r.position)), delta: Math.round(num(r.delta)),
+            // Not in the API yet: picked up automatically if Motion adds a creator's stars or score.
+            stars: pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8), score: pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9) };
         }).sort(function (a, b) { return a.position - b.position; });
         if (!rows.length) throw new Error('the leaderboard is empty');
         state.official = { asOf: j.asOf || j.capturedAt || '', rows: rows };
@@ -174,6 +184,8 @@
   function buildBoard() {
     if (!state.official) return null;
     var rows = state.official.rows, N = rows.length, bands = state.cfg.starBands;
+    var withScore = rows.filter(function (r) { return r.score != null; }).length;
+    var hasScores = withScore >= N * 0.8, topScore = hasScores ? Math.max.apply(null, rows.map(function (r) { return r.score || 0; }).concat([1])) : 1;
     var statsBy = {};
     (state.stats ? state.stats.creators : []).forEach(function (c) { statsBy[c.key] = c; });
     var list = rows.map(function (r) {
@@ -186,9 +198,10 @@
         key: r.key, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
         avatar: r.id ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(r.id) + '.jpg' : null,
         position: r.position, delta: r.delta,
-        stars: mineStars(r.key) || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
-        starsFrom: mineStars(r.key) ? 'yours' : (s && s.stars != null ? 'game' : null),
-        points: Math.round(1000 * (N - r.position + 1) / N),
+        stars: mineStars(r.key) || r.stars || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
+        starsFrom: mineStars(r.key) ? 'yours' : (r.stars || (s && s.stars != null)) ? 'game' : null,
+        // real scores when Motion publishes them (scaled so the top creator = 1,000), else value from rank
+        points: hasScores ? Math.round(1000 * (r.score || 0) / topScore) : Math.round(1000 * (N - r.position + 1) / N), score: r.score,
         platforms: s ? s.platforms : [], x: x, yt: yt,
         perPost: x && x.posts > 0 ? x.views / x.posts : null
       };
@@ -217,7 +230,7 @@
       .map(function (c) { return c.handle; });
     // "at lock" only if the base snapshot is within 8 hours before the lock (snapshots come every 4 hours)
     var baseAt = base ? Date.parse(base.t) : null;
-    return { list: list, extra: extra, N: N, lock: lock, baseT: base ? base.t : null, sinceLock: !!(base && baseAt <= lock.getTime() && lock.getTime() - baseAt <= 8 * 3600e3) };
+    return { list: list, extra: extra, N: N, hasScores: hasScores, lock: lock, baseT: base ? base.t : null, sinceLock: !!(base && baseAt <= lock.getTime() && lock.getTime() - baseAt <= 8 * 3600e3) };
   }
 
   function rebuild() {
@@ -328,6 +341,7 @@
       : state.onlyMine ? 'Picking only from creators you have cards of, with each card’s Score Boost.'
       : 'Picking from everyone: your cards add their boosts, the rest count as Common 1×.';
     state.lastPicks = lu.error ? [] : lu.picks.map(function (p) { return p.c.key; });
+    state.lastLu = lu.error ? null : lu;
     if (lu.error) { $('lineup-body').innerHTML = '<div class="empty">' + esc(lu.error) + '</div>'; return; }
     $('lineup-body').innerHTML = '<div class="lineup-picks">' +
       lu.picks.map(function (p) {
@@ -339,8 +353,9 @@
             (useCards && r ? ' · ' + esc(rarityLabel(r)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
         '</button>';
       }).join('') + '</div>' +
-      '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span><span>Deck value <b>' + fInt(lu.score) + '</b></span></div>' +
-      '<p class="lineup-note muted">Motion doesn’t publish creator scores, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ' +
+      '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span><span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
+        (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
+      '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
       'Tournament boost limits aren’t checked here.</p>';
   }
@@ -467,7 +482,8 @@
     var head = '<div class="ml-head"><h3>My lineup this week</h3>' +
       '<span class="ml-actions"><button type="button" class="btn btn-ghost" id="ml-use"><span>Use this draft</span></button>' +
       '<button type="button" class="btn btn-ghost" id="ml-edit"><span>Pick creators</span></button>' +
-      (picks.length ? '<button type="button" class="btn btn-ghost" id="ml-clear"><span>Clear</span></button>' : '') + '</span></div>';
+      (picks.length ? '<button type="button" class="btn btn-ghost" id="ml-clear"><span>Clear</span></button>' : '') +
+      (picks.length && MS.shareCard ? '<button type="button" class="btn btn-pink" data-share="mine"><span>Share as image</span></button>' : '') + '</span></div>';
     if (!picks.length) {
       el.innerHTML = '<div class="card-cut ml-box">' + head + notes + '<p class="muted">Track the five you submitted: see how their official ranks move through the week, from Monday’s lock to Friday’s results. Saved in this browser.</p></div>';
       return;
@@ -503,6 +519,82 @@
       '<div class="cfg-actions"><button type="button" class="btn btn-pink" data-close><span>Done</span></button></div>';
     syncPickerLimit();
     dlg.showModal();
+  }
+  /* ---------- share a deck as an image (js/share-card.js draws it) ---------- */
+  function sharePick(c, boost) {
+    var r = myCards[c.key] && myCards[c.key].r;
+    return { name: c.name, handle: c.handle, avatar: c.avatar, position: c.position,
+      stars: c.stars != null ? c.stars : c.estStars, predicted: c.stars == null, rarity: r || null, boost: r ? boost || state.cfg.cardBoosts[r] : null };
+  }
+  function shareDeck(kind) {
+    var b = state.board, day = new Date(state.official.asOf || Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    if (kind === 'draft') {
+      var lu = state.lastLu;
+      if (!lu) return null;
+      return { title: 'My Motion deck', sub: '≤' + lu.cap + '★ star cap · official ranks of ' + day,
+        picks: lu.picks.map(function (p) { return sharePick(p.c, p.boost); }),
+        totals: [['Deck value', fInt(lu.score)], ['Stars', (lu.usesPredicted ? '≈' : '') + lu.stars + '/' + lu.cap]],
+        note: lu.usesPredicted ? '≈ stars estimated from rank until the game shows them' : '',
+        tweet: 'My Motion deck: ' + lu.picks.map(function (p) { return '@' + p.c.handle; }).join(' ') + '\n\nBuilt with motion-scout.vercel.app #Mogathon' };
+    }
+    var by = {};
+    b.list.forEach(function (c) { by[c.key] = c; });
+    var picks = state.lineup.map(function (k) { return by[k]; }).filter(Boolean);
+    if (!picks.length) return null;
+    var valueAt = function (pos) { return Math.round(1000 * (b.N - pos + 1) / b.N); };
+    var bst = function (c) { var m = myCards[c.key]; return m && m.r ? state.cfg.cardBoosts[m.r] || 1 : 1; };
+    var now = 0, then = 0, same = 0, moved = picks.some(function (c) { return c.basePos; });
+    picks.forEach(function (c) { now += valueAt(c.position) * bst(c); if (c.basePos) { then += valueAt(c.basePos) * bst(c); same += valueAt(c.position) * bst(c); } });
+    var ch = same - then, stars = picks.reduce(function (a, c) { return a + (c.stars != null ? c.stars : c.estStars); }, 0);
+    return { title: 'My lineup this week', sub: 'Official ranks of ' + day + (b.sinceLock ? ' · change since Monday’s lock' : ''),
+      picks: picks.map(function (c) { return sharePick(c); }),
+      totals: moved ? [['Since lock', (ch >= 0 ? '+' : '−') + fInt(Math.abs(ch))], ['Deck value', fInt(now)]] : [['Deck value', fInt(now)], ['Stars', '≈' + stars]],
+      note: picks.some(function (c) { return c.stars == null; }) ? '≈ stars estimated from rank until the game shows them' : '',
+      tweet: 'My Motion lineup this week: ' + picks.map(function (c) { return '@' + c.handle; }).join(' ') + '\n\nTracking it on motion-scout.vercel.app #Mogathon' };
+  }
+  var shareBlob = null;
+  function openShare(kind) {
+    var deck = shareDeck(kind), dlg = $('share-dlg');
+    if (!deck || !dlg) return;
+    shareBlob = null;
+    var canFile = false;
+    try { canFile = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })); } catch (e) { canFile = false; }
+    var canCopy = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
+    dlg.innerHTML = '<div class="modal-head"><h2 id="share-title">Share your deck</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
+      '<div class="modal-body"><div class="share-prev" id="share-prev"><span class="muted">Drawing the card…</span></div>' +
+      '<p class="muted share-tip">X can’t attach an image from a link: save or copy the card, then add it to your post.</p></div>' +
+      '<div class="cfg-actions share-actions">' +
+        (canFile ? '<button type="button" class="btn btn-pink" data-share-do="share" disabled><span>Share…</span></button>' : '') +
+        '<button type="button" class="btn ' + (canFile ? 'btn-ghost' : 'btn-pink') + '" data-share-do="save" disabled><span>Save image</span></button>' +
+        (canCopy ? '<button type="button" class="btn btn-ghost" data-share-do="copy" disabled><span>Copy image</span></button>' : '') +
+        '<a class="btn btn-ghost" target="_blank" rel="noopener" href="https://x.com/intent/post?text=' + encodeURIComponent(deck.tweet) + '"><span>Post on X</span></a>' +
+      '</div><p class="share-status muted" id="share-status" aria-live="polite"></p>';
+    dlg.showModal();
+    MS.shareCard.draw(deck).then(function (cv) {
+      cv.toBlob(function (blob) {
+        if (!blob) { $('share-status').textContent = 'Couldn’t draw the card in this browser.'; return; }
+        shareBlob = blob;
+        var url = URL.createObjectURL(blob);
+        $('share-prev').innerHTML = '<img src="' + url + '" alt="Your deck as a card: ' + esc(deck.picks.map(function (p) { return '@' + p.handle; }).join(', ')) + '">';
+        Array.prototype.forEach.call(dlg.querySelectorAll('[data-share-do]'), function (x) { x.disabled = false; });
+      }, 'image/png');
+    }).catch(function () { $('share-status').textContent = 'Couldn’t draw the card. Please try again.'; });
+  }
+  function shareAction(what) {
+    if (!shareBlob) return;
+    var name = 'motion-deck.png', st = $('share-status');
+    if (what === 'save') {
+      var a = document.createElement('a'), url = URL.createObjectURL(shareBlob);
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      st.textContent = 'Saved ' + name + '.';
+    } else if (what === 'copy') {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': shareBlob })])
+        .then(function () { st.textContent = 'Copied. Paste it into your post.'; }, function () { st.textContent = 'Couldn’t copy here. Use Save image instead.'; });
+    } else if (what === 'share') {
+      navigator.share({ files: [new File([shareBlob], name, { type: 'image/png' })], text: 'Built with motion-scout.vercel.app #Mogathon' })
+        .catch(function () { /* closed the share sheet */ });
+    }
   }
   function syncPickerLimit() {
     var full = state.lineup.length >= 5;
@@ -1910,6 +2002,10 @@
     if (t.closest('#memes-retry')) { memes.error = null; loadMemes(true); return; }
     if (t.closest('#ml-use')) { if (state.lastPicks.length) { state.lineup = state.lastPicks.slice(0, 5); saveLineup(); } return; }
     if (t.closest('#ml-edit')) { openLineupPicker(); return; }
+    var shb = t.closest('[data-share]');
+    if (shb) { openShare(shb.dataset.share); return; }
+    var shd = t.closest('[data-share-do]');
+    if (shd) { shareAction(shd.dataset.shareDo); return; }
     if (t.closest('#ml-clear')) { state.lineup = []; saveLineup(); return; }
     if (t.closest('#cards-search-clear')) {
       var f = $('cards-filter'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.focus();
