@@ -88,6 +88,38 @@
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   var COND = '"Barlow Condensed", "Arial Narrow", sans-serif', HEAD = 'Anton, Impact, sans-serif';
+  /* Big glowing text is drawn once into a small canvas (a sprite) per text, look and blur level, then copied:
+   * shadows and blur filters on 200px text are too slow to redraw 30 times a second while recording. */
+  var SPR = {};
+  function sprite(s, size, color, glow, glowBlur, blur, spacing) {
+    blur = blur > 14 ? Math.round(blur / 2) * 2 : Math.round(blur);
+    var key = s + '|' + size + '|' + color + '|' + glow + '|' + glowBlur + '|' + blur + '|' + (spacing || 0);
+    if (SPR[key]) return SPR[key];
+    var c = document.createElement('canvas'), x = c.getContext('2d'), m;
+    if (blur > 0) {
+      var base = sprite(s, size, color, glow, glowBlur, 0, spacing);
+      m = blur * 3;
+      c.width = base.width + 2 * m; c.height = base.height + 2 * m;
+      x.filter = 'blur(' + blur + 'px)'; x.drawImage(base, m, m);
+      c.ax = base.ax + m; c.ay = base.ay + m;
+    } else {
+      var font = '400 ' + size + 'px ' + HEAD;
+      x.font = font;
+      if (spacing && 'letterSpacing' in x) x.letterSpacing = spacing + 'px';
+      var mt = x.measureText(s), w = mt.width, asc = mt.actualBoundingBoxAscent || size * 0.9, desc = mt.actualBoundingBoxDescent || size * 0.1;
+      m = Math.ceil(glowBlur * 1.3 + 6);
+      c.width = Math.ceil(w + 2 * m); c.height = Math.ceil(asc + desc + 2 * m);
+      x.font = font; // resizing the canvas resets its state
+      if (spacing && 'letterSpacing' in x) x.letterSpacing = spacing + 'px';
+      x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+      if (glowBlur) { x.shadowColor = glow; x.shadowBlur = glowBlur; }
+      x.fillText(s, m, m + asc);
+      c.ax = m + (w - (spacing && 'letterSpacing' in x ? spacing : 0)) / 2; c.ay = m + asc; // anchor: center of the text, on the baseline
+    }
+    SPR[key] = c;
+    return c;
+  }
+  function drawSprite(ctx, sp, x, y) { ctx.drawImage(sp, x - sp.ax, y - sp.ay); }
   function backdrop(ctx, W, H) {
     ctx.globalAlpha = 1; ctx.filter = 'none'; ctx.shadowBlur = 0;
     ctx.fillStyle = '#020a18'; ctx.fillRect(0, 0, W, H);
@@ -104,11 +136,8 @@
     if (p <= 0) return;
     ctx.save();
     ctx.globalAlpha = p;
-    ctx.translate(x, y); ctx.scale(1.7 - 0.7 * p, 1.7 - 0.7 * p);
-    if (p < 1) ctx.filter = 'blur(' + (14 * (1 - p)).toFixed(1) + 'px)';
-    ctx.fillStyle = color; ctx.font = '400 ' + size + 'px ' + HEAD;
-    ctx.shadowColor = glow; ctx.shadowBlur = 44;
-    text(ctx, s, 0, 0, spacing || 0);
+    ctx.translate(x, y - size * 0.38); ctx.scale(1.7 - 0.7 * p, 1.7 - 0.7 * p); // grows around the middle of the word
+    drawSprite(ctx, sprite(s, size, color, glow, 44, 14 * (1 - p), spacing), 0, size * 0.38);
     ctx.restore();
   }
   var CLIP_UNITS = [['d', 'DAYS'], ['h', 'HOURS'], ['m', 'MINUTES'], ['s', 'SECONDS']];
@@ -120,11 +149,15 @@
     ctx.fillStyle = '#93A6C4'; ctx.font = '700 22px ' + COND;
     text(ctx, '@MOTIONGAME_ · COUNTDOWN', W / 2, 118, 7);
 
-    var dp = ease(el / 1200);
-    ctx.globalAlpha = dp * fade; ctx.fillStyle = '#FF3977'; ctx.font = '400 96px ' + HEAD;
-    ctx.shadowColor = 'rgba(255,57,119,0.55)'; ctx.shadowBlur = 40;
-    text(ctx, '11.30.2026', W / 2, 232, 96 * (0.6 - 0.52 * dp));
-    ctx.shadowBlur = 0;
+    // the date, letter by letter (each a cached glowing sprite) so the spacing can shrink in
+    var dp = ease(el / 1200), DATE = '11.30.2026', sp = 96 * (0.6 - 0.52 * dp);
+    ctx.globalAlpha = dp * fade; ctx.font = '400 96px ' + HEAD;
+    var ws = DATE.split('').map(function (ch) { return ctx.measureText(ch).width; });
+    var dx = W / 2 - (ws.reduce(function (a, b) { return a + b; }, 0) + sp * (ws.length - 1)) / 2;
+    DATE.split('').forEach(function (ch, i) {
+      drawSprite(ctx, sprite(ch, 96, '#FF3977', 'rgba(255,57,119,0.55)', 40, 0), dx + ws[i] / 2, 232);
+      dx += ws[i] + sp;
+    });
 
     var gap = 278, size = 210, y = 488;
     CLIP_UNITS.forEach(function (u, i) {
@@ -140,10 +173,7 @@
       ctx.globalAlpha = p * (0.3 + 0.7 * k) * fade;
       ctx.translate(x, y - size * 0.38 - size * 0.16 * (1 - k));
       ctx.scale(1.7 - 0.7 * p, 1.7 - 0.7 * p);
-      if (p < 1 || fade < 1) ctx.filter = 'blur(' + (14 * (1 - p) + 18 * (1 - fade)).toFixed(1) + 'px)';
-      ctx.fillStyle = '#FFFFFF'; ctx.font = '400 ' + size + 'px ' + HEAD;
-      ctx.shadowColor = 'rgba(122,253,253,0.4)'; ctx.shadowBlur = 44;
-      ctx.fillText(v, 0, size * 0.38);
+      drawSprite(ctx, sprite(v, size, '#FFFFFF', 'rgba(122,253,253,0.4)', 44, 14 * (1 - p) + 18 * (1 - fade)), 0, size * 0.38);
       ctx.restore();
       ctx.globalAlpha = p * fade; ctx.fillStyle = '#93A6C4'; ctx.font = '700 22px ' + COND;
       text(ctx, u[1], x, y + 48, 6);
@@ -215,6 +245,16 @@
         ? Promise.all([document.fonts.load('400 100px Anton'), document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('400 20px Barlow'), document.fonts.load('500 20px Barlow')])
         : Promise.resolve();
       fonts.catch(function () { /* draw with fallback fonts */ }).then(function () {
+        // Draw the whole clip once on a spare canvas first, so every sprite is ready before recording starts,
+        // and wait until that drawing has really finished (reading a pixel waits for it), or the first
+        // recorded second would stall.
+        var wcv = document.createElement('canvas'), wctx, warm = {};
+        wcv.width = 16; wcv.height = 9; wctx = wcv.getContext('2d'); // tiny: only the sprites matter, the frames themselves are thrown away
+        for (var e = 0; e <= sec * 1000; e += 33) c.draw(wctx, W, H, e, warm, sec);
+        try { wctx.getImageData(0, 0, 1, 1); } catch (err) { /* only a wait */ }
+        setTimeout(begin, 60);
+      });
+      function begin() {
         var stream = cv.captureStream(30), chunks = [], last = {}, timer, start;
         if (ac) stream = new MediaStream(stream.getVideoTracks().concat(dest.stream.getAudioTracks()));
         var rec = new MediaRecorder(stream, { mimeType: REC, videoBitsPerSecond: 8000000, audioBitsPerSecond: 192000 });
@@ -226,6 +266,7 @@
           stream.getTracks().forEach(function (tr) { tr.stop(); });
           if (ac) ac.close().catch(function () { /* already closed */ });
           cv.remove();
+          SPR = {};
           setBusy(false);
           if (!blob || !blob.size) { status.textContent = 'Couldn’t record the clip. Please try again.'; return; }
           var mp4 = /mp4/.test(REC), a = document.createElement('a'), url = URL.createObjectURL(blob);
@@ -246,7 +287,7 @@
         if (ac) { if (ac.resume) ac.resume(); c.sound(ac, dest, sec); }
         rec.start(250);
         timer = setInterval(frame, 1000 / 30);
-      });
+      }
     }
     dlg.addEventListener('click', function (e) {
       var b = e.target.closest('[data-clip]');
