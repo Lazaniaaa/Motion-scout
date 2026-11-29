@@ -721,6 +721,11 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .cd-live .cd-open { text-decoration: none; }
 .cd-live .cd-dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .cd-live .cd-mini { min-width: 0; }
+.cd-live-title { font-size: clamp(32px, 6.4vw, 56px); text-transform: uppercase; letter-spacing: 0.04em; }
+.cd-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 22px; margin: 0; }
+.cd-build { display: inline-block; padding: 12px 22px; font-size: 16px; text-decoration: none; }
+.cd-post { padding: 7px 14px; font: 700 14px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; color: var(--cyan); border: 1.5px solid var(--cyan); border-radius: 999px; }
+.cd-post:hover { color: #010E1F; background: var(--cyan); }
 
 /* ---------- share a deck as an image ---------- */
 .lineup-total .btn-share { margin-left: auto; }
