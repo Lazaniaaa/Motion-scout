@@ -2,7 +2,7 @@
 
 A community tool for the **Motion Mogathon**: Motion's official leaderboard, each creator's numbers from X and YouTube, and a deck builder for any star cap.
 
-> Community tool for the Motion Mogathon by @NotYur. Not affiliated with Motion.
+> Community tool for the Motion Mogathon by @NotYur. Updates: [@MotionScout](https://x.com/MotionScout) on X. Not affiliated with Motion.
 
 ## What you get
 

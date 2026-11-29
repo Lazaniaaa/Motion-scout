@@ -535,7 +535,7 @@
         picks: lu.picks.map(function (p) { return sharePick(p.c, p.boost); }),
         totals: [['Deck value', fInt(lu.score)], ['Stars', (lu.usesPredicted ? '≈' : '') + lu.stars + '/' + lu.cap]],
         note: lu.usesPredicted ? '≈ stars estimated from rank until the game shows them' : '',
-        tweet: 'My Motion deck: ' + lu.picks.map(function (p) { return '@' + p.c.handle; }).join(' ') + '\n\nBuilt with motion-scout.vercel.app #Mogathon' };
+        tweet: 'My Motion deck: ' + lu.picks.map(function (p) { return '@' + p.c.handle; }).join(' ') + '\n\nBuilt with motion-scout.vercel.app by @MotionScout #Mogathon' };
     }
     var by = {};
     b.list.forEach(function (c) { by[c.key] = c; });
@@ -550,7 +550,7 @@
       picks: picks.map(function (c) { return sharePick(c); }),
       totals: moved ? [['Since lock', (ch >= 0 ? '+' : '−') + fInt(Math.abs(ch))], ['Deck value', fInt(now)]] : [['Deck value', fInt(now)], ['Stars', '≈' + stars]],
       note: picks.some(function (c) { return c.stars == null; }) ? '≈ stars estimated from rank until the game shows them' : '',
-      tweet: 'My Motion lineup this week: ' + picks.map(function (c) { return '@' + c.handle; }).join(' ') + '\n\nTracking it on motion-scout.vercel.app #Mogathon' };
+      tweet: 'My Motion lineup this week: ' + picks.map(function (c) { return '@' + c.handle; }).join(' ') + '\n\nTracking it on motion-scout.vercel.app by @MotionScout #Mogathon' };
   }
   var shareBlob = null;
   function openShare(kind) {
@@ -592,7 +592,7 @@
       navigator.clipboard.write([new ClipboardItem({ 'image/png': shareBlob })])
         .then(function () { st.textContent = 'Copied. Paste it into your post.'; }, function () { st.textContent = 'Couldn’t copy here. Use Save image instead.'; });
     } else if (what === 'share') {
-      navigator.share({ files: [new File([shareBlob], name, { type: 'image/png' })], text: 'Built with motion-scout.vercel.app #Mogathon' })
+      navigator.share({ files: [new File([shareBlob], name, { type: 'image/png' })], text: 'Built with motion-scout.vercel.app by @MotionScout #Mogathon' })
         .catch(function () { /* closed the share sheet */ });
     }
   }
