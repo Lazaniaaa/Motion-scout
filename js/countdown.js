@@ -12,7 +12,9 @@
     if (!document.body || Date.now() >= LIVE_UNTIL || hidden(SS_HIDE_LIVE) || document.querySelector('.cd-live')) return;
     var p = document.createElement('div');
     p.className = 'cd-float cd-live';
-    p.innerHTML = '<a class="cd-open" href="#build"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">Motion is live</span><span class="cd-mini">Build your deck →</span></a>' +
+    // 30 Nov 2026 is a Monday: on that day (UTC) it says so, afterwards just "Motion is live"
+    var lbl = Date.now() < TARGET + 864e5 ? 'It’s Motion Monday' : 'Motion is live';
+    p.innerHTML = '<a class="cd-open" href="#build"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">' + lbl + '</span><span class="cd-mini">Build your deck →</span></a>' +
       '<button type="button" class="cd-hide" aria-label="Hide">×</button>';
     p.querySelector('.cd-hide').addEventListener('click', function () { hide(SS_HIDE_LIVE); p.remove(); });
     document.body.appendChild(p);
@@ -71,8 +73,8 @@
     }
     if (t.done) {
       clearInterval(timer);
-      mini.textContent = 'It’s time';
-      dlg.querySelector('.cd-kicker').textContent = '@motiongame_ · it’s time';
+      mini.textContent = 'It’s Motion Monday';
+      dlg.querySelector('.cd-kicker').textContent = '@motiongame_ · it’s Motion Monday';
       setTimeout(function () { if (!dlg.open) { pill.remove(); livePill(); } }, 4000); // the live pill takes over
       dlg.addEventListener('close', function () { if (pill.parentNode) { pill.remove(); livePill(); } });
     }
