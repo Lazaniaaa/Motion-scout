@@ -1,0 +1,268 @@
+/* Vercel function: cards locked in Motion tournament lineups (GET /api/locks).
+ *
+ * Everything here is public: Motion's tournament API (no login) and the Fluent blockchain.
+ *   - When someone submits a lineup, the LineupRegistry contract locks those cards in their wallet
+ *     and writes one LineupSubmitted event plus one LineupEntryAdded event per card (with its stars).
+ *   - Locked cards can't be moved or sold. The lock ends only when the lineup is replaced by a new
+ *     one (LineupSuperseded), cancelled by Motion (LineupCancelled) or released after the prizes
+ *     are paid (LineupReleased). So: locked = cards in lineups that have none of those three events.
+ *   - Supply is read from the Cards contract (totalSupply per card), so it follows mints and burns.
+ * The CDN keeps the answer for 2 minutes.
+ */
+'use strict';
+
+const RPC = 'https://rpc.fluent.xyz';
+const API = 'https://motion.game/api';
+const REGISTRY = '0x9a9256355D69E0dB16771a8F34E5eA8cF52BA8E6'; // LineupRegistry (proxy)
+const CARDS = '0xbA02b13aEA8930af9F49d1dAD8c3aC2615FF6778'; // Cards, ERC-1155 (proxy)
+// The registry went live at block 20802060. Before 22200000 there were only Motion's test tournaments
+// (19-26 Nov 2026), all released, so nothing from then is still locked (checked 30 Nov 2026).
+const FROM_BLOCK = 22200000;
+const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
+const TOPIC = {
+  submitted: '0x45a0b6dabeebf675c1d564df79875f2b396a68b5db56796d2a7413f88f9d54b4',
+  entry: '0xa092efd5bc44aa1ac34ab4a2e82a72ea45322e6976ee169cd86d22cb2e6f9b19',
+  superseded: '0x038518b9bb7e748bcf6cce93f519891d1a5be4b7f1683f9efab6bfe8cdd13731',
+  cancelled: '0x9a72a600d6135466db9aca1b149a9b5b5e7a18ff7eb7f8bbab6290629c71db7f',
+  released: '0xcdf478a33feb32a0c2c4207320a5d9116ac5a54301cd39bd4f2d2fb0a5f7a417'
+};
+const RARITY = ['common', 'rare', 'epic', 'legendary']; // on-chain values 1..4
+const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
+
+/* ---------- keccak-256 (for card token ids), small and dependency-free ---------- */
+const M64 = (1n << 64n) - 1n;
+const RC = [0x1n, 0x8082n, 0x800000000000808an, 0x8000000080008000n, 0x808bn, 0x80000001n, 0x8000000080008081n,
+  0x8000000000008009n, 0x8an, 0x88n, 0x80008009n, 0x8000000an, 0x8000808bn, 0x800000000000008bn, 0x8000000000008089n,
+  0x8000000000008003n, 0x8000000000008002n, 0x8000000000000080n, 0x800an, 0x800000008000000an, 0x8000000080008081n,
+  0x8000000000008080n, 0x80000001n, 0x8000000080008008n];
+const ROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14];
+function rotl(v, n) { return n ? ((v << BigInt(n)) | (v >> BigInt(64 - n))) & M64 : v; }
+function keccakF(s) {
+  for (let r = 0; r < 24; r++) {
+    const C = [];
+    for (let x = 0; x < 5; x++) C[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
+    for (let x = 0; x < 5; x++) { const D = C[(x + 4) % 5] ^ rotl(C[(x + 1) % 5], 1); for (let y = 0; y < 25; y += 5) s[x + y] ^= D; }
+    const B = new Array(25);
+    for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(s[x + 5 * y], ROT[x + 5 * y]);
+    for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) s[x + 5 * y] = B[x + 5 * y] ^ ((~B[(x + 1) % 5 + 5 * y] & M64) & B[(x + 2) % 5 + 5 * y]);
+    s[0] ^= RC[r];
+  }
+}
+function keccak256(hex) { // hex string in, 0x-hex out
+  const bytes = Buffer.from(hex.replace(/^0x/, ''), 'hex'), rate = 136;
+  const p = new Uint8Array(Math.ceil((bytes.length + 1) / rate) * rate);
+  p.set(bytes); p[bytes.length] = 0x01; p[p.length - 1] |= 0x80;
+  const s = new Array(25).fill(0n);
+  for (let o = 0; o < p.length; o += rate) {
+    for (let i = 0; i < rate / 8; i++) { let v = 0n; for (let k = 7; k >= 0; k--) v = (v << 8n) | BigInt(p[o + i * 8 + k]); s[i] ^= v; }
+    keccakF(s);
+  }
+  let out = '';
+  for (let i = 0; i < 4; i++) { let v = s[i]; for (let k = 0; k < 8; k++) { out += Number(v & 0xffn).toString(16).padStart(2, '0'); v >>= 8n; } }
+  return '0x' + out;
+}
+
+/* ---------- ids ---------- */
+const word = (hex) => hex.replace(/^0x/, '').toLowerCase().padStart(64, '0');
+// a talent's id (a UUID) is stored on-chain as its 16 bytes followed by zeros
+const talentHash = (uuid) => '0x' + uuid.replace(/-/g, '').toLowerCase().padEnd(64, '0');
+function uuidOf(hash) {
+  const h = hash.replace(/^0x/, '').toLowerCase();
+  if (!/^0{32}$/.test(h.slice(32))) return null;
+  return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-');
+}
+// Cards.tokenIdFor: keccak256(abi.encode(talentIdHash, uint8 rarity, uint16 cardVersion))
+const tokenIdFor = (hash, rarity, version) => keccak256(word(hash) + word(rarity.toString(16)) + word(version.toString(16)));
+
+/* ---------- network ---------- */
+async function getJson(url, init) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(12000) }, init, { headers: Object.assign({ 'User-Agent': UA, Accept: 'application/json' }, init && init.headers) }));
+      if (!r.ok) throw new Error(url.split('?')[0] + ' HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); }
+  }
+  throw last;
+}
+async function rpc(method, params) {
+  const j = await getJson(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  if (j.error) throw new Error('rpc ' + method + ': ' + (j.error.message || JSON.stringify(j.error)));
+  return j.result;
+}
+async function pool(items, size, fn) {
+  const out = new Array(items.length);
+  for (let i = 0; i < items.length; i += size) {
+    const part = await Promise.all(items.slice(i, i + size).map(fn));
+    part.forEach((v, k) => { out[i + k] = v; });
+  }
+  return out;
+}
+
+// all lineup events of the registry from FROM_BLOCK to `latest`, in ranges the RPC accepts
+async function lineupLogs(latest, from) {
+  const ranges = [];
+  for (let f = from || FROM_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
+  const topics = [[TOPIC.submitted, TOPIC.entry, TOPIC.superseded, TOPIC.cancelled, TOPIC.released]];
+  const parts = await pool(ranges, 6, (r) => rpc('eth_getLogs', [{ address: REGISTRY, topics, fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]));
+  return [].concat.apply([], parts).filter((l) => !l.removed);
+}
+
+// Cards.totalSupplyBatch(uint256[]) for many token ids
+async function supplies(ids, block) { // read at the same block as the events, so the two always match
+  const out = {};
+  const batches = [];
+  for (let i = 0; i < ids.length; i += 150) batches.push(ids.slice(i, i + 150));
+  await pool(batches, 4, async (b) => {
+    const data = '0x77954ac2' + word('20') + word(b.length.toString(16)) + b.map(word).join('');
+    const res = (await rpc('eth_call', [{ to: CARDS, data }, '0x' + block.toString(16)])).replace(/^0x/, '');
+    const n = parseInt(res.slice(64, 128), 16);
+    if (n !== b.length) throw new Error('totalSupplyBatch returned ' + n + ' values for ' + b.length + ' ids');
+    b.forEach((id, i) => { out[id] = parseInt(res.slice(128 + i * 64, 192 + i * 64), 16); });
+  });
+  return out;
+}
+
+async function talents() { // Motion's global creator leaderboard: ids, names, stars, scores
+  const rows = [];
+  for (let offset = 0, guard = 0; offset != null && guard < 10; guard++) {
+    const j = await getJson(API + '/analytics/leaderboards/global?limit=100&offset=' + offset);
+    (j.results || []).forEach((r) => rows.push(r));
+    offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+  }
+  return rows;
+}
+
+/* ---------- the count ---------- */
+async function build(opts) {
+  opts = opts || {};
+  const [latestHex, tours, board] = await Promise.all([
+    rpc('eth_blockNumber', []),
+    getJson(API + '/tournaments/all'),
+    talents()
+  ]);
+  const latest = opts.to || parseInt(latestHex, 16);
+  const [logs, head] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false])]);
+
+  // 1. every lineup and its cards, then drop the ones that were replaced, cancelled or released
+  const lineups = {}; // lineupId -> { tournament, owner, cards, stars, entries: [], end }
+  const get = (id) => lineups[id] || (lineups[id] = { entries: [], end: null });
+  logs.forEach((l) => {
+    const t0 = l.topics[0], d = (l.data || '0x').replace(/^0x/, '');
+    if (t0 === TOPIC.submitted) {
+      const L = get(l.topics[1]);
+      L.submitted = true; L.tournament = l.topics[2].toLowerCase(); L.owner = '0x' + l.topics[3].slice(26).toLowerCase();
+      // data: lineupSlot, submissionNonce, lockedUntil, totalCards, totalStarScore, lineupHash, digest, signer
+      L.lockedUntil = parseInt(d.slice(128, 192), 16); L.cards = parseInt(d.slice(192, 256), 16); L.stars = parseInt(d.slice(256, 320), 16);
+    } else if (t0 === TOPIC.entry) {
+      // topics: lineupId, tokenId, talentIdHash; data: amount, rarity, starScore
+      get(l.topics[1]).entries.push({ token: '0x' + word(l.topics[2]), talent: l.topics[3].toLowerCase(),
+        amount: parseInt(d.slice(0, 64), 16), rarity: parseInt(d.slice(64, 128), 16), stars: parseInt(d.slice(128, 192), 16) });
+    } else if (t0 === TOPIC.superseded) get(l.topics[1]).end = 'superseded';
+    else if (t0 === TOPIC.cancelled) get(l.topics[1]).end = 'cancelled';
+    else if (t0 === TOPIC.released) get(l.topics[1]).end = 'released';
+  });
+
+  // 2. creators: Motion's list first, then anyone who shows up only on-chain
+  const byHash = {};
+  const people = board.map((r) => {
+    const p = { id: r.talentId, name: r.talentName, stars: r.starScore != null ? r.starScore : null, rank: r.rank || null,
+      score: r.score != null ? Math.round(r.score * 10) / 10 : null, supply: [0, 0, 0, 0], locked: [0, 0, 0, 0], picks: 0, lineupStars: null };
+    byHash[talentHash(r.talentId)] = p;
+    return p;
+  });
+  const person = (hash) => {
+    if (!byHash[hash]) { const id = uuidOf(hash) || hash; byHash[hash] = { id, name: null, stars: null, rank: null, score: null, supply: [0, 0, 0, 0], locked: [0, 0, 0, 0], picks: 0, lineupStars: null }; people.push(byHash[hash]); }
+    return byHash[hash];
+  };
+
+  // 3. token ids: version-1 cards of every creator, plus any card that appears in a lineup
+  const tokens = {}; // tokenId -> { hash, rarity }
+  Object.keys(byHash).forEach((h) => { for (let r = 1; r <= 4; r++) tokens[tokenIdFor(h, r, 1)] = { hash: h, rarity: r }; });
+
+  // 4. tournaments and what is locked in each
+  const tourById = {};
+  const tourList = (Array.isArray(tours) ? tours : []).map((t) => {
+    const o = { id: t.tournamentId.toLowerCase(), label: t.label, status: t.status, opensAt: t.lineupOpensAt, locksAt: t.lineupLocksAt,
+      startsAt: t.startsAt, endsAt: t.endsAt, lineupSize: t.lineupSize, maxLineupsPerOwner: t.maxLineupsPerOwner,
+      constraints: t.constraints || null, entryFee: t.entryFee, lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0,
+      cards: 0, byRarity: [0, 0, 0, 0], avgStars: null };
+    tourById[o.id] = o;
+    return o;
+  });
+  const owners = {};
+  const lockedNow = [0, 0, 0, 0];
+  let starsSum = {};
+  Object.keys(lineups).forEach((id) => {
+    const L = lineups[id];
+    if (!L.submitted) return; // entries without their lineup event: cannot happen in one tx, ignore to be safe
+    let T = tourById[L.tournament];
+    if (!T) { // a tournament Motion's list no longer shows: count it only if it still holds cards
+      if (L.end) return;
+      T = tourById[L.tournament] = { id: L.tournament, label: null, status: 'unlisted', lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0, cards: 0, byRarity: [0, 0, 0, 0], avgStars: null };
+      tourList.push(T);
+    }
+    if (L.end === 'superseded') { T.replaced++; return; }
+    if (L.end === 'cancelled') { T.cancelled++; return; }
+    if (L.end === 'released') { T.released++; return; }
+    T.lineups++;
+    (owners[T.id] = owners[T.id] || {})[L.owner] = 1;
+    (starsSum[T.id] = starsSum[T.id] || []).push(L.stars);
+    const seen = {};
+    L.entries.forEach((e) => {
+      const p = person(e.talent), r = e.rarity - 1;
+      if (r < 0 || r > 3) return;
+      if (!tokens[e.token]) tokens[e.token] = { hash: e.talent, rarity: e.rarity };
+      p.locked[r] += e.amount; lockedNow[r] += e.amount;
+      T.cards += e.amount; T.byRarity[r] += e.amount;
+      if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; }
+      if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
+    });
+  });
+  tourList.forEach((T) => {
+    T.owners = Object.keys(owners[T.id] || {}).length;
+    const s = starsSum[T.id];
+    T.avgStars = s && s.length ? Math.round(10 * s.reduce((a, b) => a + b, 0) / s.length) / 10 : null;
+  });
+
+  // 5. supply of every card
+  const sup = await supplies(Object.keys(tokens), latest);
+  const supplyNow = [0, 0, 0, 0];
+  Object.keys(tokens).forEach((id) => {
+    const t = tokens[id], n = sup[id] || 0;
+    person(t.hash).supply[t.rarity - 1] += n; supplyNow[t.rarity - 1] += n;
+  });
+
+  // 6. Motion's own entrant count, as a cross-check for the page
+  await pool(tourList.filter((T) => T.label), 4, async (T) => {
+    try { T.entrantsApi = (await getJson(API + '/tournaments/' + T.id + '/entrant-count')).entrantCount; } catch (e) { T.entrantsApi = null; }
+  });
+
+  return {
+    asOf: new Date(parseInt(head.timestamp, 16) * 1000).toISOString(),
+    block: latest,
+    supply: supplyNow,
+    locked: lockedNow,
+    rarities: RARITY,
+    tournaments: tourList.sort((a, b) => Date.parse(a.startsAt || 0) - Date.parse(b.startsAt || 0)),
+    creators: people.filter((p) => p.name || p.locked.some(Boolean)).map((p) => ({
+      id: p.id, name: p.name, stars: p.stars, rank: p.rank, score: p.score, supply: p.supply, locked: p.locked, picks: p.picks, lineupStars: p.lineupStars
+    })),
+    source: { chain: 'Fluent mainnet', registry: REGISTRY, cards: CARDS, api: API }
+  };
+}
+
+module.exports = async function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const out = await build();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
+    res.status(200).json(out);
+  } catch (e) {
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');
+    res.status(503).json({ error: 'could not read the locks right now', detail: String(e && e.message || e).slice(0, 200) });
+  }
+};
+module.exports._test = { keccak256, tokenIdFor, talentHash, uuidOf, build };

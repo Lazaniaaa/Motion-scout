@@ -1,0 +1,196 @@
+/* Locks tab: how many copies of each card are locked in tournament lineups (data: /api/locks).
+ * The numbers come from the Fluent blockchain through api/locks.js; this file only draws them.
+ */
+(function () {
+  'use strict';
+  var MS = window.MotionScout = window.MotionScout || {};
+  var host = location.hostname;
+  var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/locks' : 'https://motion-scout.vercel.app/api/locks';
+  var REFRESH = 120000;
+  var RAR = ['common', 'rare', 'epic', 'legendary'];
+  var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
+  var LS_VIEW = 'motionScout.locks.v1';
+
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null, tick = null;
+  var view = { rarity: 'all', sort: 'pct', dir: -1 };
+  try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.sort) view = saved; } catch (e) {}
+  function saveView() { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }
+
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
+  function pct(a, b) { return b > 0 ? a / b * 100 : 0; }
+  function fPct(p) { return p >= 10 || p === 0 ? Math.round(p) + '%' : p.toFixed(1) + '%'; }
+  function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+  function span(ms) { // 3d 4h · 4h 12m · 12m
+    ms = Math.max(0, ms);
+    var d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+    return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
+  }
+  function when(iso) {
+    var d = new Date(iso);
+    return d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' your time';
+  }
+  function day(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+
+  /* ---------- data ---------- */
+  function load(force) {
+    if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
+    loading = true;
+    fetch(URL, { cache: 'no-store' }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
+    }).then(function (j) {
+      if (!j || !Array.isArray(j.creators) || !Array.isArray(j.tournaments)) throw new Error('unexpected answer');
+      data = j; error = null; loadedAt = Date.now();
+    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); });
+  }
+
+  // the tournament to show: the next one that hasn't ended, else the latest
+  function current() {
+    var now = Date.now(), list = data.tournaments.filter(function (t) { return t.label; });
+    var live = list.filter(function (t) { return Date.parse(t.endsAt) > now; });
+    return live[0] || list[list.length - 1] || null;
+  }
+  function phase(t) {
+    var now = Date.now();
+    if (now < Date.parse(t.opensAt)) return { key: 'soon', text: 'Lineups open in ' + span(Date.parse(t.opensAt) - now), sub: 'Opens ' + when(t.opensAt) + '. Nobody can submit before that.' };
+    if (now < Date.parse(t.locksAt)) return { key: 'open', text: 'Lineups open · lock in ' + span(Date.parse(t.locksAt) - now), sub: 'Players can still change their lineup until ' + when(t.locksAt) + '. Numbers move until then.' };
+    if (now < Date.parse(t.endsAt)) return { key: 'running', text: 'Lineups locked · ends in ' + span(Date.parse(t.endsAt) - now), sub: 'Final lineups. Cards stay locked until Motion pays out the prizes.' };
+    return { key: 'done', text: 'Tournament over', sub: 'Cards unlock once Motion pays out the prizes.' };
+  }
+
+  /* ---------- drawing ---------- */
+  function head(t) {
+    var ph = phase(t), c = t.constraints || {}, totalSupply = sum(data.supply), totalLocked = sum(data.locked);
+    var rules = [t.lineupSize + ' cards', c.starCap ? 'max ' + c.starCap + ' stars' : null,
+      c.rareCardCap != null ? '≤' + c.rareCardCap + ' rare' : null, c.epicCardCap != null ? '≤' + c.epicCardCap + ' epic' : null,
+      c.legendaryCardCap != null ? '≤' + c.legendaryCardCap + ' legendary' : null, t.entryFee === '0' ? 'free entry' : null].filter(Boolean).join(' · ');
+    var bars = RAR.map(function (r, i) {
+      var s = data.supply[i], l = data.locked[i], p = pct(l, s);
+      return '<div class="lk-rbar"><span class="lk-rname" style="color:' + RAR_COLOR[r] + '">' + r + '</span>' +
+        '<span class="lk-track"><i style="width:' + Math.min(100, p).toFixed(2) + '%;background:' + RAR_COLOR[r] + '"></i></span>' +
+        '<span class="lk-rnum"><b>' + fPct(p) + '</b> ' + n(l) + ' of ' + n(s) + '</span></div>';
+    }).join('');
+    return '<div class="card-cut lk-head">' +
+      '<div class="wk-head"><div><span class="wk-tag">Tournament · ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + '</span>' +
+        '<h3>' + esc(ph.text) + (ph.key === 'open' ? '<em class="wk-live">LIVE</em>' : '') + '</h3>' +
+        '<p class="muted">' + esc(ph.sub) + '</p></div>' +
+        '<p class="lk-rules">' + esc(rules) + '</p></div>' +
+      '<div class="wk-nums lk-nums">' +
+        '<div><b>' + n(t.lineups) + '</b><small>lineups in (' + n(t.owners) + ' player' + (t.owners === 1 ? '' : 's') + ')</small></div>' +
+        '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist</small></div>' +
+        '<div><b>' + fPct(pct(totalLocked, totalSupply)) + '</b><small>of all cards locked</small></div>' +
+        '<div><b>' + (t.avgStars != null ? t.avgStars : '—') + '</b><small>average stars per lineup' + (c.starCap ? ' (cap ' + c.starCap + ')' : '') + '</small></div>' +
+      '</div>' +
+      '<div class="lk-rbars">' + bars + '</div>' +
+    '</div>';
+  }
+
+  function rowsFor() {
+    // picks count every active lineup, so divide by all of them (usually one tournament at a time)
+    var ri = RAR.indexOf(view.rarity), lineups = sum(data.tournaments.map(function (t) { return t.lineups || 0; }));
+    return data.creators.map(function (c) {
+      var s = ri < 0 ? sum(c.supply) : c.supply[ri], l = ri < 0 ? sum(c.locked) : c.locked[ri];
+      return { c: c, supply: s, locked: l, free: Math.max(0, s - l), pct: pct(l, s), picks: pct(c.picks, lineups), stars: c.stars };
+    }).filter(function (r) { return r.supply > 0 || r.locked > 0; });
+  }
+  var COLS = [
+    { key: 'name', label: 'Creator' },
+    { key: 'supply', label: 'Exist', title: 'Copies minted so far' },
+    { key: 'locked', label: 'Locked', title: 'Copies inside lineups right now' },
+    { key: 'pct', label: '% locked', title: 'Locked ÷ exist' },
+    { key: 'free', label: 'Free', title: 'Copies that can still be sold or used' },
+    { key: 'picks', label: 'Picked by', title: 'Share of lineups that include this creator (any rarity)' }
+  ];
+  function table() {
+    var rows = rowsFor(), k = view.sort, d = view.dir;
+    rows.sort(function (a, b) {
+      var x = k === 'name' ? String(a.c.name || '').localeCompare(String(b.c.name || '')) : (a[k] - b[k]);
+      return x * d || (b.supply - a.supply) || String(a.c.name || '').localeCompare(String(b.c.name || ''));
+    });
+    var seg = '<div class="seg lk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
+      return '<button type="button" class="seg-btn' + (view.rarity === r ? ' active' : '') + '" data-lk-rar="' + r + '" aria-pressed="' + (view.rarity === r) + '">' + r + '</button>';
+    }).join('') + '</div>';
+    var headRow = '<div class="lk-row lk-th" role="row">' + COLS.map(function (col) {
+      var on = view.sort === col.key;
+      return '<button type="button" role="columnheader" class="lk-c lk-c-' + col.key + (on ? ' on' : '') + '" data-lk-sort="' + col.key + '"' +
+        (col.title ? ' title="' + esc(col.title) + '"' : '') + ' aria-sort="' + (on ? (view.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' +
+        esc(col.label) + (on ? (view.dir < 0 ? ' ↓' : ' ↑') : '') + '</button>';
+    }).join('') + '</div>';
+    var body = rows.map(function (r) {
+      var c = r.c, av = c.id && /^[0-9a-f-]{36}$/.test(c.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg' : '';
+      var stars = c.stars ? '<span class="lk-stars">' + c.stars + '★</span>' : '';
+      var mix = view.rarity === 'all' ? RAR.map(function (rr, i) {
+        return c.supply[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + c.locked[i] + ' locked of ' + c.supply[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + c.locked[i] + '/' + c.supply[i] + '</i>' : '';
+      }).join('') : '';
+      return '<div class="lk-row" role="row" data-lk-id="' + esc(c.id) + '" tabindex="0">' +
+        '<span class="lk-c lk-c-name">' + (av ? '<img src="' + av + '" alt="" loading="lazy" width="32" height="32">' : '<span class="lk-noav"></span>') +
+          '<span><b>' + esc(c.name || 'Unknown creator') + '</b>' + stars + (mix ? '<small class="lk-mix">' + mix + '</small>' : '') + '</span></span>' +
+        '<span class="lk-c lk-c-supply" data-l="Exist">' + n(r.supply) + '</span>' +
+        '<span class="lk-c lk-c-locked" data-l="Locked">' + n(r.locked) + '</span>' +
+        '<span class="lk-c lk-c-pct" data-l="% locked"><span class="lk-track"><i style="width:' + Math.min(100, r.pct).toFixed(2) + '%"></i></span><b>' + fPct(r.pct) + '</b></span>' +
+        '<span class="lk-c lk-c-free" data-l="Free">' + n(r.free) + '</span>' +
+        '<span class="lk-c lk-c-picks" data-l="Picked by">' + (r.c.picks || sum(data.tournaments.map(function (t) { return t.lineups || 0; })) ? fPct(r.picks) : '—') + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="card-cut lk-table">' +
+      '<div class="lk-bar"><div><h3>By creator</h3><p class="muted">Click a column to sort, a creator to open their page.</p></div>' + seg + '</div>' +
+      '<div class="lk-grid" role="table" aria-label="Cards locked per creator">' + headRow + (body || '<p class="empty">No cards of this rarity exist yet.</p>') + '</div>' +
+    '</div>';
+  }
+
+  function foot() {
+    var ago = Math.round((Date.now() - Date.parse(data.asOf)) / 6e4);
+    return '<p class="lk-foot muted">Read straight from the Fluent blockchain (block ' + n(data.block) + ', ' + (ago < 1 ? 'just now' : ago + ' min ago') + '), refreshed every 2 minutes. ' +
+      'Only each player’s current lineup counts: when someone changes their lineup, the old one stops counting. ' +
+      '“Exist” is every copy minted so far, including cards still sitting in unopened claims or waiting to be listed.</p>';
+  }
+
+  function render() {
+    var box = $('locks');
+    if (!box || document.body.getAttribute('data-tab') !== 'locks') return;
+    if (!data) {
+      box.innerHTML = error
+        ? '<div class="err">Couldn’t read the locks right now (' + esc(error) + '). <button type="button" class="link-btn" data-lk-retry="">Try again</button></div>'
+        : '<div class="empty">Loading locks from the blockchain…</div>';
+      return;
+    }
+    var t = current();
+    var st = box.querySelector('.lk-grid'), scroll = st ? st.scrollLeft : 0;
+    box.innerHTML = (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
+      (t && phase(t).key === 'soon' && !t.lineups ? '<p class="lk-note">Nothing is locked yet. Once lineups open on ' + esc(when(t.opensAt)) + ', this page fills in by itself.</p>' : '') +
+      (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
+      table() + foot();
+    st = box.querySelector('.lk-grid'); if (st) st.scrollLeft = scroll;
+  }
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-retry],[data-lk-id]');
+    if (!t || !$('locks') || !$('locks').contains(t)) return;
+    if (t.hasAttribute('data-lk-rar')) { view.rarity = t.getAttribute('data-lk-rar'); saveView(); render(); }
+    else if (t.hasAttribute('data-lk-sort')) {
+      var k = t.getAttribute('data-lk-sort');
+      if (view.sort === k) view.dir = -view.dir; else { view.sort = k; view.dir = k === 'name' ? 1 : -1; }
+      saveView(); render();
+      var b = $('locks').querySelector('[data-lk-sort="' + k + '"]'); if (b) b.focus();
+    }
+    else if (t.hasAttribute('data-lk-retry')) { error = null; render(); load(true); }
+    else if (t.hasAttribute('data-lk-id') && MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-lk-id'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.target.hasAttribute || !e.target.hasAttribute('data-lk-id')) return;
+    if (MS.openCreatorById) MS.openCreatorById(e.target.getAttribute('data-lk-id'));
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && document.body.getAttribute('data-tab') === 'locks') load();
+  });
+
+  MS.locks = {
+    show: function () {
+      render(); load();
+      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'locks') load(); }, REFRESH);
+      if (!tick) tick = setInterval(function () { if (data && document.body.getAttribute('data-tab') === 'locks') render(); }, 30000);
+    }
+  };
+})();

@@ -195,7 +195,7 @@
       var x = s ? (s.stats || []).filter(function (p) { return p.platform === 'x'; })[0] : null;
       var yt = s ? (s.stats || []).filter(function (p) { return p.platform === 'youtube'; })[0] : null;
       return {
-        key: r.key, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
+        key: r.key, id: r.id || null, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
         avatar: r.id ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(r.id) + '.jpg' : null,
         position: r.position, delta: r.delta,
         stars: mineStars(r.key) || r.stars || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
@@ -800,6 +800,13 @@
 
   /* ---------- detail modal ---------- */
   var detailKey = null;
+  // the Locks tab (js/locks.js) opens a creator's page by Motion's talent id
+  MS.openCreatorById = function (id) {
+    var c = state.board && state.board.list.filter(function (x) { return x.id === id; })[0];
+    if (!c) return false;
+    openDetail(c.key);
+    return true;
+  };
   function openDetail(key, keepScroll) {
     var c = state.board && state.board.list.filter(function (x) { return x.key === key; })[0];
     if (!c) return;
@@ -1429,7 +1436,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1462,6 +1469,7 @@
     if (tab === 'memes') { loadMemes(); lsSet(LS_MEMES_SEEN, '1'); document.body.classList.add('memes-seen'); }
     if (tab === 'insights') { loadMemes(); renderInsights(); }
     if (tab === 'map') renderMap();
+    if (tab === 'locks' && MS.locks) MS.locks.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
