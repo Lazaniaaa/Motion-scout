@@ -1269,3 +1269,50 @@ body.memes-seen .nav-dot { display: none; }
   .lk-th { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-bottom: 6px; }
   .lk-th .lk-c { padding: 4px 0; }
 }
+
+/* ---------- Sales tab (js/sales.js) ---------- */
+.sl-top { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.sl-head { padding: 16px 20px; margin-bottom: 14px; }
+.sl-nums { margin: 0; }
+.sl-block { padding: 16px 18px 14px; margin-bottom: 14px; }
+.sl-rar { font: 700 12px/1 var(--f-cond); letter-spacing: 0.12em; text-transform: uppercase; }
+.sl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-items: start; }
+.sl-card { min-width: 0; padding: 12px; background: rgba(1, 14, 31, 0.45); border: 1px solid var(--line); }
+.sl-card-h { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.sl-card-h:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.sl-card-h img, .sl-card-h .lk-noav { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--navy-3); }
+.sl-card .sl-who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.sl-card .sl-who b { font: 700 16px/1.2 var(--f-cond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sl-card .lk-stars { margin-left: 0; }
+.sl-last { text-align: right; }
+.sl-last b { display: block; font: 400 22px/1 var(--f-head); }
+.sl-last small { font-size: 11px; color: var(--muted); }
+.sl-meta { margin: 8px 0 8px; font-size: 13px; }
+.sl-nochart .sl-meta { margin-bottom: 0; }
+.price-chart .ch-dot { fill: var(--navy); stroke-width: 2.5; }
+.price-chart .ch-line { stroke-width: 2.5; }
+.sl-feed { display: grid; }
+.sl-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 90px 150px 80px; align-items: center; gap: 10px; padding: 9px 6px; border-top: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums; }
+.sl-row:hover, .sl-row:focus-visible { background: var(--cyan-soft); outline: none; }
+.sl-when { font-size: 13px; color: var(--muted); }
+.sl-row .sl-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sl-row .sl-who img, .sl-row .sl-who .lk-noav { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--navy-3); }
+.sl-row .sl-who b { font: 700 15px/1.2 var(--f-cond); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-row .lk-stars { margin-left: 0; }
+.sl-by { font-size: 13px; color: var(--muted); }
+.sl-price { font: 400 19px/1 var(--f-head); text-align: right; }
+.sl-more { margin-top: 10px; }
+.sl-cre { margin-bottom: 14px; }
+.sl-cre-h { margin: 0 0 8px; font-size: 14px; }
+@media (max-width: 720px) {
+  .sl-head { padding: 14px; }
+  .sl-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sl-block { padding: 12px 10px; }
+  .sl-cards { grid-template-columns: 1fr; }
+  .sl-row { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 6px 10px; }
+  .sl-row .sl-who { grid-column: 1 / 4; grid-row: 1; }
+  .sl-price { grid-column: 4; grid-row: 1; }
+  .sl-row > .sl-when { grid-column: 1; grid-row: 2; font-size: 12px; }
+  .sl-row > .sl-rar { grid-column: 2; grid-row: 2; font-size: 11px; }
+  .sl-by { grid-column: 3 / 5; grid-row: 2; font-size: 12px; text-align: right; }
+}

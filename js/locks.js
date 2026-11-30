@@ -131,7 +131,7 @@
         return c.supply[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + c.locked[i] + ' locked of ' + c.supply[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + c.locked[i] + '/' + c.supply[i] + '</i>' : '';
       }).join('') : '';
       return '<div class="lk-row" role="row" data-lk-id="' + esc(c.id) + '" tabindex="0">' +
-        '<span class="lk-c lk-c-name">' + (av ? '<img src="' + av + '" alt="" loading="lazy" width="32" height="32">' : '<span class="lk-noav"></span>') +
+        '<span class="lk-c lk-c-name">' + (av ? '<img src="' + av + '" alt="" loading="lazy" width="32" height="32" data-f="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') +
           '<span><b>' + esc(c.name || 'Unknown creator') + '</b>' + stars + (mix ? '<small class="lk-mix">' + mix + '</small>' : '') + '</span></span>' +
         '<span class="lk-c lk-c-supply" data-l="Exist">' + n(r.supply) + '</span>' +
         '<span class="lk-c lk-c-locked" data-l="Locked">' + n(r.locked) + '</span>' +

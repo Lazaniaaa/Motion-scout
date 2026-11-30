@@ -683,6 +683,7 @@
   function chartWrap(tips, W, svg, xy) {
     return '<div class="ch-wrap" data-w="' + W + '"' + (xy ? ' data-xy="1"' : '') + ' data-tips="' + esc(JSON.stringify(tips)) + '">' + svg + '<div class="ch-tip" aria-hidden="true"></div></div>';
   }
+  MS.chartWrap = chartWrap; // used by js/sales.js
   function chartHover(e) {
     var wrap = e.target.closest && e.target.closest('.ch-wrap');
     if (!wrap) return;
@@ -812,6 +813,11 @@
   /* ---------- detail modal ---------- */
   var detailKey = null;
   // the Locks tab (js/locks.js) opens a creator's page by Motion's talent id
+  // redraw the open creator page (js/sales.js calls this when its data arrives)
+  MS.refreshDetail = function () {
+    if (!detailKey || !$('detail').open) return;
+    var st = $('detail').scrollTop; openDetail(detailKey, true); $('detail').scrollTop = st;
+  };
   MS.openCreatorById = function (id) {
     var c = state.board && state.board.list.filter(function (x) { return x.id === id; })[0];
     if (!c) return false;
@@ -839,7 +845,8 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
+    var body = contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>' +
+      (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '');
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
       body += '<section class="dsec"><h3>X · last ' + x.days + ' days <span class="muted">' + esc(x.dateFrom || '') + ' → ' + esc(x.dateTo || '') + '</span></h3><div class="dtiles">' +
@@ -1447,7 +1454,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'sales', 'insights', 'map', 'memes', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1481,6 +1488,7 @@
     if (tab === 'insights') { loadMemes(); renderInsights(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
+    if (tab === 'sales' && MS.sales) MS.sales.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();

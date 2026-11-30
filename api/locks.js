@@ -266,3 +266,4 @@ module.exports = async function (req, res) {
   }
 };
 module.exports._test = { keccak256, tokenIdFor, talentHash, uuidOf, build };
+module.exports.shared = { tokenIdFor, talentHash, talents, RARITY }; // used by api/sales.js

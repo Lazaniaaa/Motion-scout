@@ -1,0 +1,90 @@
+/* Vercel function: card sales on Motion's Marketplace (GET /api/sales).
+ *
+ * The Marketplace runs on Rarible's protocol; the game reads its activity feed through
+ * motion.game/api/marketplace/union (public, no key). This relays the SELL activities of the
+ * Cards collection and names each card (creator + rarity) from its token id:
+ *   tokenId = keccak256(abi.encode(talentIdHash, rarity 1-4, cardVersion)), see api/locks.js.
+ * Only sales from VISIBLE_FROM on count, the same cut-off the game uses (earlier ones were Motion's tests).
+ * The CDN keeps the answer for 1 minute, so Motion's API sees at most about one request a minute.
+ */
+'use strict';
+
+const { tokenIdFor, talentHash, talents, RARITY } = require('./locks.js').shared;
+
+const FEED = 'https://motion.game/api/marketplace/union/activities/search';
+const COLLECTION = 'FLUENT:0xba02b13aea8930af9f49d1dad8c3ac2615ff6778';
+const VISIBLE_FROM = '2026-11-30T05:00:00.000Z'; // the game's VITE_ACTIVITY_VISIBLE_FROM
+const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official" listings (docs: Marketplace)
+const PAGE = 100, MAX_PAGES = 30;
+const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
+
+async function feedPage(cursor) {
+  const body = { size: PAGE, sort: 'LATEST', filter: { blockchains: ['FLUENT'], collections: [COLLECTION], types: ['SELL'] } };
+  if (cursor) body.cursor = cursor;
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(FEED, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': UA }, body: JSON.stringify(body), signal: AbortSignal.timeout(12000) });
+      if (!r.ok) throw new Error('marketplace HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); }
+  }
+  throw last;
+}
+
+const addr = (s) => String(s || '').replace(/^[A-Z]+:/, '').toLowerCase();
+const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+
+async function build(opts) {
+  const from = (opts && opts.from) || VISIBLE_FROM; // opts.from: tests only
+  const [board, acts] = await Promise.all([talents(), (async () => {
+    const out = [];
+    let cursor = null;
+    for (let p = 0; p < MAX_PAGES; p++) {
+      const j = await feedPage(cursor);
+      const list = (j && j.activities) || [];
+      out.push(...list);
+      cursor = j && j.cursor;
+      // newest first: stop once a page reaches back past the cut-off
+      if (!cursor || list.length < PAGE || list.some((a) => a.date < from)) break;
+    }
+    return out;
+  })()]);
+
+  // token id (decimal) -> creator + rarity; versions 1-2 cover the cards out so far
+  const names = {};
+  board.forEach((t) => {
+    if (!t.talentId) return;
+    const h = talentHash(t.talentId);
+    for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) {
+      names[BigInt(tokenIdFor(h, r, v)).toString()] = { id: t.talentId, name: t.talentName || null, stars: num(t.starScore), rarity: RARITY[r - 1], version: v };
+    }
+  });
+
+  const seen = new Set();
+  const sales = acts.filter((a) => a && !a.reverted && a.date >= from && /SELL|ACCEPT_BID/.test(a['@type'] || a.type || '')).map((a) => {
+    const nft = a.nft || {}, tok = String(nft.type && nft.type.tokenId || ''), card = names[tok] || null;
+    const qty = num(nft.value) || 1, price = num(a.price) != null ? num(a.price) : (num(a.payment && a.payment.value) || 0) / qty;
+    return {
+      t: a.date, key: a.id, token: tok, id: card ? card.id : null, name: card ? card.name : null, stars: card ? card.stars : null,
+      rarity: card ? card.rarity : null, version: card ? card.version : null, price, qty,
+      official: addr(a.seller) === OFFICIAL, bid: (a['@type'] || a.type) === 'ACCEPT_BID'
+    };
+  }).filter((s) => !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));
+
+  return { asOf: new Date().toISOString(), from, sales };
+}
+
+module.exports = async function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const out = await build();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300, stale-if-error=86400');
+    res.status(200).json(out);
+  } catch (e) {
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');
+    res.status(503).json({ error: 'could not read Marketplace sales right now', detail: String(e && e.message || e).slice(0, 200) });
+  }
+};
+module.exports._test = { build, VISIBLE_FROM };
