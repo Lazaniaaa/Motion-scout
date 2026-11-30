@@ -1,7 +1,7 @@
 /* Motion Scout — UI (public).
  * The page is built on Motion's official leaderboard (ranks only). Creator stats from X and
  * YouTube come from the server (js/api.js → Apps Script) and are shown as context: they don't
- * change the order. The deck builder values creators by official rank.
+ * change the order. The deck builder values creators by Motion Score (from the game), or by rank as a fallback.
  * The earlier version with Motion Scout's own score estimate is kept in archive/.
  */
 (function () {
@@ -159,17 +159,25 @@
     state.officialError = null;
     var byName = Object.create(null), g = ++gen.official;
     (MS.CREATORS || []).forEach(function (c) { byName[c.name.toLowerCase()] = c; });
+    // stars and Motion Scores come from the game's own leaderboard, relayed by /api/official (no CORS there);
+    // if it fails, the page still works from ranks alone
+    var extraUrl = /.vercel.app$/.test(location.hostname) || location.hostname === 'localhost' ? '/api/official' : 'https://motion-scout.vercel.app/api/official';
+    var extra = withTimeout(fetch(extraUrl, { cache: 'no-store' }), 15000)
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
     withTimeout(fetch(url, { cache: 'no-store' }), 20000)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .then(function (j) {
+      .then(function (j) { return extra.then(function (x) { return [j, x]; }); })
+      .then(function (both) {
+        var j = both[0], game = Object.create(null);
+        ((both[1] && both[1].rows) || []).forEach(function (r) { if (r && r.id) game[r.id] = r; });
         if (g !== gen.official) return;
         var rows = (j && Array.isArray(j.rows) ? j.rows : []).filter(function (r) { return r && Number(r.position) > 0 && r.name; }).map(function (r) {
-          var name = String(r.name), c = byName[name.toLowerCase()];
+          var name = String(r.name), c = byName[name.toLowerCase()], gm = game[r.id] || {};
           var key = (c && (c.x || c.name) || name).toLowerCase();
           return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: c && c.x ? c.x : null,
             position: Math.round(Number(r.position)), delta: Math.round(num(r.delta)),
-            // Not in the API yet: picked up automatically if Motion adds a creator's stars or score.
-            stars: pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8), score: pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9) };
+            stars: pickNum(gm, ['stars'], 1, 8) || pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8),
+            score: pickNum(gm, ['score'], 0, 1e9) != null ? pickNum(gm, ['score'], 0, 1e9) : pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9) };
         }).sort(function (a, b) { return a.position - b.position; });
         if (!rows.length) throw new Error('the leaderboard is empty');
         state.official = { asOf: j.asOf || j.capturedAt || '', rows: rows };
@@ -179,8 +187,8 @@
   }
 
   // One row per creator on the official leaderboard:
-  //   estStars  ≈ stars from rank, using Fantasy Top's published tier split (until real stars are added)
-  //   points    deck value from rank: #1 = 1,000, the last ≈ 1,000 / N (Motion doesn't publish scores)
+  //   stars     the game's star rating (1-8) when /api/official answers; estStars ≈ from rank as a fallback
+  //   points    Motion Score scaled so the top = 1,000; from rank (#1 = 1,000 … last ≈ 1,000 / N) as a fallback
   function buildBoard() {
     if (!state.official) return null;
     var rows = state.official.rows, N = rows.length, bands = state.cfg.starBands;
@@ -198,8 +206,8 @@
         key: r.key, id: r.id || null, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
         avatar: r.id ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(r.id) + '.jpg' : null,
         position: r.position, delta: r.delta,
-        stars: mineStars(r.key) || r.stars || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
-        starsFrom: mineStars(r.key) ? 'yours' : (r.stars || (s && s.stars != null)) ? 'game' : null,
+        stars: r.stars || mineStars(r.key) || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
+        starsFrom: r.stars ? 'game' : mineStars(r.key) ? 'yours' : (s && s.stars != null) ? 'game' : null,
         // real scores when Motion publishes them (scaled so the top creator = 1,000), else value from rank
         points: hasScores ? Math.round(1000 * (r.score || 0) / topScore) : Math.round(1000 * (N - r.position + 1) / N), score: r.score,
         platforms: s ? s.platforms : [], x: x, yt: yt,
@@ -319,7 +327,7 @@
     var lu = LU.best(list, cfg, useCards ? boosts : null, { onlyOwned: state.onlyMine });
     var owned = list.filter(function (c) { return myCards[c.key] && myCards[c.key].r; }).length;
     $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★';
-    $('lineup-sub').textContent = 'Pick a star cap (' + CAP_MIN + '–' + CAP_MAX + '★) to draft the ' + cfg.lineup.size + ' creators with the best rank-based value that fit under it, with your card boosts. A planning draft: check boost limits and submit in Motion’s Homebase.';
+    $('lineup-sub').textContent = 'Pick a star cap (' + CAP_MIN + '–' + CAP_MAX + '★) to draft the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit under it, with your card boosts. A planning draft: check boost limits and submit in Motion’s Homebase.';
     // The controls are drawn once, so dragging the slider isn't interrupted by re-rendering.
     if (!$('cap-range')) {
       $('lineup').innerHTML = '<div class="card-cut lineup-box"><div class="lineup-bar">' +
@@ -788,11 +796,13 @@
       return x.s === 1 ? '1★ the rest' : x.s + '★ top ' + +(100 - x.b).toFixed(2) + '%';
     }).join(' · ');
     $('how-body').innerHTML =
-      '<div class="card-cut how-card"><h3>Official <em>leaderboard</em></h3><p>The order comes straight from Motion’s public leaderboard (<a href="https://leaderboard.motion.game" target="_blank" rel="noopener">leaderboard.motion.game</a>), which Motion refreshes every 4 hours. Arrows show the change since its last update; press Refresh to reload. The public feed has ranks only: creators’ Motion Scores are shown in the game.</p></div>' +
-      '<div class="card-cut how-card"><h3>Stars <em>≈</em></h3><p>Until real stars from the game are added, each creator’s stars are estimated from their rank with Fantasy Top’s published split: ' + esc(bands) + '. Real stars in the game can differ.</p></div>' +
-      '<div class="card-cut how-card"><h3>Build a <em>deck</em></h3><p>Five different creators whose stars fit under your cap. Each creator is worth their rank (#1 = 1,000, the last ≈ ' + (state.board ? fInt(1000 / state.board.N) : '13') + ') × your card’s boost:</p><ul>' +
+      '<div class="card-cut how-card"><h3>Official <em>leaderboard</em></h3><p>The order comes straight from Motion’s public leaderboard (<a href="https://leaderboard.motion.game" target="_blank" rel="noopener">leaderboard.motion.game</a>), which Motion refreshes every 4 hours. Arrows show the change since its last update; press Refresh to reload. Stars and Motion Scores come from the game’s own leaderboard (the one in the Pack Shop).</p></div>' +
+      (state.board && state.board.list.every(function (c) { return c.stars != null; })
+        ? '<div class="card-cut how-card"><h3><em>Stars</em></h3><p>Each creator’s star rating (1–8) comes straight from the game’s leaderboard, the same one shown in Motion’s Pack Shop. If the game doesn’t answer, stars are estimated (≈) from rank with Fantasy Top’s published split.</p></div>'
+        : '<div class="card-cut how-card"><h3>Stars <em>≈</em></h3><p>Until real stars from the game load, each creator’s stars are estimated from their rank with Fantasy Top’s published split: ' + esc(bands) + '. Real stars in the game can differ.</p></div>') +
+      '<div class="card-cut how-card"><h3>Build a <em>deck</em></h3><p>Five different creators whose stars fit under your cap. ' + (state.board && state.board.hasScores ? 'Each creator is worth their Motion Score (top = 1,000)' : 'Each creator is worth their rank (#1 = 1,000, the last ≈ ' + (state.board ? fInt(1000 / state.board.N) : '13') + ')') + ' × your card’s boost:</p><ul>' +
         RARITIES.map(function (r) { return '<li>' + rarityLabel(r) + ': ' + cfg.cardBoosts[r] + '×</li>'; }).join('') + '</ul>' +
-        '<p>The search is exact, so it’s the best draft for that cap by rank-based value. Real stars and the tournament’s boost limits still need checking in the game.</p></div>' +
+        '<p>The search is exact, so it’s the best draft for that cap' + (state.board && state.board.hasScores ? ' by current Motion Scores. Scores move during the tournament, and the tournament’s rarity limits still need checking in the game.' : ' by rank-based value. Real stars and the tournament’s boost limits still need checking in the game.') + '</p></div>' +
       '<div class="card-cut how-card"><h3>Rank <em>history</em></h3><p>Motion Scout saves every snapshot of the official leaderboard (about every 4 hours) from ' + (state.history && state.history.snapshots.length ? esc(fTime(state.history.snapshots[0].t)) : 'now on') + '. <b>Movers</b> compares each creator with their rank at Monday’s 7 AM ET lineup lock; <b>My lineup this week</b> does the same for your five.</p></div>' +
       '<div class="card-cut how-card"><h3>Social <em>stats</em></h3><p>Where available: posts, active days, views and followers over the last ' + cfg.windowDays + ' days on X (original posts and quotes, no replies or reposts). YouTube is being added. Collected every day. They’re context for your picks: they don’t change the order.</p></div>' +
       '<div class="card-cut how-card how-wide"><h3>Game <em>rules</em></h3><p>From <a href="https://docs.motion.game" target="_blank" rel="noopener">docs.motion.game</a>: Motion scores creators on X, Instagram, TikTok and YouTube during each Monday-to-Friday tournament; the top creator gets 1,000 pts; stars (1–8) reflect each creator’s performance relative to others over the past 14 days and count toward each tournament’s star cap; Lineup Score = sum of each creator’s Motion Score × card boost; submitted lineups are ranked on the Tournament Leaderboard in Arena. Motion Scout is a community planning tool, not the game’s score.</p></div>';
