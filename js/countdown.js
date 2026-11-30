@@ -1,10 +1,12 @@
-/* Countdown to Motion's 11.30.2026 drop (00:00 UTC, 30 Nov): a small floating pill, and a big countdown when you click it.
- * At zero the pill turns into "It's Motion Monday" (on 30 Nov, UTC), then "Motion is live", for a week.
+/* Countdown to Motion's launch: a small floating pill, and a big countdown when you click it.
+ * The launch time comes from Motion's official countdown on Fluent's portal, relayed by /api/launch and checked
+ * every 2 minutes, so if the launch moves, this follows. At zero the pill turns into "It's Motion Monday"
+ * (on a Monday, UTC), then "Motion is live", for a week.
  * Both dialogs can record a 5 or 10 s video clip in the browser, with a ready post for X.
  * Self-contained: builds its own elements. */
 (function () {
   'use strict';
-  var TARGET = Date.UTC(2026, 10, 30, 0, 0, 0), MONDAY_END = TARGET + 864e5, LIVE_UNTIL = TARGET + 7 * 864e5;
+  var TARGET = Date.UTC(2026, 10, 30, 16, 0, 0); // the official time when this was written; /api/launch keeps it current
   var SS_HIDE = 'motionScout.countdownHidden.v1', SS_HIDE_LIVE = 'motionScout.liveHidden.v1';
   var SITE = 'motion-scout.vercel.app';
   if (!document.body) return;
@@ -15,7 +17,13 @@
     var s = Math.max(0, Math.floor((TARGET - Date.now()) / 1000));
     return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60, done: s === 0 };
   }
-  function isMonday() { return Date.now() < MONDAY_END; } // 30 Nov 2026 is a Monday
+  function launchDayEnd() { var d = new Date(TARGET); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); }
+  function isMonday() { return new Date(TARGET).getUTCDay() === 1 && Date.now() < launchDayEnd(); }
+  function mdY() { var d = new Date(TARGET); return pad(d.getUTCMonth() + 1) + '.' + pad(d.getUTCDate()) + '.' + d.getUTCFullYear(); } // 11.30.2026
+  function utcLine() { // 16:00 UTC, 30 November
+    var d = new Date(TARGET);
+    return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC, ' + d.getUTCDate() + ' ' + d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+  }
   function postUrl(text) { return 'https://x.com/intent/post?text=' + encodeURIComponent(text); }
 
   /* ---------- video clips: drawn on a canvas and recorded in the browser ---------- */
@@ -150,7 +158,7 @@
     text(ctx, '@MOTIONGAME_ · COUNTDOWN', W / 2, 118, 7);
 
     // the date, letter by letter (each a cached glowing sprite) so the spacing can shrink in
-    var dp = ease(el / 1200), DATE = '11.30.2026', sp = 96 * (0.6 - 0.52 * dp);
+    var dp = ease(el / 1200), DATE = mdY(), sp = 96 * (0.6 - 0.52 * dp);
     ctx.globalAlpha = dp * fade; ctx.font = '400 96px ' + HEAD;
     var ws = DATE.split('').map(function (ch) { return ctx.measureText(ch).width; });
     var dx = W / 2 - (ws.reduce(function (a, b) { return a + b; }, 0) + sp * (ws.length - 1)) / 2;
@@ -181,7 +189,7 @@
 
     ctx.globalAlpha = ease((el - 900) / 600) * fade;
     ctx.fillStyle = '#93A6C4'; ctx.font = '400 22px Barlow, system-ui, sans-serif';
-    text(ctx, 'Date only, no time announced · counting to 00:00 UTC, 30 November', W / 2, 626, 0);
+    text(ctx, 'Official launch time · ' + utcLine(), W / 2, 626, 0);
     ctx.fillStyle = '#7AFDFD'; ctx.font = '700 18px ' + COND;
     text(ctx, 'MOTION-SCOUT.VERCEL.APP · @MOTIONSCOUT', W / 2, 676, 4);
     ctx.globalAlpha = 1;
@@ -196,7 +204,7 @@
     if (el < Z) return;
     var monday = isMonday(), lines = monday ? ['IT’S MOTION', 'MONDAY'] : ['MOTION', 'IS LIVE'];
     ctx.globalAlpha = 1; ctx.fillStyle = '#93A6C4'; ctx.font = '700 22px ' + COND;
-    text(ctx, '@MOTIONGAME_ · 11.30.2026', W / 2, 118, 7);
+    text(ctx, '@MOTIONGAME_ · ' + mdY(), W / 2, 118, 7);
     slam(ctx, lines[0], W / 2, 330, 150, '#FFFFFF', 'rgba(122,253,253,0.4)', ease((el - Z) / 700), 4);
     slam(ctx, lines[1], W / 2, 535, 205, '#FF3977', 'rgba(255,57,119,0.6)', ease((el - Z - 160) / 700), 8);
     var f = (el - Z) / 700; // flash
@@ -312,14 +320,14 @@
 
   /* ---------- after zero: "It's Motion Monday" / "Motion is live" ---------- */
   function livePill() {
-    if (Date.now() >= LIVE_UNTIL || hidden(SS_HIDE_LIVE) || document.querySelector('.cd-live')) return;
+    if (Date.now() >= TARGET + 7 * 864e5 || hidden(SS_HIDE_LIVE) || document.querySelector('.cd-live')) return null;
     var monday = isMonday(), title = monday ? 'It’s Motion Monday' : 'Motion is live';
     var p = document.createElement('div');
     p.className = 'cd-float cd-live';
     p.innerHTML = '<button type="button" class="cd-open" aria-haspopup="dialog"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">' + title + '</span><span class="cd-mini">Build your deck →</span></button>' +
       '<button type="button" class="cd-hide" aria-label="Hide">×</button>';
     var post = title + ' 🚀\n\nBuild your first deck: ' + SITE + ' via @MotionScout #Mogathon';
-    var d = makeDialog('<p class="cd-kicker">@motiongame_ · 11.30.2026</p><h2 id="cd-live-title" class="cd-date cd-live-title">' + title + '</h2>' +
+    var d = makeDialog('<p class="cd-kicker">@motiongame_ · ' + mdY() + '</p><h2 id="cd-live-title" class="cd-date cd-live-title">' + title + '</h2>' +
       '<p class="cd-local">The Mogathon is on. Draft your first deck under any star cap, then submit it in Motion’s Homebase.</p>' +
       '<p class="cd-actions"><a class="cd-clip-btn cd-build" href="#build">Build your deck →</a>' +
       '<a class="cd-link" href="https://x.com/MotionScout" target="_blank" rel="noopener">Follow @MotionScout</a></p>' +
@@ -335,29 +343,30 @@
     p.querySelector('.cd-open').addEventListener('click', function () { openDialog(d); });
     p.querySelector('.cd-hide').addEventListener('click', function () { hide(SS_HIDE_LIVE); p.remove(); });
     document.body.appendChild(p);
+    return function () { p.remove(); d.remove(); };
   }
 
   /* ---------- before zero: the countdown ---------- */
   function countdown() {
     var pill = document.createElement('div');
     pill.className = 'cd-float';
-    pill.innerHTML = '<button type="button" class="cd-open" aria-haspopup="dialog" aria-label="Countdown to 11.30.2026">' +
-      '<span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">11.30</span><span class="cd-mini"></span></button>' +
+    pill.innerHTML = '<button type="button" class="cd-open" aria-haspopup="dialog" aria-label="Countdown to Motion’s launch">' +
+      '<span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">' + mdY().slice(0, 5) + '</span><span class="cd-mini"></span></button>' +
       '<button type="button" class="cd-hide" aria-label="Hide the countdown">×</button>';
     var UNITS = [['d', 'Days'], ['h', 'Hours'], ['m', 'Minutes'], ['s', 'Seconds']];
     var local = new Date(TARGET).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    var post = 'The countdown to Motion is on ⏳ 11.30\n\nTrack it live: ' + SITE + ' via @MotionScout #Mogathon';
-    var dlg = makeDialog('<p class="cd-kicker">@motiongame_ · countdown</p><h2 id="cd-title" class="cd-date">11.30.2026</h2>' +
+    var post = 'The countdown to Motion is on ⏳ ' + mdY().slice(0, 5) + '\n\nTrack it live: ' + SITE + ' via @MotionScout #Mogathon';
+    var dlg = makeDialog('<p class="cd-kicker">@motiongame_ · countdown</p><h2 id="cd-title" class="cd-date">' + mdY() + '</h2>' +
       '<div class="cd-grid">' + UNITS.map(function (u, i) {
         return (i ? '<span class="cd-sep" aria-hidden="true">:</span>' : '') +
           '<div class="cd-unit" style="--i:' + i + '"><b data-u="' + u[0] + '">00</b><span>' + u[1] + '</span></div>';
       }).join('') + '</div>' +
-      '<p class="cd-local">Motion announced the date only, not the time. This counts down to the start of 30 November, 00:00 UTC (' + local + ' your time).</p>' +
+      '<p class="cd-local">Launch time from Motion’s official countdown: ' + utcLine() + ' (' + local + ' your time). If Motion moves it, this updates by itself.</p>' +
       '<a class="cd-link" href="https://x.com/motiongame_" target="_blank" rel="noopener">Follow @motiongame_ on X</a>' + clipHtml(post), 'cd-title');
     document.body.appendChild(pill);
     var mini = pill.querySelector('.cd-mini'), cells = {}, timer;
     UNITS.forEach(function (u) { cells[u[0]] = dlg.querySelector('[data-u="' + u[0] + '"]'); });
-    function toLive() { if (pill.parentNode) { pill.remove(); livePill(); } }
+    function toLive() { if (pill.parentNode) show(); }
     function tick() {
       var t = left();
       mini.textContent = t.d + 'd ' + pad(t.h) + ':' + pad(t.m) + ':' + pad(t.s);
@@ -371,8 +380,8 @@
       }
       if (t.done) {
         clearInterval(timer);
-        mini.textContent = 'It’s Motion Monday';
-        dlg.querySelector('.cd-kicker').textContent = '@motiongame_ · it’s Motion Monday';
+        mini.textContent = isMonday() ? 'It’s Motion Monday' : 'Motion is live';
+        dlg.querySelector('.cd-kicker').textContent = '@motiongame_ · ' + (isMonday() ? 'it’s Motion Monday' : 'Motion is live');
         setTimeout(function () { if (!dlg.open) toLive(); }, 4000); // the live pill takes over
         dlg.addEventListener('close', toLive);
       }
@@ -390,8 +399,32 @@
     });
     tick();
     timer = setInterval(tick, 1000);
+    return function () { clearInterval(timer); pill.remove(); dlg.remove(); };
   }
 
-  if (Date.now() >= TARGET) livePill();
-  else if (!hidden(SS_HIDE)) countdown();
+  /* ---------- which one to show, and following the official launch time ---------- */
+  var teardown = null, pending = false;
+  function show() {
+    if (teardown) teardown();
+    teardown = Date.now() >= TARGET ? livePill() : hidden(SS_HIDE) ? null : countdown();
+  }
+  function apply(at) {
+    var t = Date.parse(at);
+    if (!isFinite(t) || Math.abs(t - TARGET) < 1000) return;
+    TARGET = t;
+    if (document.querySelector('.cd-dlg[open]')) pending = true; // redraw once the open dialog is closed
+    else show();
+  }
+  document.addEventListener('close', function (e) {
+    if (pending && e.target.classList && e.target.classList.contains('cd-dlg')) { pending = false; setTimeout(show, 0); }
+  }, true);
+  function sync() {
+    if (!window.fetch) return;
+    fetch('/api/launch').then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.at) apply(j.at); }).catch(function () { /* keep the time we have */ });
+  }
+  show();
+  sync();
+  setInterval(function () { if (Date.now() < TARGET + 3600e3) sync(); }, 120000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() < TARGET + 3600e3) sync(); });
 })();
