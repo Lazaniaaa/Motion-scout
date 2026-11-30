@@ -55,8 +55,8 @@
     var now = Date.now();
     if (now < Date.parse(t.opensAt)) return { key: 'soon', text: 'Lineups open in ' + span(Date.parse(t.opensAt) - now), sub: 'Opens ' + when(t.opensAt) + '. Nobody can submit before that.' };
     if (now < Date.parse(t.locksAt)) return { key: 'open', text: 'Lineups open · lock in ' + span(Date.parse(t.locksAt) - now), sub: 'Players can still change their lineup until ' + when(t.locksAt) + '. Numbers move until then.' };
-    if (now < Date.parse(t.endsAt)) return { key: 'running', text: 'Lineups locked · ends in ' + span(Date.parse(t.endsAt) - now), sub: 'Final lineups. Cards stay locked until Motion pays out the prizes.' };
-    return { key: 'done', text: 'Tournament over', sub: 'Cards unlock once Motion pays out the prizes.' };
+    if (now < Date.parse(t.endsAt)) return { key: 'running', text: 'Lineups locked · ends in ' + span(Date.parse(t.endsAt) - now), sub: 'Final lineups. Cards stay locked until the tournament is finalized.' };
+    return { key: 'done', text: 'Tournament over', sub: 'Cards unlock once the tournament is finalized.' };
   }
 
   /* ---------- drawing ---------- */
