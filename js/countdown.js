@@ -361,7 +361,7 @@
         return (i ? '<span class="cd-sep" aria-hidden="true">:</span>' : '') +
           '<div class="cd-unit" style="--i:' + i + '"><b data-u="' + u[0] + '">00</b><span>' + u[1] + '</span></div>';
       }).join('') + '</div>' +
-      '<p class="cd-local">Launch time from Motion’s official countdown: ' + utcLine() + ' (' + local + ' your time). If Motion moves it, this updates by itself.</p>' +
+      '<p class="cd-local">Launch time from Motion’s official countdown: ' + utcLine() + ' (' + local + ' your time).</p>' +
       '<a class="cd-link" href="https://x.com/motiongame_" target="_blank" rel="noopener">Follow @motiongame_ on X</a>' + clipHtml(post), 'cd-title');
     document.body.appendChild(pill);
     var mini = pill.querySelector('.cd-mini'), cells = {}, timer;
