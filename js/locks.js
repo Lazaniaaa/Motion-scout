@@ -62,9 +62,16 @@
   /* ---------- drawing ---------- */
   function head(t) {
     var ph = phase(t), c = t.constraints || {}, totalSupply = sum(data.supply), totalLocked = sum(data.locked);
-    var rules = [t.lineupSize + ' cards', c.starCap ? 'max ' + c.starCap + ' stars' : null,
-      c.rareCardCap != null ? '≤' + c.rareCardCap + ' rare' : null, c.epicCardCap != null ? '≤' + c.epicCardCap + ' epic' : null,
-      c.legendaryCardCap != null ? '≤' + c.legendaryCardCap + ' legendary' : null, t.entryFee === '0' ? 'free entry' : null].filter(Boolean).join(' · ');
+    // the tournament's rules, as the contract enforces them when a lineup is submitted
+    var caps = [c.rareCardCap != null ? 'max ' + c.rareCardCap + ' rare' : null, c.epicCardCap != null ? 'max ' + c.epicCardCap + ' epic' : null,
+      c.legendaryCardCap != null ? 'max ' + c.legendaryCardCap + ' legendary' : null].filter(Boolean);
+    var rules = [
+      t.lineupSize + ' cards' + (t.uniqueCreators !== false ? ', ' + t.lineupSize + ' different creators' : ''),
+      c.starCap ? 'Up to ' + c.starCap + ' stars in total' : null,
+      caps.length ? 'Cards: ' + caps.join(', ') + ' (any number of commons)' : null,
+      (t.maxLineupsPerOwner === 1 ? 'One lineup per player' : t.maxLineupsPerOwner ? 'Up to ' + t.maxLineupsPerOwner + ' lineups per player' : null),
+      t.entryFee === '0' ? 'Free to enter' : null
+    ].filter(Boolean);
     var bars = RAR.map(function (r, i) {
       var s = data.supply[i], l = data.locked[i], p = pct(l, s);
       return '<div class="lk-rbar"><span class="lk-rname" style="color:' + RAR_COLOR[r] + '">' + r + '</span>' +
@@ -75,7 +82,7 @@
       '<div class="wk-head"><div><span class="wk-tag">Tournament · ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + '</span>' +
         '<h3>' + esc(ph.text) + (ph.key === 'open' ? '<em class="wk-live">LIVE</em>' : '') + '</h3>' +
         '<p class="muted">' + esc(ph.sub) + '</p></div>' +
-        '<p class="lk-rules">' + esc(rules) + '</p></div>' +
+        '<div class="lk-rules"><span>Rules</span><ul>' + rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div>' +
       '<div class="wk-nums lk-nums">' +
         '<div><b>' + n(t.lineups) + '</b><small>lineups in (' + n(t.owners) + ' player' + (t.owners === 1 ? '' : 's') + ')</small></div>' +
         '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist</small></div>' +

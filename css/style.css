@@ -1218,7 +1218,9 @@ body.memes-seen .nav-dot { display: none; }
 
 /* ---------- Locks tab ---------- */
 .lk-head { padding: 18px 20px; margin-bottom: 14px; }
-.lk-rules { margin: 4px 0 0; max-width: 340px; font: 700 13px/1.4 var(--f-cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.lk-rules { min-width: 220px; padding: 10px 14px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
+.lk-rules > span { display: block; margin-bottom: 6px; font: 700 12px/1 var(--f-cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
+.lk-rules ul { margin: 0; padding-left: 16px; font-size: 14px; line-height: 1.5; }
 .lk-nums { margin-bottom: 14px; }
 .lk-rbars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
 .lk-rbar { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 10px; min-width: 0; }

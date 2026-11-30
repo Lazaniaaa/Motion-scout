@@ -185,7 +185,7 @@ async function build(opts) {
   const tourById = {};
   const tourList = (Array.isArray(tours) ? tours : []).map((t) => {
     const o = { id: t.tournamentId.toLowerCase(), label: t.label, status: t.status, opensAt: t.lineupOpensAt, locksAt: t.lineupLocksAt,
-      startsAt: t.startsAt, endsAt: t.endsAt, lineupSize: t.lineupSize, maxLineupsPerOwner: t.maxLineupsPerOwner,
+      startsAt: t.startsAt, endsAt: t.endsAt, lineupSize: t.lineupSize, maxLineupsPerOwner: t.maxLineupsPerOwner, uniqueCreators: t.enforceUniqueTalents !== false,
       constraints: t.constraints || null, entryFee: t.entryFee, lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0,
       cards: 0, byRarity: [0, 0, 0, 0], avgStars: null };
     tourById[o.id] = o;
