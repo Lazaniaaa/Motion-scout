@@ -736,7 +736,7 @@
     if (key === 'rank') return -c.position;
     if (key === 'handle') return c.handle.toLowerCase();
     if (key === 'delta') return c.delta;
-    if (key === 'stars') return (c.stars != null ? c.stars : c.estStars) * 100 - c.position / 1000;
+    if (key === 'stars') return (c.stars != null ? c.stars : c.estStars) * 1e5 + (c.score != null ? c.score : -c.position);
     if (key === 'perPost') return c.perPost;
     var col = STAT_COLS.filter(function (s) { return s.key === key; })[0];
     var v = col ? col.get(c) : null;
@@ -782,7 +782,8 @@
           '<span class="chips">' + fmtChip(c) + chipsFor(c) + '</span></span></span>' +
         '<span class="r-score">' + deltaHtml(c.delta) + '<small>change</small>' + sparkline(c, 64, 18) + '</span>' +
         '<span class="r-subs">' + (hasStats ? subs : '<span class="muted r-nostats">' + noStats + '</span>') + '</span>' +
-        '<span class="r-stars"><span class="pred" title="' + (c.stars != null ? 'Stars from the game' : 'Estimated from rank') + '">' + starsText(c) + '</span>' + (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') + '</span>' +
+        '<span class="r-stars"><span class="pred" title="' + (c.stars != null ? 'Stars from the game' : 'Estimated from rank') + '">' + starsText(c) + '</span>' + (c.score != null && state.board.hasScores ? '<br><small title="Motion Score from the game (top = 1,000)">' + fInt(c.score) + ' pts</small>' : '') +
+          (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') + '</span>' +
         '<span class="r-value">' + (hasStats ? '<b>' + fK(c.perPost) + '</b><small>views / post</small>' : '') + '</span>' +
       '</button>';
     }).join('') + (state.board.extra.length
@@ -835,7 +836,7 @@
       tile('Last update', moveText(c.delta), 'change in rank') +
       tile(since, c.weekChange != null ? moveText(c.weekChange) : '—', c.basePos ? '#' + c.basePos + ' → #' + c.position : 'no history yet') +
       tile('Stars', starsText(c), c.starsFrom === 'yours' ? 'from your card' : c.stars != null ? 'from the game' : 'estimated from rank', 'hot') +
-      tile('Deck value', fInt(c.points), '× your card’s boost') +
+      (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
     var body = contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
