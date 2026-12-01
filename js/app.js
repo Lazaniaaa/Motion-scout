@@ -724,7 +724,8 @@
     { key: 'views', label: 'Views' },
     { key: 'followers', label: 'Followers' },
     { key: 'stars', label: 'Stars' },
-    { key: 'perPost', label: 'Views/post' }
+    { key: 'perPost', label: 'Views/post' },
+    { key: 'card', label: 'Card price' }
   ];
   var STAT_COLS = [
     { key: 'posts', short: 'POSTS', get: function (c) { return c.x ? c.x.posts : null; }, fmt: fInt },
@@ -739,6 +740,7 @@
     if (key === 'delta') return c.delta;
     if (key === 'stars') return (c.stars != null ? c.stars : c.estStars) * 1e5 + (c.score != null ? c.score : -c.position);
     if (key === 'perPost') return c.perPost;
+    if (key === 'card') return MS.sales && c.id ? MS.sales.rowPrice(c.id) : null;
     var col = STAT_COLS.filter(function (s) { return s.key === key; })[0];
     var v = col ? col.get(c) : null;
     return v == null ? null : v;
@@ -757,7 +759,7 @@
     if (!hasStats && STAT_SORTS[state.sort.key]) state.sort = { key: 'rank', dir: -1 };
     $('rank-head').innerHTML = sortBtn(byKey.rank) + sortBtn(byKey.handle) + sortBtn(byKey.delta) +
       '<div class="sort-subs">' + (hasStats ? STAT_COLS.map(function (s) { return sortBtn(byKey[s.key]); }).join('') : '<span class="muted">Social stats</span>') + '</div>' +
-      sortBtn(byKey.stars) + (hasStats ? sortBtn(byKey.perPost) : '<span></span>');
+      sortBtn(byKey.stars) + (hasStats ? sortBtn(byKey.perPost) : '<span></span>') + sortBtn(byKey.card);
     $('mobile-sort').innerHTML = '<span>Sort</span>' + SORTS.filter(function (s) { return hasStats || !STAT_SORTS[s.key]; })
       .map(function (s) { return sortBtn(s.key === 'rank' ? { key: 'rank', label: 'Rank' } : s); }).join('');
 
@@ -786,6 +788,7 @@
         '<span class="r-stars"><span class="pred" title="' + (c.stars != null ? 'Stars from the game' : 'Estimated from rank') + '">' + starsText(c) + '</span>' + (c.score != null && state.board.hasScores ? '<br><small title="Motion Score from the game (top = 1,000)">' + fInt(c.score) + ' pts</small>' : '') +
           (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') + '</span>' +
         '<span class="r-value">' + (hasStats ? '<b>' + fK(c.perPost) + '</b><small>views / post</small>' : '') + '</span>' +
+        '<span class="r-card">' + (MS.sales && c.id ? MS.sales.rowCell(c.id) : '') + '</span>' +
       '</button>';
     }).join('') + (state.board.extra.length
       ? '<p class="muted rank-extra">Tracked but not on the official leaderboard yet: ' + state.board.extra.map(function (h) { return '@' + esc(h); }).join(', ') + '.</p>' : '');
@@ -814,6 +817,7 @@
   var detailKey = null;
   // the Locks tab (js/locks.js) opens a creator's page by Motion's talent id
   // redraw the open creator page (js/sales.js calls this when its data arrives)
+  MS.onSales = function () { if (state.board) renderRanking(); }; // card prices arrived or changed (js/sales.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
     var st = $('detail').scrollTop; openDetail(detailKey, true); $('detail').scrollTop = st;
@@ -845,8 +849,8 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>' +
-      (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '');
+    var body = (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') +
+      contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
       body += '<section class="dsec"><h3>X · last ' + x.days + ' days <span class="muted">' + esc(x.dateFrom || '') + ' → ' + esc(x.dateTo || '') + '</span></h3><div class="dtiles">' +

@@ -14,7 +14,8 @@
   var LS_VIEW = 'motionScout.sales.v1';
   var FEED_STEP = 30;
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null, tick = null, feedShown = FEED_STEP;
+  var data = null, error = null, loading = false, loadedAt = 0, tick = null, feedShown = FEED_STEP;
+  var lastSig = '', changed = false, summary = null; // summary: creator id → the card shown on the leaderboard
   var view = { rarity: 'all' };
   try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.rarity) view.rarity = saved.rarity; } catch (e) {}
   function saveView() { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }
@@ -41,14 +42,17 @@
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
+    var prevErr = error;
     fetch(URL, { cache: 'no-store' }).then(function (r) {
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.sales)) throw new Error('unexpected answer');
+      var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '');
+      changed = sig !== lastSig; lastSig = sig;
       data = j; error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render();
-      if (MS.refreshDetail) MS.refreshDetail();
+      if (changed || prevErr !== error) { changed = false; summary = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
 
@@ -184,6 +188,43 @@
     }).join('') + '<p class="muted ch-note">Prices from Motion’s Marketplace. A chart appears once a card has sold twice.</p></section>';
   }
 
+  /* ---------- leaderboard cell: the creator's latest card sale ---------- */
+  // The card (rarity) that sold most recently, with that card's price history as a small line.
+  function latestCard(id) {
+    if (!data) return null;
+    if (!summary) {
+      summary = {};
+      var by = {};
+      data.sales.forEach(function (s) { if (s.id) (by[s.id] = by[s.id] || []).push(s); });
+      Object.keys(by).forEach(function (cid) {
+        var cs = cards(by[cid]).sort(function (a, b) { return Date.parse(b.last.t) - Date.parse(a.last.t); });
+        summary[cid] = { card: cs[0], total: by[cid].reduce(function (a, s) { return a + (s.qty || 1); }, 0) };
+      });
+    }
+    return summary[id] || null;
+  }
+  function miniSpark(c, w, h) {
+    var pts = c.sales;
+    if (pts.length < 2) return '';
+    var t0 = Date.parse(pts[0].t), span = Math.max(1, Date.parse(pts[pts.length - 1].t) - t0);
+    var lo = c.low, hi = c.high;
+    if (hi - lo < 0.01) { lo -= 1; hi += 1; }
+    var xy = pts.map(function (s) { return [2 + (Date.parse(s.t) - t0) / span * (w - 4), 2 + (1 - (s.price - lo) / (hi - lo)) * (h - 4)]; });
+    var last = xy[xy.length - 1], color = RAR_COLOR[c.rarity] || '#7AFDFD';
+    return '<svg class="spark sl-spark" viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      '<path style="stroke:' + color + '" d="' + xy.map(function (q, i) { return (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1); }).join(' ') + '"/>' +
+      '<circle style="fill:' + color + '" cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.2"/></svg>';
+  }
+  function rowCell(id) {
+    if (!data) return '<span class="muted r-nocard">' + (error ? '—' : '…') + '</span>';
+    var x = latestCard(id);
+    if (!x) return '<b class="r-noprice">—</b><small>no sales yet</small>';
+    var c = x.card;
+    return '<b title="Last ' + esc(c.rarity || '') + ' sale ' + esc(ago(c.last.t)) + (x.total > 1 ? ', ' + x.total + ' card sales in all' : '') + '">' + usd(c.last.price) + '</b>' +
+      '<small style="color:' + (RAR_COLOR[c.rarity] || '') + '">' + esc(c.rarity || 'card') + '</small>' + miniSpark(c, 64, 18);
+  }
+  function rowPrice(id) { var x = latestCard(id); return x ? x.card.last.price : null; }
+
   /* ---------- events ---------- */
   function open(el) { var id = el.getAttribute('data-sl-id'); if (id && MS.openCreatorById) MS.openCreatorById(id); }
   document.addEventListener('click', function (e) {
@@ -198,16 +239,18 @@
     if (e.key !== 'Enter' || !e.target.hasAttribute || !e.target.hasAttribute('data-sl-id')) return;
     if ($('sales') && $('sales').contains(e.target)) open(e.target);
   });
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && document.body.getAttribute('data-tab') === 'sales') load();
-  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 
   MS.sales = {
     show: function () {
       render(); load();
-      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'sales') load(); }, REFRESH);
       if (!tick) tick = setInterval(function () { if (data && document.body.getAttribute('data-tab') === 'sales') render(); }, 30000);
     },
-    creatorSection: creatorSection
+    creatorSection: creatorSection,
+    rowCell: rowCell,
+    rowPrice: rowPrice
   };
+  // The leaderboard shows each creator's latest card price, so sales load on every page and refresh each minute.
+  load();
+  setInterval(function () { if (!document.hidden) load(); }, REFRESH);
 })();

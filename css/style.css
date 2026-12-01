@@ -191,7 +191,7 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 /* ---------- ranking ---------- */
 .rank-head, .rank-row {
   display: grid;
-  grid-template-columns: 54px minmax(150px, 1.3fr) 86px minmax(300px, 2.6fr) 108px 84px;
+  grid-template-columns: 54px minmax(150px, 1.3fr) 86px minmax(280px, 2.6fr) 96px 80px 76px;
   gap: 14px; align-items: center;
 }
 .rank-head { padding: 0 18px 8px; }
@@ -241,6 +241,10 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .r-stars .pred { color: var(--cyan); }
 .r-stars .real { color: var(--text); }
 .r-value b { display: block; font: 700 20px/1.1 var(--f-cond); }
+.r-card small, .r-card .r-nocard { font: 700 10px/1 var(--f-cond); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.r-card b { display: block; font: 700 20px/1.1 var(--f-cond); }
+.r-card b.r-noprice { color: var(--muted); }
+.r-card .sl-spark path { stroke-width: 1.6; }
 
 /* tier colours: brand pink/cyan ramp */
 .t0 { --tier-c: #B5FEFE; }
@@ -344,8 +348,8 @@ table.tbl { width: 100%; border-collapse: collapse; font: 500 14px/1.3 var(--f-c
 @media (max-width: 980px) {
   .rank-head { display: none; }
   .rank-row {
-    grid-template-columns: 44px 1fr auto;
-    grid-template-areas: 'rank who score' 'subs subs subs' 'stars stars value';
+    grid-template-columns: 44px 1fr auto auto;
+    grid-template-areas: 'rank who who score' 'subs subs subs subs' 'stars stars value card';
     gap: 10px 12px;
   }
   .r-rank { grid-area: rank; font-size: 26px; }
@@ -354,6 +358,8 @@ table.tbl { width: 100%; border-collapse: collapse; font: 500 14px/1.3 var(--f-c
   .r-subs { grid-area: subs; }
   .r-stars { grid-area: stars; }
   .r-value { grid-area: value; text-align: right; }
+  .r-card { grid-area: card; text-align: right; }
+  .r-card .spark { margin-left: auto; }
   .mobile-sort { display: flex !important; }
 }
 @media (max-width: 640px) {
