@@ -4,6 +4,7 @@
  * motion.game/api/marketplace/union (public, no key). This relays the SELL activities of the
  * Cards collection and names each card (creator + rarity) from its token id:
  *   tokenId = keccak256(abi.encode(talentIdHash, rarity 1-4, cardVersion)), see api/locks.js.
+ * Floors: each card's cheapest active listing, from the collection's items (Rarible keeps bestSellOrder on each).
  * Only sales from VISIBLE_FROM on count, the same cut-off the game uses (earlier ones were Motion's tests).
  * The CDN keeps the answer for 1 minute, so Motion's API sees at most about one request a minute.
  */
@@ -12,6 +13,7 @@
 const { tokenIdFor, talentHash, talents, RARITY } = require('./locks.js').shared;
 
 const FEED = 'https://motion.game/api/marketplace/union/activities/search';
+const ITEMS = 'https://motion.game/api/marketplace/union/items/byCollection';
 const COLLECTION = 'FLUENT:0xba02b13aea8930af9f49d1dad8c3ac2615ff6778';
 const VISIBLE_FROM = '2026-11-30T05:00:00.000Z'; // the game's VITE_ACTIVITY_VISIBLE_FROM
 const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official" listings (docs: Marketplace)
@@ -32,12 +34,37 @@ async function feedPage(cursor) {
   throw last;
 }
 
+async function itemsPage(cont) {
+  const url = ITEMS + '?collection=' + encodeURIComponent(COLLECTION) + '&size=' + PAGE + (cont ? '&continuation=' + encodeURIComponent(cont) : '');
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, { headers: { Accept: 'application/json', 'User-Agent': UA }, signal: AbortSignal.timeout(12000) });
+      if (!r.ok) throw new Error('marketplace items HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); }
+  }
+  throw last;
+}
+async function allItems() {
+  const out = [];
+  let cont = null;
+  for (let p = 0; p < 20; p++) {
+    const j = await itemsPage(cont);
+    const list = (j && j.items) || [];
+    out.push(...list);
+    cont = j && j.continuation;
+    if (!cont || list.length < PAGE) break;
+  }
+  return out;
+}
+
 const addr = (s) => String(s || '').replace(/^[A-Z]+:/, '').toLowerCase();
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
 
 async function build(opts) {
   const from = (opts && opts.from) || VISIBLE_FROM; // opts.from: tests only
-  const [board, acts] = await Promise.all([talents(), (async () => {
+  const [board, items, acts] = await Promise.all([talents(), allItems().catch(() => null), (async () => {
     const out = [];
     let cursor = null;
     for (let p = 0; p < MAX_PAGES; p++) {
@@ -72,7 +99,17 @@ async function build(opts) {
     };
   }).filter((s) => !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));
 
-  return { asOf: new Date().toISOString(), from, sales };
+  // cheapest active listing per card (creator + rarity + version); null when the items list didn't load
+  const floors = items && items.filter((it) => it && !it.deleted && it.bestSellOrder && it.bestSellOrder.status === 'ACTIVE').map((it) => {
+    const o = it.bestSellOrder, tok = String(it.tokenId), card = names[tok] || null;
+    return {
+      token: tok, id: card ? card.id : null, name: card ? card.name : null, stars: card ? card.stars : null,
+      rarity: card ? card.rarity : null, version: card ? card.version : null,
+      price: num(o.makePrice), listed: num(it.totalStock) || num(o.makeStock) || 1, official: addr(o.maker) === OFFICIAL, since: o.createdAt || null
+    };
+  }).filter((f) => f.price != null && f.price > 0);
+
+  return { asOf: new Date().toISOString(), from, sales, floors };
 }
 
 module.exports = async function (req, res) {

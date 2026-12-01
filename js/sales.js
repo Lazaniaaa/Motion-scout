@@ -1,4 +1,4 @@
-/* Sales tab + the "Card sales" block on creator pages (data: /api/sales).
+/* Sales tab, the Floor column of the leaderboard and the "Cards on the Marketplace" block on creator pages (data: /api/sales).
  * api/sales.js reads Motion's Marketplace feed and names each card; this file only draws it.
  * A card (creator + rarity) gets a price chart once it has sold at least twice; one sale shows
  * just that price, no sales shows no chart.
@@ -15,7 +15,7 @@
   var FEED_STEP = 30;
 
   var data = null, error = null, loading = false, loadedAt = 0, tick = null, feedShown = FEED_STEP;
-  var lastSig = '', changed = false;
+  var lastSig = '', changed = false, floorBy = null; // floorBy: creator id -> { rarity -> cheapest listing }
   var view = { rarity: 'all' };
   try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.rarity) view.rarity = saved.rarity; } catch (e) {}
   function saveView() { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }
@@ -47,12 +47,12 @@
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.sales)) throw new Error('unexpected answer');
-      var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '');
+      var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '') + '|' + JSON.stringify((j.floors || []).map(function (f) { return f.token + ':' + f.price + '/' + f.listed; }));
       changed = sig !== lastSig; lastSig = sig;
       data = j; error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render();
-      if (changed || prevErr !== error) { changed = false; if (MS.refreshDetail) MS.refreshDetail(); }
+      if (changed || prevErr !== error) { changed = false; floorBy = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
 
@@ -173,19 +173,56 @@
       foot();
   }
 
+  /* ---------- floors: the cheapest active listing ---------- */
+  function floorsOf(id) {
+    if (!data || !data.floors) return null;
+    if (!floorBy) {
+      floorBy = {};
+      data.floors.forEach(function (f) {
+        if (!f.id) return;
+        var m = floorBy[f.id] = floorBy[f.id] || {}, r = f.rarity || '?', cur = m[r];
+        if (!cur) m[r] = { rarity: f.rarity, price: f.price, listed: f.listed, official: f.official };
+        else { cur.listed += f.listed; if (f.price < cur.price) { cur.price = f.price; cur.official = f.official; } } // card versions of one rarity count together
+      });
+    }
+    return floorBy[id] || {};
+  }
+  function cheapest(id) {
+    var m = floorsOf(id);
+    if (!m) return null;
+    var best = null;
+    Object.keys(m).forEach(function (r) { if (!best || m[r].price < best.price) best = m[r]; });
+    return best;
+  }
+  // leaderboard cell: the creator's cheapest card on sale right now
+  function rowCell(id) {
+    if (!data) return '<b class="r-noprice">' + (error ? '—' : '…') + '</b><small>floor</small>';
+    var f = cheapest(id);
+    if (!f) return '<b class="r-noprice">—</b><small>' + (data.floors ? 'not listed' : 'floor') + '</small>';
+    return '<b title="Cheapest ' + esc(f.rarity || '') + ' listing on the Marketplace' + (f.official ? ' (Motion Official)' : '') + '">' + usd(f.price) + '</b>' +
+      '<small style="color:' + (RAR_COLOR[f.rarity] || '') + '">' + esc(f.rarity || 'card') + '</small><small class="r-listed">' + n(f.listed) + ' listed</small>';
+  }
+  function rowPrice(id) { var f = cheapest(id); return f ? f.price : null; }
+
   /* ---------- creator page block ---------- */
   function creatorSection(id) {
+    var title = '<h3>Cards on the Marketplace</h3>';
     if (!data) {
       if (!error && !loading) load();
-      return '<section class="dsec"><h3>Card sales</h3><p class="muted">' + (error ? 'Marketplace sales are unavailable right now.' : 'Loading Marketplace sales…') + '</p></section>';
+      return '<section class="dsec">' + title + '<p class="muted">' + (error ? 'The Marketplace is unavailable right now.' : 'Loading the Marketplace…') + '</p></section>';
     }
-    var mine = data.sales.filter(function (s) { return s.id === id; });
-    if (!mine.length) return '<section class="dsec"><h3>Card sales</h3><p class="muted">None of this creator’s cards have sold on the Marketplace yet.</p></section>';
-    var cs = cards(mine).sort(function (a, b) { return RAR.indexOf(a.rarity) - RAR.indexOf(b.rarity); });
-    return '<section class="dsec"><h3>Card sales</h3>' + cs.map(function (c) {
-      return '<div class="sl-cre"><p class="sl-cre-h">' + rarTag(c.rarity) + ' <b>' + n(c.count) + '</b> sale' + (c.count === 1 ? '' : 's') +
-        ' · last <b>' + usd(c.last.price) + '</b> ' + esc(ago(c.last.t)) + (c.count > 1 ? ' · range ' + usd(c.low) + '–' + usd(c.high) : '') + '</p>' + priceChart(c) + '</div>';
-    }).join('') + '<p class="muted ch-note">Prices from Motion’s Marketplace. A chart appears once a card has sold twice.</p></section>';
+    var fl = floorsOf(id) || {};
+    var byR = {};
+    cards(data.sales.filter(function (s) { return s.id === id; })).forEach(function (c) { byR[c.rarity || '?'] = c; });
+    var rs = RAR.filter(function (r) { return fl[r] || byR[r]; });
+    if (!rs.length) return '<section class="dsec">' + title + '<p class="muted">None of this creator’s cards are listed or have sold yet.</p></section>';
+    return '<section class="dsec">' + title + rs.map(function (r) {
+      var f = fl[r], c = byR[r];
+      return '<div class="sl-cre"><p class="sl-cre-h">' + rarTag(r) +
+        (f ? ' floor <b>' + usd(f.price) + '</b> · ' + n(f.listed) + ' listed' + (f.official ? ' (cheapest by Motion Official)' : '') : ' not listed') +
+        (c ? ' · <b>' + n(c.count) + '</b> sale' + (c.count === 1 ? '' : 's') + ', last <b>' + usd(c.last.price) + '</b> ' + esc(ago(c.last.t)) + (c.count > 1 ? ', range ' + usd(c.low) + '–' + usd(c.high) : '') : ' · no sales yet') +
+        '</p>' + (c ? priceChart(c) : '') + '</div>';
+    }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now. Charts show sale prices once a card has sold twice.</p></section>';
   }
 
   /* ---------- events ---------- */
@@ -202,17 +239,18 @@
     if (e.key !== 'Enter' || !e.target.hasAttribute || !e.target.hasAttribute('data-sl-id')) return;
     if ($('sales') && $('sales').contains(e.target)) open(e.target);
   });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'sales') load(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 
   MS.sales = {
     show: function () {
       render(); load();
       if (!tick) tick = setInterval(function () { if (data && document.body.getAttribute('data-tab') === 'sales') render(); }, 30000);
     },
-    creatorSection: creatorSection
+    creatorSection: creatorSection,
+    rowCell: rowCell,
+    rowPrice: rowPrice
   };
-  // refresh each minute while the Sales tab or a creator page is open
-  setInterval(function () {
-    if (!document.hidden && data && (document.body.getAttribute('data-tab') === 'sales' || (document.getElementById('detail') || {}).open)) load();
-  }, REFRESH);
+  // the leaderboard shows each creator's floor, so the Marketplace loads on every page and refreshes each minute
+  load();
+  setInterval(function () { if (!document.hidden) load(); }, REFRESH);
 })();
