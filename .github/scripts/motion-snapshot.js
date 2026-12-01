@@ -1,0 +1,119 @@
+/* Saves Motion's public creator analytics so we keep a history (Motion's API only shows "now").
+ * Run by .github/workflows/motion-snapshot.yml every 2 hours; writes into the motion-log branch.
+ *
+ *   node .github/scripts/motion-snapshot.js <out dir>
+ *
+ * <out>/scores/YYYY-MM.csv      the global creator leaderboard (7-day score, stars), one block per asOf
+ * <out>/metrics/YYYY-MM-DD.json each creator's 3-day X / YouTube / Instagram / TikTok sums (daily at 00:00 UTC)
+ * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard + entrant count, one line per asOf
+ * <out>/state.json              what was already saved
+ * All sources are public and need no key: https://motion.game/api
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const API = 'https://motion.game/api';
+const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
+const OUT = path.resolve(process.argv[2] || 'log');
+
+async function getJson(url) {
+  let last;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw new Error(url + ' HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 1500 * (i + 1))); }
+  }
+  throw last;
+}
+async function allPages(url) { // Motion's paged lists: { results, pagination: { nextOffset } }
+  const rows = [];
+  let first = null;
+  for (let offset = 0, guard = 0; offset != null && guard < 20; guard++) {
+    const j = await getJson(url + (url.includes('?') ? '&' : '?') + 'limit=100&offset=' + offset);
+    if (!first) first = j;
+    (j.results || []).forEach((r) => rows.push(r));
+    offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+  }
+  return { head: first || {}, rows };
+}
+async function pool(items, size, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += size) out.push(...await Promise.all(items.slice(i, i + size).map(fn)));
+  return out;
+}
+const file = (...p) => { const f = path.join(OUT, ...p); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
+const csv = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+
+async function main() {
+  const statePath = file('state.json');
+  const state = fs.existsSync(statePath) ? JSON.parse(fs.readFileSync(statePath, 'utf8')) : {};
+  state.scores = state.scores || [];
+  state.tournaments = state.tournaments || {};
+  const did = [];
+
+  // 1. global creator leaderboard (Motion refreshes it every few hours)
+  const glob = await allPages(API + '/analytics/leaderboards/global');
+  const asOf = glob.head.asOf;
+  if (asOf && !state.scores.includes(asOf)) {
+    const f = file('scores', asOf.slice(0, 7) + '.csv');
+    const head = fs.existsSync(f) ? '' : 'asOf,windowSize,analyticsVersion,talentId,name,rank,score,stars,coverage\n';
+    fs.appendFileSync(f, head + glob.rows.map((r) => [asOf, glob.head.windowSize, glob.head.analyticsVersion, r.talentId, r.talentName, r.rank, r.score, r.starScore, r.coverageScore].map(csv).join(',')).join('\n') + '\n');
+    state.scores = state.scores.concat(asOf).slice(-200);
+    did.push('scores ' + asOf + ' (' + glob.rows.length + ')');
+  }
+
+  // 2. per-creator platform metrics (3-day rolling sums, updated once a day)
+  const ids = glob.rows.map((r) => r.talentId).filter(Boolean);
+  if (ids.length) {
+    const probe = await getJson(API + '/analytics/talents/' + ids[0] + '/summary');
+    const day = probe.metricRollingStats && probe.metricRollingStats.asOf ? probe.metricRollingStats.asOf.slice(0, 10) : null;
+    if (day && !fs.existsSync(path.join(OUT, 'metrics', day + '.json'))) {
+      const all = await pool(ids, 4, (id) => (id === ids[0] ? probe : getJson(API + '/analytics/talents/' + id + '/summary').catch((e) => ({ talentId: id, error: String(e.message || e) }))));
+      const talents = all.map((j) => {
+        const m = j.metricRollingStats || {}, p = m.platform || {}, plat = {};
+        Object.keys(p).forEach((k) => {
+          plat[k] = {};
+          Object.keys(p[k] || {}).forEach((metric) => {
+            const v = p[k][metric] || {};
+            plat[k][metric] = { ok: v.available !== false, sum: v.metricSum == null ? null : v.metricSum, chg: v.percentChangeVsPriorWindow == null ? null : v.percentChangeVsPriorWindow };
+          });
+        });
+        return {
+          id: j.talentId, name: j.talentName || null, error: j.error || undefined,
+          score: j.globalTalentLeaderboardScore, rank: j.globalTalentLeaderboardRank, stars: j.starScore, scoreAsOf: j.asOf,
+          coverage: j.coverage || null, placements: j.placements || null, metricsAsOf: m.asOf || null, windowSize: m.windowSize || null, platforms: plat
+        };
+      });
+      const missing = talents.filter((t) => t.error).length;
+      if (missing > ids.length / 4) throw new Error('too many creator summaries failed: ' + missing);
+      fs.writeFileSync(file('metrics', day + '.json'), JSON.stringify({ day, fetchedAt: new Date().toISOString(), talents }, null, 1) + '\n');
+      did.push('metrics ' + day + ' (' + (talents.length - missing) + '/' + ids.length + ')');
+    }
+  }
+
+  // 3. tournaments that are running or ended in the last 3 days: creator scores + entrants
+  const tj = await getJson(API + '/tournaments/all');
+  const tours = Array.isArray(tj) ? tj : (tj.tournaments || tj.results || tj.data || []);
+  const now = Date.now();
+  for (const t of tours) {
+    if (!t || !t.tournamentId || Date.parse(t.lineupOpensAt || t.startsAt) > now || Date.parse(t.endsAt) < now - 3 * 864e5) continue;
+    const lb = await allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard');
+    const entrants = await getJson(API + '/tournaments/' + t.tournamentId + '/entrant-count').catch(() => null);
+    const key = lb.head.asOf || 'entrants@' + new Date().toISOString().slice(0, 13); // before scoring starts: hourly entrant counts
+    const seen = state.tournaments[t.tournamentId] = state.tournaments[t.tournamentId] || [];
+    if (seen.includes(key)) continue;
+    const line = { savedAt: new Date().toISOString(), asOf: lb.head.asOf || null, status: lb.head.calculationStatus || null, mode: lb.head.calculationMode || null,
+      scoringVersion: lb.head.scoringVersion || null, analyticsVersion: lb.head.analyticsVersion || null, entrants, results: lb.rows };
+    fs.appendFileSync(file('tournaments', t.tournamentId.slice(0, 10) + '.jsonl'), JSON.stringify(line) + '\n');
+    state.tournaments[t.tournamentId] = seen.concat(key).slice(-500);
+    did.push('tournament ' + t.tournamentId.slice(0, 10) + ' ' + key + ' (' + lb.rows.length + ')');
+  }
+
+  state.lastRun = new Date().toISOString();
+  fs.writeFileSync(statePath, JSON.stringify(state, null, 1) + '\n');
+  console.log(did.length ? did.join('\n') : 'nothing new');
+}
+main().catch((e) => { console.error(e); process.exit(1); });

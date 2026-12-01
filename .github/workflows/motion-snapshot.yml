@@ -1,0 +1,32 @@
+# Saves Motion's public creator analytics every 2 hours into the motion-log branch
+# (Motion's API only shows the latest numbers, so this keeps the history for forecasts).
+name: Motion snapshot
+on:
+  schedule:
+    - cron: '20 */2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: motion-snapshot
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: motion-log
+          path: log
+      - run: node .github/scripts/motion-snapshot.js log
+      - name: Save
+        working-directory: log
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -q -m "snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q origin HEAD:motion-log
