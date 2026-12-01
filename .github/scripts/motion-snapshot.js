@@ -6,6 +6,8 @@
  * <out>/scores/YYYY-MM.csv      the global creator leaderboard (7-day score, stars), one block per asOf
  * <out>/metrics/YYYY-MM-DD.json each creator's 3-day X / YouTube / Instagram / TikTok sums (daily at 00:00 UTC)
  * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard + entrant count, one line per asOf
+ * <out>/market/sales.csv        every card sale on the Marketplace (via api/sales.js), each once
+ * <out>/market/floors-YYYY-MM.csv each card's cheapest listing at every run
  * <out>/state.json              what was already saved
  * All sources are public and need no key: https://motion.game/api
  */
@@ -111,6 +113,27 @@ async function main() {
     state.tournaments[t.tournamentId] = seen.concat(key).slice(-500);
     did.push('tournament ' + t.tournamentId.slice(0, 10) + ' ' + key + ' (' + lb.rows.length + ')');
   }
+
+  // 4. Marketplace: every card sale (kept once, by activity id) and each card's floor at this run
+  try {
+    const market = await require('../../api/sales.js')._test.build();
+    const salesFile = file('market', 'sales.csv');
+    const have = new Set();
+    if (fs.existsSync(salesFile)) fs.readFileSync(salesFile, 'utf8').split('\n').slice(1).forEach((l) => { const k = l.split(',')[1]; if (k) have.add(k); });
+    const fresh = market.sales.filter((s) => s.key && !have.has(s.key)).sort((a, b) => (a.t < b.t ? -1 : 1));
+    if (fresh.length) {
+      const head = fs.existsSync(salesFile) ? '' : 't,key,token,talentId,name,rarity,version,price,qty,official,bid\n';
+      fs.appendFileSync(salesFile, head + fresh.map((s) => [s.t, s.key, s.token, s.id, s.name, s.rarity, s.version, s.price, s.qty, s.official, s.bid].map(csv).join(',')).join('\n') + '\n');
+      did.push('sales +' + fresh.length);
+    }
+    if (market.floors) {
+      const at = market.asOf;
+      const f = file('market', 'floors-' + at.slice(0, 7) + '.csv');
+      const head = fs.existsSync(f) ? '' : 'savedAt,token,talentId,name,rarity,version,price,listed,official\n';
+      fs.appendFileSync(f, head + market.floors.map((x) => [at, x.token, x.id, x.name, x.rarity, x.version, x.price, x.listed, x.official].map(csv).join(',')).join('\n') + '\n');
+      did.push('floors ' + market.floors.length);
+    }
+  } catch (e) { console.error('marketplace skipped:', e.message || e); } // the creator data above still gets saved
 
   state.lastRun = new Date().toISOString();
   fs.writeFileSync(statePath, JSON.stringify(state, null, 1) + '\n');
