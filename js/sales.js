@@ -1,4 +1,4 @@
-/* Sales tab, the Floor column of the leaderboard and the "Cards on the Marketplace" block on creator pages (data: /api/sales).
+/* The Floor column of the leaderboard and the "Cards on the Marketplace" block on creator pages (data: /api/sales).
  * api/sales.js reads Motion's Marketplace feed and names each card; this file only draws it.
  * A card (creator + rarity) gets a price chart once it has sold at least twice; one sale shows
  * just that price, no sales shows no chart.
@@ -11,16 +11,10 @@
   var REFRESH = 60000;
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
-  var LS_VIEW = 'motionScout.sales.v1';
-  var FEED_STEP = 30;
 
-  var data = null, error = null, loading = false, loadedAt = 0, tick = null, feedShown = FEED_STEP;
+  var data = null, error = null, loading = false, loadedAt = 0;
   var lastSig = '', changed = false, floorBy = null; // floorBy: creator id -> { rarity -> cheapest listing }
-  var view = { rarity: 'all' };
-  try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.rarity) view.rarity = saved.rarity; } catch (e) {}
-  function saveView() { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }
 
-  var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function usd(v) { v = +v || 0; return '$' + (v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)); }
   function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
@@ -35,7 +29,6 @@
   }
   function local(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
   function shortDay(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); }
-  function avatar(id) { return id && /^[0-9a-f-]{36}$/.test(id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(id) + '.jpg' : ''; }
   function rarTag(r) { return r ? '<span class="sl-rar" style="color:' + RAR_COLOR[r] + '">' + r + '</span>' : '<span class="sl-rar muted">unknown</span>'; }
 
   /* ---------- data ---------- */
@@ -51,7 +44,7 @@
       changed = sig !== lastSig; lastSig = sig;
       data = j; error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
-      loading = false; render();
+      loading = false;
       if (changed || prevErr !== error) { changed = false; floorBy = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
@@ -100,77 +93,6 @@
     return MS.chartWrap(tips, W, '<svg class="rank-chart price-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc((c.name || 'Card') + ' ' + (c.rarity || '')) + ' sale prices, from ' + esc(usd(pts[0].price)) + ' to ' + esc(usd(c.last.price)) + '">' +
       grid + '<path class="ch-line" style="stroke:' + color + '" d="' + line + '"/>' + dots + xl +
       '<line class="ch-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '"/><circle class="ch-hot" style="fill:' + color + '" r="7" cx="-20" cy="-20"/></svg>');
-  }
-
-  /* ---------- Sales tab ---------- */
-  function filtered() {
-    return data.sales.filter(function (s) { return view.rarity === 'all' || s.rarity === view.rarity; });
-  }
-  function head(list) {
-    var vol = list.reduce(function (a, s) { return a + s.price * (s.qty || 1); }, 0);
-    var count = list.reduce(function (a, s) { return a + (s.qty || 1); }, 0);
-    var players = list.filter(function (s) { return !s.official; }).reduce(function (a, s) { return a + (s.qty || 1); }, 0);
-    return '<div class="card-cut sl-head"><div class="wk-nums sl-nums">' +
-      '<div><b>' + n(count) + '</b><small>card' + (count === 1 ? '' : 's') + ' sold</small></div>' +
-      '<div><b>' + usd(vol) + '</b><small>spent on cards</small></div>' +
-      '<div><b>' + (count ? usd(vol / count) : '—') + '</b><small>average price</small></div>' +
-      '<div><b>' + n(players) + '</b><small>sold by players (the rest by Motion Official)</small></div>' +
-    '</div></div>';
-  }
-  function seg() {
-    return '<div class="seg lk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
-      return '<button type="button" class="seg-btn' + (view.rarity === r ? ' active' : '') + '" data-sl-rar="' + r + '" aria-pressed="' + (view.rarity === r) + '">' + r + '</button>';
-    }).join('') + '</div>';
-  }
-  function cardList(list) {
-    var cs = cards(list).sort(function (a, b) { return Date.parse(b.last.t) - Date.parse(a.last.t); });
-    if (!cs.length) return '';
-    return '<div class="card-cut sl-block"><div class="lk-bar"><div><h3>Price history</h3><p class="muted">One entry per card (creator + rarity), newest sale first. Charts appear once a card has sold twice.</p></div></div>' +
-      '<div class="sl-cards">' + cs.map(function (c) {
-        var av = avatar(c.id), chart = priceChart(c, true);
-        return '<article class="sl-card' + (chart ? '' : ' sl-nochart') + '">' +
-          '<div class="sl-card-h" data-sl-id="' + esc(c.id || '') + '"' + (c.id ? ' tabindex="0" role="button"' : '') + '>' +
-            (av ? '<img src="' + av + '" alt="" loading="lazy" width="36" height="36" data-f="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') +
-            '<span class="sl-who"><b>' + esc(c.name || 'Unknown card') + '</b>' + (c.stars ? '<span class="lk-stars">' + c.stars + '★</span>' : '') + rarTag(c.rarity) + '</span>' +
-            '<span class="sl-last"><b>' + usd(c.last.price) + '</b><small>last sale</small></span></div>' +
-          '<p class="sl-meta muted">' + n(c.count) + ' sale' + (c.count === 1 ? '' : 's') + (c.count > 1 ? ' · ' + usd(c.low) + '–' + usd(c.high) : '') + ' · last ' + esc(ago(c.last.t)) + '</p>' +
-          chart + '</article>';
-      }).join('') + '</div></div>';
-  }
-  function feed(list) {
-    var rows = list.slice(0, feedShown).map(function (s) {
-      var av = avatar(s.id);
-      return '<div class="sl-row" data-sl-id="' + esc(s.id || '') + '"' + (s.id ? ' tabindex="0" role="button"' : '') + '>' +
-        '<span class="sl-when" title="' + esc(local(s.t)) + '">' + esc(ago(s.t)) + '</span>' +
-        '<span class="sl-who">' + (av ? '<img src="' + av + '" alt="" loading="lazy" width="28" height="28" data-f="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') +
-          '<b>' + esc(s.name || 'Unknown card') + '</b>' + (s.stars ? '<span class="lk-stars">' + s.stars + '★</span>' : '') + '</span>' +
-        rarTag(s.rarity) +
-        '<span class="sl-by">' + (s.official ? 'Motion Official' : 'Player') + (s.bid ? ' · bid' : '') + (s.qty > 1 ? ' · ×' + s.qty : '') + '</span>' +
-        '<b class="sl-price">' + usd(s.price) + '</b></div>';
-    }).join('');
-    var more = list.length > feedShown ? '<button type="button" class="link-btn sl-more" data-sl-more="">Show ' + Math.min(FEED_STEP, list.length - feedShown) + ' more</button>' : '';
-    return '<div class="card-cut sl-block"><div class="lk-bar"><div><h3>Latest sales</h3><p class="muted">Click a sale to open the creator’s page.</p></div></div>' +
-      '<div class="sl-feed">' + rows + '</div>' + more + '</div>';
-  }
-  function foot() {
-    return '<p class="lk-foot muted">From Motion’s Marketplace, checked every minute (last check ' + esc(ago(data.asOf)) + '). Prices are what the buyer paid; sellers get 3% less after Motion’s fee. ' +
-      'Motion Official sells the cards from 15 Starter Packs it opened for the Marketplace launch, at prices set by Motion.</p>';
-  }
-  function render() {
-    var box = $('sales');
-    if (!box || document.body.getAttribute('data-tab') !== 'sales') return;
-    if (!data) {
-      box.innerHTML = error
-        ? '<div class="err">Couldn’t read the Marketplace right now (' + esc(error) + '). <button type="button" class="link-btn" data-sl-retry="">Try again</button></div>'
-        : '<div class="empty">Loading Marketplace sales…</div>';
-      return;
-    }
-    var list = filtered();
-    box.innerHTML = '<div class="sl-top">' + seg() + '</div>' +
-      (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      (list.length ? head(list) + cardList(list) + feed(list)
-        : '<p class="lk-note">' + (data.sales.length ? 'No ' + esc(view.rarity) + ' cards sold yet.' : 'No cards sold on the Marketplace yet. New sales show up here within a minute or two.') + '</p>') +
-      foot();
   }
 
   /* ---------- floors: the cheapest active listing ---------- */
@@ -225,27 +147,9 @@
     }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now. Charts show sale prices once a card has sold twice.</p></section>';
   }
 
-  /* ---------- events ---------- */
-  function open(el) { var id = el.getAttribute('data-sl-id'); if (id && MS.openCreatorById) MS.openCreatorById(id); }
-  document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-sl-rar],[data-sl-retry],[data-sl-more],[data-sl-id]');
-    if (!t || !$('sales') || !$('sales').contains(t)) return;
-    if (t.hasAttribute('data-sl-rar')) { view.rarity = t.getAttribute('data-sl-rar'); feedShown = FEED_STEP; saveView(); render(); }
-    else if (t.hasAttribute('data-sl-retry')) { error = null; render(); load(true); }
-    else if (t.hasAttribute('data-sl-more')) { feedShown += FEED_STEP; render(); }
-    else open(t);
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' || !e.target.hasAttribute || !e.target.hasAttribute('data-sl-id')) return;
-    if ($('sales') && $('sales').contains(e.target)) open(e.target);
-  });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 
   MS.sales = {
-    show: function () {
-      render(); load();
-      if (!tick) tick = setInterval(function () { if (data && document.body.getAttribute('data-tab') === 'sales') render(); }, 30000);
-    },
     creatorSection: creatorSection,
     rowCell: rowCell,
     rowPrice: rowPrice

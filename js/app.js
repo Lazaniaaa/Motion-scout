@@ -1515,7 +1515,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'sales', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1523,7 +1523,7 @@
     try { return decodeURIComponent(m[1]); } catch (e) { return null; }
   }
   var OLD_HASH = { howto: 'play', top: 'play', 'lineup-section': 'build', 'check-section': 'build', deck: 'build',
-    'ranking-section': 'leaderboard', roadmap: 'about', how: 'about' };
+    'ranking-section': 'leaderboard', sales: 'leaderboard', roadmap: 'about', how: 'about' };
   var LS_TAB = 'motionScout.tab.v1';
   function tabFromHash() {
     var h = (location.hash || '').replace(/^#/, '');
@@ -1549,7 +1549,6 @@
     if (tab === 'insights') { loadMemes(); renderInsights(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
-    if (tab === 'sales' && MS.sales) MS.sales.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
