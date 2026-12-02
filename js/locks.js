@@ -85,7 +85,7 @@
         '<div class="lk-rules"><span>Rules</span><ul>' + rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div>' +
       '<div class="wk-nums lk-nums">' +
         '<div><b>' + n(t.lineups) + '</b><small>lineups in (' + n(t.owners) + ' player' + (t.owners === 1 ? '' : 's') + ')</small></div>' +
-        '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist</small></div>' +
+        '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist' + (data.burned && data.burned.cards ? ' (' + n(data.burned.cards) + ' burned since launch)' : '') + '</small></div>' +
         '<div><b>' + fPct(pct(totalLocked, totalSupply)) + '</b><small>of all cards locked</small></div>' +
         '<div><b>' + (t.avgStars != null ? t.avgStars : '—') + '</b><small>average stars per lineup' + (c.starCap ? ' (cap ' + c.starCap + ')' : '') + '</small></div>' +
       '</div>' +
@@ -103,7 +103,7 @@
   }
   var COLS = [
     { key: 'name', label: 'Creator' },
-    { key: 'supply', label: 'Exist', title: 'Copies minted so far' },
+    { key: 'supply', label: 'Exist', title: 'Copies that exist now (burned ones not counted)' },
     { key: 'locked', label: 'Locked', title: 'Copies inside lineups right now' },
     { key: 'pct', label: '% locked', title: 'Locked ÷ exist' },
     { key: 'free', label: 'Free', title: 'Copies that can still be sold or used' },
@@ -150,7 +150,8 @@
     var ago = Math.round((Date.now() - Date.parse(data.asOf)) / 6e4);
     return '<p class="lk-foot muted">Read straight from the Fluent blockchain (block ' + n(data.block) + ', ' + (ago < 1 ? 'just now' : ago + ' min ago') + '), refreshed every 2 minutes. ' +
       'Only each player’s current lineup counts: when someone changes their lineup, the old one stops counting. ' +
-      '“Exist” is every copy minted so far, including cards still sitting in unopened claims or waiting to be listed.</p>';
+      '“Exist” is every copy there is right now: minted cards minus burned ones, including cards still waiting to be listed.' +
+      (data.burned && data.burned.cards ? ' Since launch ' + n(data.burned.cards) + ' card' + (data.burned.cards === 1 ? ' has' : 's have') + ' been burned, mostly traded in 12 at a time for a new Starter Pack.' : '') + '</p>';
   }
 
   function render() {

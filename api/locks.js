@@ -7,6 +7,9 @@
  *     one (LineupSuperseded), cancelled by Motion (LineupCancelled) or released after the prizes
  *     are paid (LineupReleased). So: locked = cards in lineups that have none of those three events.
  *   - Supply is read from the Cards contract (totalSupply per card), so it follows mints and burns.
+ *   - Burned since launch: Cards transfers to the zero address from LAUNCH_BLOCK on. So far these are
+ *     Starter Pack exchanges (PackMinter.exchangeCardsForStarterPack: 12 cards in, burned when the new pack opens).
+ *     Burns before launch were Motion's tests and aren't counted.
  * The CDN keeps the answer for 2 minutes.
  */
 'use strict';
@@ -19,6 +22,8 @@ const CARDS = '0xbA02b13aEA8930af9F49d1dAD8c3aC2615FF6778'; // Cards, ERC-1155 (
 // (19-26 Nov 2026), all released, so nothing from then is still locked (checked 30 Nov 2026).
 const FROM_BLOCK = 22200000;
 const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
+const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC, the game's launch
+const TRANSFER = { single: '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62', batch: '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb' };
 const TOPIC = {
   submitted: '0x45a0b6dabeebf675c1d564df79875f2b396a68b5db56796d2a7413f88f9d54b4',
   entry: '0xa092efd5bc44aa1ac34ab4a2e82a72ea45322e6976ee169cd86d22cb2e6f9b19',
@@ -109,6 +114,23 @@ async function lineupLogs(latest, from) {
   return [].concat.apply([], parts).filter((l) => !l.removed);
 }
 
+// cards burned (sent to the zero address) from LAUNCH_BLOCK to `latest`: { cards, txs }
+async function burnedSinceLaunch(latest) {
+  const ranges = [];
+  for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
+  const parts = await pool(ranges, 6, (r) => rpc('eth_getLogs', [{ address: CARDS, topics: [[TRANSFER.single, TRANSFER.batch], null, null, '0x' + word('0')], fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]));
+  let cards = 0;
+  const txs = new Set();
+  [].concat.apply([], parts).forEach((l) => {
+    if (l.removed) return;
+    const d = l.data.replace(/^0x/, ''), at = (i) => parseInt(d.slice(i * 64, i * 64 + 64), 16);
+    if (l.topics[0] === TRANSFER.single) cards += at(1);
+    else { const vals = at(1) / 32, n = at(vals); for (let j = 0; j < n; j++) cards += at(vals + 1 + j); }
+    txs.add(l.transactionHash);
+  });
+  return { cards, txs: txs.size };
+}
+
 // Cards.totalSupplyBatch(uint256[]) for many token ids
 async function supplies(ids, block) { // read at the same block as the events, so the two always match
   const out = {};
@@ -143,7 +165,7 @@ async function build(opts) {
     talents()
   ]);
   const latest = opts.to || parseInt(latestHex, 16);
-  const [logs, head] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false])]);
+  const [logs, head, burned] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]), burnedSinceLaunch(latest).catch(() => null)]);
 
   // 1. every lineup and its cards, then drop the ones that were replaced, cancelled or released
   const lineups = {}; // lineupId -> { tournament, owner, cards, stars, entries: [], end }
@@ -243,6 +265,7 @@ async function build(opts) {
     asOf: new Date(parseInt(head.timestamp, 16) * 1000).toISOString(),
     block: latest,
     supply: supplyNow,
+    burned: burned, // since launch; null if the burn count couldn't be read this time
     locked: lockedNow,
     rarities: RARITY,
     tournaments: tourList.sort((a, b) => Date.parse(a.startsAt || 0) - Date.parse(b.startsAt || 0)),
