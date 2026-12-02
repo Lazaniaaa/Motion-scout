@@ -83,7 +83,7 @@
   }
   // The last server answers are kept in this browser so a repeat visit shows them at once while fresh ones load
   // (the server takes a couple of seconds to answer). Older than a day: not used.
-  var LS_C_STATS = 'motionScout.cache.stats.v1', LS_C_HIST = 'motionScout.cache.history.v1';
+  var LS_C_STATS = 'motionScout.cache.stats.v1', LS_C_HIST = 'motionScout.cache.history.v1', LS_C_MET = 'motionScout.cache.metrics.v1';
   function cacheGet(k) {
     try { var o = JSON.parse(lsGet(k) || 'null'); return o && o.at && Date.now() - o.at < 864e5 ? o.d : null; } catch (e) { return null; }
   }
@@ -91,9 +91,32 @@
   function fromCache() {
     try { var s = cacheGet(LS_C_STATS); if (s && !state.stats) state.stats = cleanStats(s); } catch (e) { /* bad cache: wait for the server */ }
     try { var h = cacheGet(LS_C_HIST); if (h && !state.history) { h = cleanHistory(h); if (h.snapshots.length) state.history = h; } } catch (e) { /* same */ }
+    try { var m = cacheGet(LS_C_MET); if (m && !state.metrics) state.metrics = cleanMetrics(m); } catch (e) { /* same */ }
   }
   // A newer request wins: an answer that arrives after a later Refresh is ignored.
-  var gen = { stats: 0, history: 0, official: 0 };
+  var gen = { stats: 0, history: 0, official: 0, metrics: 0 };
+
+  // Each creator's last 3 days on X, YouTube, Instagram and TikTok, from Motion's own analytics (api/metrics.js).
+  var METRICS_URL = /\.vercel\.app$/.test(location.hostname) || location.hostname === 'localhost' ? '/api/metrics' : 'https://motion-scout.vercel.app/api/metrics';
+  function cleanMetrics(j) {
+    if (!j || !Array.isArray(j.creators) || !j.creators.length) throw new Error('no creator stats yet');
+    var by = {};
+    j.creators.forEach(function (c) { if (c && c.id) by[c.id] = c.platforms || {}; });
+    return { asOf: j.asOf, windowSize: j.windowSize || '3d', by: by };
+  }
+  function loadMetrics() {
+    if (!window.fetch) return;
+    state.metricsError = null;
+    var g = ++gen.metrics;
+    withTimeout(fetch(METRICS_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); }), 30000)
+      .then(function (j) {
+        if (g !== gen.metrics) return;
+        state.metrics = cleanMetrics(j);
+        cachePut(LS_C_MET, j);
+        rebuild();
+      })
+      .catch(function (e) { if (g !== gen.metrics) return; state.metricsError = e.message; rebuild(); });
+  }
   function loadStats() {
     state.statsError = null;
     var g = ++gen.stats;
@@ -189,12 +212,18 @@
   // One row per creator on the official leaderboard:
   //   stars     the game's star rating (1-8) when /api/official answers; estStars ≈ from rank as a fallback
   //   points    Motion Score scaled so the top = 1,000; from rank (#1 = 1,000 … last ≈ 1,000 / N) as a fallback
+  // views over Motion's 3-day window on all platforms (X counts impressions); null when Motion has none
+  function reachOf(m) {
+    var v = [m.x && m.x.impressions, m.youtube && m.youtube.views, m.instagram && m.instagram.views, m.tiktok && m.tiktok.views]
+      .filter(function (n) { return n != null; });
+    return v.length ? v.reduce(function (a, n) { return a + n; }, 0) : null;
+  }
   function buildBoard() {
     if (!state.official) return null;
     var rows = state.official.rows, N = rows.length, bands = state.cfg.starBands;
     var withScore = rows.filter(function (r) { return r.score != null; }).length;
     var hasScores = withScore >= N * 0.8, topScore = hasScores ? Math.max.apply(null, rows.map(function (r) { return r.score || 0; }).concat([1])) : 1;
-    var statsBy = {};
+    var statsBy = {}, met = state.metrics ? state.metrics.by : {};
     (state.stats ? state.stats.creators : []).forEach(function (c) { statsBy[c.key] = c; });
     var list = rows.map(function (r) {
       var s = statsBy[r.key] || null;
@@ -211,7 +240,8 @@
         // real scores when Motion publishes them (scaled so the top creator = 1,000), else value from rank
         points: hasScores ? Math.round(1000 * (r.score || 0) / topScore) : Math.round(1000 * (N - r.position + 1) / N), score: r.score,
         platforms: s ? s.platforms : [], x: x, yt: yt,
-        perPost: x && x.posts > 0 ? x.views / x.posts : null
+        perPost: x && x.posts > 0 ? x.views / x.posts : null,
+        m: r.id && met[r.id] ? met[r.id] : null, reach: r.id && met[r.id] ? reachOf(met[r.id]) : null
       };
     });
     // rank history: each creator's positions over the logged snapshots, and the change since the lock
@@ -259,17 +289,16 @@
         : 'Loading the official leaderboard…';
       return;
     }
-    var stats = state.stats
-      ? 'Social stats from X' + (state.stats.meta && /youtube/i.test(state.stats.meta.platform || '') ? ' and YouTube' : '') + ' · ' +
-        state.stats.meta.dateFrom + ' → ' + state.stats.meta.dateTo
-      : state.statsError ? 'Social stats unavailable right now' : 'Loading social stats…';
-    var stale = state.officialError || (state.stats && state.statsError) ? ' · couldn’t refresh just now, showing the last data' : '';
+    var stats = state.metrics
+      ? 'Social stats from Motion · last 3 days, updated ' + fDay(state.metrics.asOf)
+      : state.metricsError ? 'Social stats unavailable right now' : 'Loading social stats…';
+    var stale = state.officialError || (state.metrics && state.metricsError) ? ' · couldn’t refresh just now, showing the last data' : '';
     el.innerHTML = esc('Creator ranks · updated ' + fTime(o.asOf) + ' · ' + o.rows.length + ' creators · ' + stats + stale) +
       ' <button type="button" class="status-refresh" id="btn-refresh">Refresh</button>';
   }
   function refreshAll() {
     $('data-status').textContent = 'Refreshing…';
-    loadOfficial();
+    loadOfficial(); loadMetrics();
     if (state.cfg.apiUrl) { loadStats(); loadHistory(); }
   }
   function renderAll() {
@@ -719,20 +748,31 @@
     { key: 'rank', label: '#' },
     { key: 'handle', label: 'Creator' },
     { key: 'delta', label: 'Change' },
-    { key: 'posts', label: 'Posts' },
-    { key: 'active', label: 'Active' },
-    { key: 'views', label: 'Views' },
-    { key: 'followers', label: 'Followers' },
+    { key: 'mx', label: 'X' },
+    { key: 'myt', label: 'YouTube' },
+    { key: 'mig', label: 'Instagram' },
+    { key: 'mtt', label: 'TikTok' },
     { key: 'stars', label: 'Stars' },
-    { key: 'perPost', label: 'Views/post' },
+    { key: 'reach', label: 'Views 3d' },
     { key: 'floor', label: 'Floor' }
   ];
   var STAT_COLS = [
-    { key: 'posts', short: 'POSTS', get: function (c) { return c.x ? c.x.posts : null; }, fmt: fInt },
-    { key: 'active', short: 'ACTIVE', get: function (c) { return c.x ? c.x.activeDays : null; }, fmt: function (v, c) { return v == null ? '—' : v + '/' + c.x.days + ' d'; } },
-    { key: 'views', short: 'VIEWS', get: function (c) { return c.x ? c.x.views : null; }, fmt: fK },
-    { key: 'followers', short: 'FOLLOW.', get: function (c) { return c.x ? c.x.followersNow : null; }, fmt: fK }
-  ];
+    { key: 'mx', short: 'X', p: 'x', metric: 'impressions', what: 'impressions' },
+    { key: 'myt', short: 'YT', p: 'youtube', metric: 'views', what: 'views' },
+    { key: 'mig', short: 'IG', p: 'instagram', metric: 'views', what: 'views' },
+    { key: 'mtt', short: 'TT', p: 'tiktok', metric: 'views', what: 'views' }
+  ].map(function (s) {
+    s.get = function (c) { return c.m && c.m[s.p] && c.m[s.p][s.metric] != null ? c.m[s.p][s.metric] : null; };
+    s.chg = function (c) { return c.m && c.m[s.p] ? c.m[s.p][s.metric + 'Chg'] : null; };
+    s.fmt = fK;
+    return s;
+  });
+  // +25% / −40% against the 3 days before, as Motion reports it
+  function chgHtml(v) {
+    if (v == null || !isFinite(v)) return '';
+    var p = Math.round(v * 100);
+    return '<small class="chg ' + (p > 0 ? 'up' : p < 0 ? 'down' : '') + '">' + (p > 0 ? '+' : p < 0 ? '−' : '') + Math.abs(p).toLocaleString('en-US') + '%</small>';
+  }
   // null = no data: always sorted to the bottom, in both directions
   function sortVal(c, key) {
     if (key === 'rank') return -c.position;
@@ -740,12 +780,13 @@
     if (key === 'delta') return c.delta;
     if (key === 'stars') return (c.stars != null ? c.stars : c.estStars) * 1e5 + (c.score != null ? c.score : -c.position);
     if (key === 'perPost') return c.perPost;
+    if (key === 'reach') return c.reach;
     if (key === 'floor') return MS.sales && c.id ? MS.sales.rowPrice(c.id) : null;
     var col = STAT_COLS.filter(function (s) { return s.key === key; })[0];
     var v = col ? col.get(c) : null;
     return v == null ? null : v;
   }
-  var STAT_SORTS = { posts: 1, active: 1, views: 1, followers: 1, perPost: 1 };
+  var STAT_SORTS = { mx: 1, myt: 1, mig: 1, mtt: 1, reach: 1 };
   function sortBtn(s) {
     var active = state.sort.key === s.key;
     var arrow = active ? (state.sort.dir < 0 ? ' ▼' : ' ▲') : '';
@@ -755,11 +796,11 @@
 
   function renderRanking() {
     var byKey = {}; SORTS.forEach(function (s) { byKey[s.key] = s; });
-    var hasStats = !!state.stats;
+    var hasStats = !!state.metrics;
     if (!hasStats && STAT_SORTS[state.sort.key]) state.sort = { key: 'rank', dir: -1 };
     $('rank-head').innerHTML = sortBtn(byKey.rank) + sortBtn(byKey.handle) + sortBtn(byKey.delta) +
       '<div class="sort-subs">' + (hasStats ? STAT_COLS.map(function (s) { return sortBtn(byKey[s.key]); }).join('') : '<span class="muted">Social stats</span>') + '</div>' +
-      sortBtn(byKey.stars) + (hasStats ? sortBtn(byKey.perPost) : '<span></span>') + sortBtn(byKey.floor);
+      sortBtn(byKey.stars) + (hasStats ? sortBtn(byKey.reach) : '<span></span>') + sortBtn(byKey.floor);
     $('mobile-sort').innerHTML = '<span>Sort</span>' + SORTS.filter(function (s) { return hasStats || !STAT_SORTS[s.key]; })
       .map(function (s) { return sortBtn(s.key === 'rank' ? { key: 'rank', label: 'Rank' } : s); }).join('');
 
@@ -772,12 +813,13 @@
       var d = typeof va === 'string' ? va.localeCompare(vb) : (va - vb);
       return d * state.sort.dir || a.position - b.position;
     });
-    var noStats = state.statsError ? 'Social stats unavailable right now' : 'Loading social stats…';
+    var noStats = state.metricsError ? 'Social stats unavailable right now' : 'Loading social stats…';
     $('ranking').innerHTML = sorted.map(function (c) {
       var subs = STAT_COLS.map(function (s) {
         var v = s.get(c), w = v != null && max[s.key] > 0 ? v / max[s.key] * 100 : 0;
-        return '<div class="sub"><div class="sub-top"><span>' + s.short + '</span>' + (v == null ? '—' : s.fmt(v, c)) + '</div>' +
-          '<div class="bar"><i style="width:' + (v > 0 ? Math.max(2, w) : 0) + '%"></i></div></div>';
+        return '<div class="sub" title="' + esc(s.label || s.short) + ' ' + s.what + ', last 3 days">' +
+          '<div class="sub-top"><span>' + s.short + '</span>' + (v == null ? '—' : s.fmt(v, c)) + '</div>' +
+          '<div class="bar"><i style="width:' + (v > 0 ? Math.max(2, w) : 0) + '%"></i></div>' + (v == null ? '' : chgHtml(s.chg(c))) + '</div>';
       }).join('');
       return '<button type="button" class="rank-row t' + tierOf(c) + (c.position <= 3 ? ' top3' : '') + '" data-key="' + esc(c.key) + '">' +
         '<span class="r-rank">' + (c.position < 10 ? '0' : '') + c.position + '</span>' +
@@ -787,7 +829,7 @@
         '<span class="r-subs">' + (hasStats ? subs : '<span class="muted r-nostats">' + noStats + '</span>') + '</span>' +
         '<span class="r-stars"><span class="pred" title="' + (c.stars != null ? 'Stars from the game' : 'Estimated from rank') + '">' + starsText(c) + '</span>' + (c.score != null && state.board.hasScores ? '<br><small title="Motion Score from the game (top = 1,000)">' + fInt(c.score) + ' pts</small>' : '') +
           (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') + '</span>' +
-        '<span class="r-value">' + (hasStats ? '<b>' + fK(c.perPost) + '</b><small>views / post</small>' : '') + '</span>' +
+        '<span class="r-value">' + (hasStats ? '<b>' + fK(c.reach) + '</b><small>views · 3 days</small>' : '') + '</span>' +
         '<span class="r-card">' + (MS.sales && c.id ? MS.sales.rowCell(c.id) : '') + '</span>' +
       '</button>';
     }).join('') + (state.board.extra.length
@@ -817,6 +859,21 @@
   var detailKey = null;
   // the Locks tab (js/locks.js) opens a creator's page by Motion's talent id
   // redraw the open creator page (js/sales.js calls this when its data arrives)
+  // Motion's own numbers for the creator: the last 3 days on each platform and the change against the 3 days before
+  function motionStatsHtml(c) {
+    if (!state.metrics) return '';
+    var m = c.m || {}, rows = [
+      ['X', m.x, 'impressions', 'likes'], ['YouTube', m.youtube, 'views', 'engagements'],
+      ['Instagram', m.instagram, 'views', 'engagements'], ['TikTok', m.tiktok, 'views', 'engagements']
+    ];
+    var tiles = rows.map(function (r) {
+      var p = r[1];
+      if (!p || p[r[2]] == null) return tile(r[0], '—', 'no data from Motion');
+      return tile(r[0], fK(p[r[2]]) + ' ' + chgHtml(p[r[2] + 'Chg']), r[2] + (p[r[3]] != null ? ' · ' + fK(p[r[3]]) + ' ' + r[3] : ''));
+    }).join('');
+    return '<section class="dsec"><h3>Last 3 days <span class="muted">from Motion · updated ' + esc(fDay(state.metrics.asOf)) + '</span></h3><div class="dtiles">' + tiles + '</div>' +
+      '<p class="muted ch-note">Motion’s own analytics, updated once a day. Percentages compare with the 3 days before.</p></section>';
+  }
   MS.onSales = function () { if (state.board) renderRanking(); }; // Marketplace floors arrived or changed (js/sales.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
@@ -849,7 +906,7 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') +
+    var body = (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
       contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
@@ -2110,6 +2167,6 @@
     showTab(tab);
   })();
   if (state.cfg.apiUrl) fromCache();
-  loadOfficial();
+  loadOfficial(); loadMetrics();
   if (state.cfg.apiUrl) { loadStats(); loadHistory(); } else { state.statsError = 'no server URL'; state.historyError = 'no server URL'; }
 })();

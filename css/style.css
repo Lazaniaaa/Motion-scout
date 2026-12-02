@@ -237,6 +237,9 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .bar i { position: absolute; inset: 0 auto 0 0; background: var(--cyan); }
 .bar.hi i { background: var(--pink); }
 .sub small { display: block; margin-top: 3px; font: 500 12px/1 var(--f-cond); color: var(--muted); }
+.chg.up { color: #5CF08A; }
+.chg.down { color: var(--pink); }
+.dt b .chg { display: inline; font: 600 13px/1 var(--f-cond); margin-left: 4px; }
 .r-stars { font: 700 16px/1.3 var(--f-cond); }
 .r-stars .pred { color: var(--cyan); }
 .r-stars .real { color: var(--text); }
