@@ -1,4 +1,4 @@
-/* Locks tab: how many copies of each card are locked in tournament lineups (data: /api/locks).
+/* Locks tab: how many copies of each card are locked in tournament lineups, and who holds the cards (data: /api/locks).
  * The numbers come from the Fluent blockchain through api/locks.js; this file only draws them.
  */
 (function () {
@@ -12,8 +12,9 @@
   var LS_VIEW = 'motionScout.locks.v1';
 
   var data = null, error = null, loading = false, loadedAt = 0, timer = null, tick = null;
-  var view = { rarity: 'all', sort: 'pct', dir: -1 };
-  try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.sort) view = saved; } catch (e) {}
+  var view = { rarity: 'all', sort: 'pct', dir: -1, mode: 'creators', hsort: 'cards', hdir: -1 };
+  try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.sort) Object.keys(saved).forEach(function (k) { view[k] = saved[k]; }); } catch (e) {}
+  var HOLDER_STEP = 50, holdersShown = HOLDER_STEP;
   function saveView() { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }
 
   var $ = function (id) { return document.getElementById(id); };
@@ -93,6 +94,27 @@
     '</div>';
   }
 
+  // how many wallets hold cards and how many cards each one holds
+  function holdersBlock() {
+    var h = data.holders;
+    if (!h) return '';
+    var max = Math.max.apply(null, h.groups.map(function (g) { return g.wallets; }).concat([1]));
+    var bars = h.groups.map(function (g) {
+      return '<div class="lk-rbar lk-hbar"><span class="lk-rname">' + esc(g.label) + ' cards</span>' +
+        '<span class="lk-track"><i style="width:' + (g.wallets / max * 100).toFixed(2) + '%"></i></span>' +
+        '<span class="lk-rnum"><b>' + n(g.wallets) + '</b> ' + fPct(pct(g.wallets, h.players)) + '</span></div>';
+    }).join('');
+    return '<div class="card-cut lk-holders">' +
+      '<div class="lk-hhead"><div><b>' + n(h.count) + '</b><small>holders: ' + n(h.players) + ' players' + (h.count > h.players ? ' + Motion Official' : '') + '</small></div>' +
+        '<p class="muted">How many cards each player holds. 7 = one Starter Pack.</p></div>' +
+      '<div class="lk-rbars">' + bars + '</div></div>';
+  }
+
+  function raritySeg() {
+    return '<div class="seg lk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
+      return '<button type="button" class="seg-btn' + (view.rarity === r ? ' active' : '') + '" data-lk-rar="' + r + '" aria-pressed="' + (view.rarity === r) + '">' + r + '</button>';
+    }).join('') + '</div>';
+  }
   function rowsFor() {
     // picks count every active lineup, so divide by all of them (usually one tournament at a time)
     var ri = RAR.indexOf(view.rarity), lineups = sum(data.tournaments.map(function (t) { return t.lineups || 0; }));
@@ -110,14 +132,13 @@
     { key: 'picks', label: 'Picked by', title: 'Share of lineups that include this creator (any rarity)' }
   ];
   function table() {
+    if (view.mode === 'holders' && data.holders) return holderTable(raritySeg());
     var rows = rowsFor(), k = view.sort, d = view.dir;
     rows.sort(function (a, b) {
       var x = k === 'name' ? String(a.c.name || '').localeCompare(String(b.c.name || '')) : (a[k] - b[k]);
       return x * d || (b.supply - a.supply) || String(a.c.name || '').localeCompare(String(b.c.name || ''));
     });
-    var seg = '<div class="seg lk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
-      return '<button type="button" class="seg-btn' + (view.rarity === r ? ' active' : '') + '" data-lk-rar="' + r + '" aria-pressed="' + (view.rarity === r) + '">' + r + '</button>';
-    }).join('') + '</div>';
+    var seg = raritySeg();
     var headRow = '<div class="lk-row lk-th" role="row">' + COLS.map(function (col) {
       var on = view.sort === col.key;
       return '<button type="button" role="columnheader" class="lk-c lk-c-' + col.key + (on ? ' on' : '') + '" data-lk-sort="' + col.key + '"' +
@@ -141,9 +162,61 @@
       '</div>';
     }).join('');
     return '<div class="card-cut lk-table">' +
-      '<div class="lk-bar"><div><h3>By creator</h3><p class="muted">Click a column to sort, a creator to open their page.</p></div>' + seg + '</div>' +
+      '<div class="lk-bar"><div>' + modeSeg() + '<p class="muted">Click a column to sort, a creator to open their page.</p></div>' + seg + '</div>' +
       '<div class="lk-grid" role="table" aria-label="Cards locked per creator">' + headRow + (body || '<p class="empty">No cards of this rarity exist yet.</p>') + '</div>' +
     '</div>';
+  }
+
+  function holderRows() {
+    var ri = RAR.indexOf(view.rarity);
+    return data.holders.list.map(function (h, i) {
+      var cards = ri < 0 ? h.cards : h.byRarity[ri], locked = ri < 0 ? sum(h.locked) : h.locked[ri];
+      return { h: h, rank: i + 1, cards: cards, locked: locked, free: Math.max(0, cards - locked), pct: pct(locked, cards), creators: h.creators, wallet: h.wallet };
+    }).filter(function (r) { return r.cards > 0; });
+  }
+  var HCOLS = [
+    { key: 'wallet', label: 'Holder' },
+    { key: 'cards', label: 'Cards', title: 'Cards in this wallet' },
+    { key: 'locked', label: 'Locked', title: 'Cards in its current lineups' },
+    { key: 'pct', label: '% locked', title: 'Locked ÷ cards' },
+    { key: 'free', label: 'Free', title: 'Cards it can still sell or use' },
+    { key: 'creators', label: 'Creators', title: 'Different creators among its cards (all rarities)' }
+  ];
+  function shortWallet(w) { return w.slice(0, 6) + '…' + w.slice(-4); }
+  function holderTable(seg) {
+    var rows = holderRows(), k = view.hsort, d = view.hdir;
+    rows.sort(function (a, b) { return (k === 'wallet' ? a.wallet.localeCompare(b.wallet) : a[k] - b[k]) * d || b.cards - a.cards || a.rank - b.rank; });
+    var headRow = '<div class="lk-row lk-th" role="row">' + HCOLS.map(function (col) {
+      var on = view.hsort === col.key;
+      return '<button type="button" role="columnheader" class="lk-c lk-c-' + col.key + (on ? ' on' : '') + '" data-lk-hsort="' + col.key + '"' +
+        (col.title ? ' title="' + esc(col.title) + '"' : '') + ' aria-sort="' + (on ? (view.hdir < 0 ? 'descending' : 'ascending') : 'none') + '">' +
+        esc(col.label) + (on ? (view.hdir < 0 ? ' ↓' : ' ↑') : '') + '</button>';
+    }).join('') + '</div>';
+    var body = rows.slice(0, holdersShown).map(function (r) {
+      var h = r.h, mix = view.rarity === 'all' ? RAR.map(function (rr, i) {
+        return h.byRarity[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + h.byRarity[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + h.byRarity[i] + '</i>' : '';
+      }).join('') : '';
+      return '<div class="lk-row lk-hrow" role="row">' +
+        '<span class="lk-c lk-c-name"><span class="lk-hrank">#' + r.rank + '</span><span><b title="' + esc(h.wallet) + '">' + (h.official ? 'Motion Official' : esc(shortWallet(h.wallet))) + '</b>' +
+          (h.official ? '<small class="lk-mix">sells the launch packs’ cards on the Marketplace</small>' : '') + (mix ? '<small class="lk-mix">' + mix + '</small>' : '') + '</span></span>' +
+        '<span class="lk-c lk-c-supply" data-l="Cards">' + n(r.cards) + '</span>' +
+        '<span class="lk-c lk-c-locked" data-l="Locked">' + n(r.locked) + '</span>' +
+        '<span class="lk-c lk-c-pct" data-l="% locked"><span class="lk-track"><i style="width:' + Math.min(100, r.pct).toFixed(2) + '%"></i></span><b>' + fPct(r.pct) + '</b></span>' +
+        '<span class="lk-c lk-c-free" data-l="Free">' + n(r.free) + '</span>' +
+        '<span class="lk-c lk-c-picks" data-l="Creators">' + n(r.creators) + '</span>' +
+      '</div>';
+    }).join('');
+    var more = rows.length > holdersShown ? '<button type="button" class="link-btn lk-more" data-lk-more="">Show ' + Math.min(HOLDER_STEP, rows.length - holdersShown) + ' more of ' + n(rows.length) + '</button>' : '';
+    return '<div class="card-cut lk-table">' +
+      '<div class="lk-bar"><div>' + modeSeg() + '<p class="muted">Wallets ranked by cards held. Rank is by all cards; the rarity buttons filter the numbers.</p></div>' + seg + '</div>' +
+      '<div class="lk-grid" role="table" aria-label="Card holders">' + headRow + (body || '<p class="empty">Nobody holds a card of this rarity yet.</p>') + '</div>' + more +
+    '</div>';
+  }
+  function modeSeg() {
+    if (!data.holders) return '<h3>By creator</h3>';
+    return '<div class="seg lk-mode" role="group" aria-label="Show">' + [['creators', 'By creator'], ['holders', 'By holder']].map(function (m) {
+      return '<button type="button" class="seg-btn' + (view.mode === m[0] ? ' active' : '') + '" data-lk-mode="' + m[0] + '" aria-pressed="' + (view.mode === m[0]) + '">' + m[1] + '</button>';
+    }).join('') + '</div>';
   }
 
   function foot() {
@@ -168,15 +241,23 @@
     box.innerHTML = (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
       (t && phase(t).key === 'soon' && !t.lineups ? '<p class="lk-note">Nothing is locked yet. Once lineups open on ' + esc(when(t.opensAt)) + ', this page fills in by itself.</p>' : '') +
       (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      table() + foot();
+      holdersBlock() + table() + foot();
     st = box.querySelector('.lk-grid'); if (st) st.scrollLeft = scroll;
   }
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-retry],[data-lk-id]');
+    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id]');
     if (!t || !$('locks') || !$('locks').contains(t)) return;
     if (t.hasAttribute('data-lk-rar')) { view.rarity = t.getAttribute('data-lk-rar'); saveView(); render(); }
+    else if (t.hasAttribute('data-lk-mode')) { view.mode = t.getAttribute('data-lk-mode'); holdersShown = HOLDER_STEP; saveView(); render(); }
+    else if (t.hasAttribute('data-lk-more')) { holdersShown += HOLDER_STEP; render(); }
+    else if (t.hasAttribute('data-lk-hsort')) {
+      var hk = t.getAttribute('data-lk-hsort');
+      if (view.hsort === hk) view.hdir = -view.hdir; else { view.hsort = hk; view.hdir = hk === 'wallet' ? 1 : -1; }
+      saveView(); render();
+      var hb = $('locks').querySelector('[data-lk-hsort="' + hk + '"]'); if (hb) hb.focus();
+    }
     else if (t.hasAttribute('data-lk-sort')) {
       var k = t.getAttribute('data-lk-sort');
       if (view.sort === k) view.dir = -view.dir; else { view.sort = k; view.dir = k === 'name' ? 1 : -1; }

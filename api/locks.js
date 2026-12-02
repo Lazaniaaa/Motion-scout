@@ -10,6 +10,8 @@
  *   - Burned since launch: Cards transfers to the zero address from LAUNCH_BLOCK on. So far these are
  *     Starter Pack exchanges (PackMinter.exchangeCardsForStarterPack: 12 cards in, burned when the new pack opens).
  *     Burns before launch were Motion's tests and aren't counted.
+ *   - Holders: every Cards transfer since the contract's first event, summed into balances per wallet.
+ *     Motion's own contracts (PackMinter holding cards for a pending exchange) and the zero address aren't holders.
  * The CDN keeps the answer for 2 minutes.
  */
 'use strict';
@@ -23,6 +25,9 @@ const CARDS = '0xbA02b13aEA8930af9F49d1dAD8c3aC2615FF6778'; // Cards, ERC-1155 (
 const FROM_BLOCK = 22200000;
 const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
 const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC, the game's launch
+const CARDS_FROM = 20802000; // the Cards contract's first event is at block 20802064
+const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official", sells the launch Starter Packs' cards on the Marketplace
+const NOT_HOLDERS = { '0x0000000000000000000000000000000000000000': 1, '0x21737cc301f32f404e6ebcca4454ac55cbba484a': 1 }; // zero address, PackMinter
 const TRANSFER = { single: '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62', batch: '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7fb' };
 const TOPIC = {
   submitted: '0x45a0b6dabeebf675c1d564df79875f2b396a68b5db56796d2a7413f88f9d54b4',
@@ -114,6 +119,26 @@ async function lineupLogs(latest, from) {
   return [].concat.apply([], parts).filter((l) => !l.removed);
 }
 
+// every Cards transfer up to `latest` -> balance per wallet and token id: { wallet: { tokenId: n } }
+async function balances(latest) {
+  const ranges = [];
+  for (let f = CARDS_FROM; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
+  const parts = await pool(ranges, 6, (r) => rpc('eth_getLogs', [{ address: CARDS, topics: [[TRANSFER.single, TRANSFER.batch]], fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]));
+  const logs = [].concat.apply([], parts).filter((l) => !l.removed)
+    .sort((a, b) => parseInt(a.blockNumber, 16) - parseInt(b.blockNumber, 16) || parseInt(a.logIndex, 16) - parseInt(b.logIndex, 16));
+  const bal = {};
+  const add = (who, tok, v) => { const b = bal[who] = bal[who] || {}; b[tok] = (b[tok] || 0) + v; };
+  logs.forEach((l) => {
+    const from = '0x' + l.topics[2].slice(26).toLowerCase(), to = '0x' + l.topics[3].slice(26).toLowerCase();
+    const d = l.data.replace(/^0x/, ''), at = (i) => d.slice(i * 64, i * 64 + 64), num = (i) => parseInt(at(i), 16);
+    const items = [];
+    if (l.topics[0] === TRANSFER.single) items.push(['0x' + at(0), num(1)]);
+    else { const ids = num(0) / 32, vals = num(1) / 32, n = num(ids); for (let j = 0; j < n; j++) items.push(['0x' + at(ids + 1 + j), num(vals + 1 + j)]); }
+    items.forEach(([tok, v]) => { add(from, tok, -v); add(to, tok, v); });
+  });
+  return bal;
+}
+
 // cards burned (sent to the zero address) from LAUNCH_BLOCK to `latest`: { cards, txs }
 async function burnedSinceLaunch(latest) {
   const ranges = [];
@@ -165,7 +190,8 @@ async function build(opts) {
     talents()
   ]);
   const latest = opts.to || parseInt(latestHex, 16);
-  const [logs, head, burned] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]), burnedSinceLaunch(latest).catch(() => null)]);
+  const [logs, head, burned, bal] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]),
+    burnedSinceLaunch(latest).catch(() => null), balances(latest).catch(() => null)]);
 
   // 1. every lineup and its cards, then drop the ones that were replaced, cancelled or released
   const lineups = {}; // lineupId -> { tournament, owner, cards, stars, entries: [], end }
@@ -214,6 +240,7 @@ async function build(opts) {
     return o;
   });
   const owners = {};
+  const lockedBy = {}; // wallet -> cards in its current lineups, per rarity
   const lockedNow = [0, 0, 0, 0];
   let starsSum = {};
   Object.keys(lineups).forEach((id) => {
@@ -237,6 +264,7 @@ async function build(opts) {
       if (r < 0 || r > 3) return;
       if (!tokens[e.token]) tokens[e.token] = { hash: e.talent, rarity: e.rarity };
       p.locked[r] += e.amount; lockedNow[r] += e.amount;
+      (lockedBy[L.owner] = lockedBy[L.owner] || [0, 0, 0, 0])[r] += e.amount;
       T.cards += e.amount; T.byRarity[r] += e.amount;
       if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; }
       if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
@@ -256,7 +284,32 @@ async function build(opts) {
     person(t.hash).supply[t.rarity - 1] += n; supplyNow[t.rarity - 1] += n;
   });
 
-  // 6. Motion's own entrant count, as a cross-check for the page
+  // 6. holders: wallets with at least one card, how many cards, which rarities, how many creators
+  let holders = null;
+  if (bal) {
+    const list = [];
+    Object.keys(bal).forEach((w) => {
+      if (NOT_HOLDERS[w]) return;
+      const h = { wallet: w, cards: 0, byRarity: [0, 0, 0, 0], creators: 0, locked: lockedBy[w] || [0, 0, 0, 0], official: w === OFFICIAL };
+      const cr = {};
+      Object.keys(bal[w]).forEach((tok) => {
+        const v = bal[w][tok];
+        if (v <= 0) return;
+        h.cards += v;
+        const t = tokens[tok];
+        if (t) { h.byRarity[t.rarity - 1] += v; cr[t.hash] = 1; }
+      });
+      h.creators = Object.keys(cr).length;
+      if (h.cards > 0) list.push(h);
+    });
+    list.sort((a, b) => b.cards - a.cards || a.wallet.localeCompare(b.wallet));
+    const players = list.filter((h) => !h.official);
+    const groups = [['1–6', 1, 6], ['7', 7, 7], ['8–14', 8, 14], ['15–30', 15, 30], ['31+', 31, Infinity]]
+      .map(([label, lo, hi]) => ({ label, wallets: players.filter((h) => h.cards >= lo && h.cards <= hi).length }));
+    holders = { count: list.length, players: players.length, groups, list: list.slice(0, 500) };
+  }
+
+  // 7. Motion's own entrant count, as a cross-check for the page
   await pool(tourList.filter((T) => T.label), 4, async (T) => {
     try { T.entrantsApi = (await getJson(API + '/tournaments/' + T.id + '/entrant-count')).entrantCount; } catch (e) { T.entrantsApi = null; }
   });
@@ -266,6 +319,7 @@ async function build(opts) {
     block: latest,
     supply: supplyNow,
     burned: burned, // since launch; null if the burn count couldn't be read this time
+    holders: holders, // null if the transfer history couldn't be read this time
     locked: lockedNow,
     rarities: RARITY,
     tournaments: tourList.sort((a, b) => Date.parse(a.startsAt || 0) - Date.parse(b.startsAt || 0)),
