@@ -26,7 +26,7 @@ module.exports = async function (req, res) {
     }
     if (!rows.length) throw new Error('empty');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json({
       asOf: first.asOf || null, windowSize: first.windowSize || null,
       rows: rows.map((r) => ({ id: r.talentId, name: r.talentName, rank: r.rank, delta: r.rankDelta, score: r.score, stars: r.starScore, coverage: r.coverageScore }))

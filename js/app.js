@@ -95,6 +95,7 @@
   }
   // A newer request wins: an answer that arrives after a later Refresh is ignored.
   var gen = { stats: 0, history: 0, official: 0, metrics: 0 };
+  var sigs = { official: '', metrics: '' }, loadedAt = { official: 0, metrics: 0 }; // what's on screen, and when it was last checked
 
   // Each creator's last 3 days on X, YouTube, Instagram and TikTok, from Motion's own analytics (api/metrics.js).
   var METRICS_URL = /\.vercel\.app$/.test(location.hostname) || location.hostname === 'localhost' ? '/api/metrics' : 'https://motion-scout.vercel.app/api/metrics';
@@ -106,11 +107,14 @@
   }
   function loadMetrics() {
     if (!window.fetch) return;
-    state.metricsError = null;
     var g = ++gen.metrics;
     withTimeout(fetch(METRICS_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); }), 30000)
       .then(function (j) {
         if (g !== gen.metrics) return;
+        loadedAt.metrics = Date.now();
+        var sig = JSON.stringify(j.creators) + j.asOf;
+        if (sig === sigs.metrics && !state.metricsError) { renderStatus(); return; }
+        sigs.metrics = sig; state.metricsError = null;
         state.metrics = cleanMetrics(j);
         cachePut(LS_C_MET, j);
         rebuild();
@@ -179,7 +183,6 @@
   function loadOfficial() {
     var url = state.cfg.officialUrl;
     if (!url || !window.fetch) { state.officialError = 'not configured'; rebuild(); return; }
-    state.officialError = null;
     var byName = Object.create(null), g = ++gen.official;
     (MS.CREATORS || []).forEach(function (c) { byName[c.name.toLowerCase()] = c; });
     // stars and Motion Scores come from the game's own leaderboard, relayed by /api/official (no CORS there);
@@ -198,13 +201,20 @@
           var name = String(r.name), c = byName[name.toLowerCase()], gm = game[r.id] || {};
           var key = (c && (c.x || c.name) || name).toLowerCase();
           return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: c && c.x ? c.x : null,
-            position: Math.round(Number(r.position)), delta: Math.round(num(r.delta)),
+            position: gm.rank > 0 ? Math.round(Number(gm.rank)) : Math.round(Number(r.position)),
+            delta: gm.rank > 0 && gm.delta != null && isFinite(Number(gm.delta)) ? Math.round(Number(gm.delta)) : Math.round(num(r.delta)),
             stars: pickNum(gm, ['stars'], 1, 8) || pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8),
             score: pickNum(gm, ['score'], 0, 1e9) != null ? pickNum(gm, ['score'], 0, 1e9) : pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9) };
         }).sort(function (a, b) { return a.position - b.position; });
         if (!rows.length) throw new Error('the leaderboard is empty');
+        loadedAt.official = Date.now();
+        var sig = JSON.stringify(rows.map(function (r) { return [r.id || r.key, r.position, r.delta, r.stars, r.score]; })) + (j.asOf || j.capturedAt || '');
+        if (sig === sigs.official && !state.officialError) { renderStatus(); return; }
+        sigs.official = sig;
+        state.officialError = null;
         state.official = { asOf: j.asOf || j.capturedAt || '', rows: rows };
         rebuild();
+        if (MS.refreshDetail) MS.refreshDetail();
       })
       .catch(function (e) { if (g !== gen.official) return; state.officialError = e.message; rebuild(); });
   }
@@ -2167,5 +2177,15 @@
   })();
   if (state.cfg.apiUrl) fromCache();
   loadOfficial(); loadMetrics();
+  var LIVE = { official: 2 * 60e3, metrics: 30 * 60e3 };
+  function typing() { var a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'button' && a.type !== 'checkbox' && a.type !== 'range'; }
+  function liveCheck() {
+    if (document.hidden || typing()) return; // a redraw would drop what's being typed: try again next round
+    var now = Date.now();
+    if (now - loadedAt.official >= LIVE.official - 5000) { loadedAt.official = now; loadOfficial(); }
+    if (now - loadedAt.metrics >= LIVE.metrics - 5000) { loadedAt.metrics = now; loadMetrics(); }
+  }
+  setInterval(liveCheck, 30000);
+  document.addEventListener('visibilitychange', liveCheck);
   if (state.cfg.apiUrl) { loadStats(); loadHistory(); } else { state.statsError = 'no server URL'; state.historyError = 'no server URL'; }
 })();
