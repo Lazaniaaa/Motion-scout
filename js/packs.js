@@ -1,4 +1,4 @@
-/* Packs tab: Starter Packs opened since launch, day by day, and the cards that came out of them, next to
+/* Packs on the Insights tab: Starter Packs opened since launch, day by day, and the cards that came out of them, next to
  * the drop rates in Motion's docs (data: /api/packs, read from the Fluent blockchain by api/packs.js).
  */
 (function () {
@@ -17,6 +17,8 @@
   var TOP = 10;
 
   var data = null, error = null, loading = false, loadedAt = 0, timer = null;
+  // the Insights card shows a summary; the full stats open on click (or straight away from a #packs link)
+  var open = location.hash === '#packs';
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
@@ -38,7 +40,7 @@
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
       data = j; error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); });
+    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); if (scrollTo && data && document.body.getAttribute('data-tab') === 'insights') { scrollTo = false; $('packs').scrollIntoView(); } });
   }
 
   // every UTC day from launch to now, with zeros for days without packs
@@ -83,6 +85,33 @@
       ? 'Today so far ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ', yesterday ' + n(yest.packs) + '. ' +
         (st.todayIn ? 'Today already beats yesterday, so it counts.' : 'Today counts once it passes yesterday’s ' + n(yest.packs) + '.')
       : 'Launch day: ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ' so far.';
+    var spark = Math.max.apply(null, days.map(function (d) { return d.packs; }).concat([1]));
+    var mini = days.map(function (d) {
+      return '<i class="' + (d.today ? 'pk-mini-today' : '') + '" style="height:' + Math.max(4, d.packs / spark * 100).toFixed(1) + '%" title="' + esc(shortDay(d.date) + ': ' + d.packs) + '"></i>';
+    }).join('');
+    var total = sum(data.rarity), off = 0;
+    var rar = RAR.map(function (r, i) {
+      if (Math.abs(zOf(data.rarity[i], total, DOCS_RARITY[i] / 100)) > 2) off++;
+      return '<span style="color:' + RAR_COLOR[r] + '">' + r + '</span> ' + fPct(pct(data.rarity[i], total)) + ' <small>(docs ' + fPct(DOCS_RARITY[i]) + ')</small>';
+    }).join(' · ');
+    return '<div class="card-cut pk-sum' + (open ? ' is-open' : '') + '" data-pk-toggle="">' +
+      '<div class="pk-sum-top"><div><span class="wk-tag">Packs · since launch ' + esc(shortDay(data.since.slice(0, 10))) + '</span>' +
+        '<h3>' + esc(title) + '</h3>' +
+        '<p class="muted">' + esc(sub) + '</p></div>' +
+        '<div class="pk-mini" aria-hidden="true">' + mini + '</div></div>' +
+      '<div class="pk-sum-nums">' +
+        '<div><b>' + n(T.packs) + '</b><small>packs opened</small></div>' +
+        '<div><b>' + usd(T.usd) + '</b><small>spent on ' + n(T.paidPacks) + ' paid</small></div>' +
+        '<div><b>' + n(T.wallets) + '</b><small>players</small></div>' +
+        '<div><b>' + n(data.legendary.length) + '</b><small>legendaries pulled</small></div>' +
+      '</div>' +
+      '<p class="pk-rar-line"><b>' + (off ? 'Rarity differs from the docs' : 'Drops match Motion’s docs') + ':</b> ' + rar + '</p>' +
+      '<button type="button" class="pk-more" aria-expanded="' + open + '" aria-controls="packs-full">' + (open ? 'Hide full pack stats ▴' : 'Full pack stats: days, rarity, stars, creators ▾') + '</button>' +
+    '</div>';
+  }
+
+  function kindsBlock() {
+    var T = data.total;
     var kinds = [
       { label: '$100 packs', v: T.full, color: 'var(--cyan)', note: 'full price' },
       { label: 'Promo $50', v: T.discount, color: '#7AB8FF', note: 'discounted' },
@@ -94,18 +123,9 @@
         '<span class="lk-track"><i style="width:' + pct(k.v, T.packs).toFixed(2) + '%;background:' + k.color + '"></i></span>' +
         '<span class="lk-rnum" title="' + esc(k.note) + '"><b>' + n(k.v) + '</b> ' + fPct(pct(k.v, T.packs)) + '</span></div>';
     }).join('');
-    return '<div class="card-cut lk-head">' +
-      '<div class="wk-head"><div><span class="wk-tag">Since launch · ' + esc(shortDay(data.since.slice(0, 10))) + ' 16:00 UTC</span>' +
-        '<h3>' + esc(title) + '</h3>' +
-        '<p class="muted">' + esc(sub) + '</p></div></div>' +
-      '<div class="wk-nums lk-nums">' +
-        '<div><b>' + n(T.packs) + '</b><small>packs opened</small></div>' +
-        '<div><b>' + n(T.cards) + '</b><small>cards pulled (' + CARDS_PER_PACK + ' a pack)</small></div>' +
-        '<div><b>' + usd(T.usd) + '</b><small>spent on ' + n(T.paidPacks) + ' paid ' + plural(T.paidPacks, 'pack') + '</small></div>' +
-        '<div><b>' + n(T.wallets) + '</b><small>players opened packs</small></div>' +
-      '</div>' +
-      '<div class="lk-rbars">' + bars + '</div>' +
-    '</div>';
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>How packs were got</h3><p class="muted">' + n(T.packs) + ' packs, ' + n(T.cards) + ' cards (' + CARDS_PER_PACK + ' a pack), opened by ' + n(T.wallets) + ' players.</p></div></div>' +
+      '<div class="lk-rbars">' + bars + '</div></div>';
   }
 
   function chart(days) {
@@ -196,7 +216,7 @@
 
   function render() {
     var box = $('packs');
-    if (!box || document.body.getAttribute('data-tab') !== 'packs') return;
+    if (!box || document.body.getAttribute('data-tab') !== 'insights') return;
     if (!data) {
       box.innerHTML = error
         ? '<div class="err">Couldn’t read the packs right now (' + esc(error) + '). <button type="button" class="link-btn" data-pk-retry="">Try again</button></div>'
@@ -205,23 +225,36 @@
     }
     var days = allDays(), st = streak(days);
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+      (open ? '<div id="packs-full">' + kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot() + '</div>' : '');
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry]');
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-toggle]');
     if (!t || !$('packs') || !$('packs').contains(t)) return;
-    if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
+    if (t.hasAttribute('data-pk-toggle')) {
+      open = !open; render();
+      var more = $('packs').querySelector('.pk-more'); if (more) more.focus({ preventScroll: true });
+      if (!open) $('packs').scrollIntoView({ block: 'nearest' });
+    }
+    else if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
     else if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id'));
   });
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && document.body.getAttribute('data-tab') === 'packs') load();
+    if (!document.hidden && document.body.getAttribute('data-tab') === 'insights') load();
   });
+  // old #packs links (the stats had their own tab for a day): open Insights with the full stats showing
+  window.addEventListener('hashchange', function () {
+    if (location.hash !== '#packs') return;
+    open = true; scrollTo = !data;
+    setTimeout(function () { render(); if (data && $('packs')) $('packs').scrollIntoView(); }, 50); // after the app has switched tabs
+  });
+  var scrollTo = open;
 
   MS.packs = {
     show: function () {
       render(); load();
-      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'packs') load(); }, REFRESH);
+      if (scrollTo && data) { scrollTo = false; $('packs').scrollIntoView(); }
+      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'insights') load(); }, REFRESH);
     },
     _test: { streak: streak }
   };

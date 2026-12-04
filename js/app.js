@@ -1574,7 +1574,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'packs', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1582,7 +1582,7 @@
     try { return decodeURIComponent(m[1]); } catch (e) { return null; }
   }
   var OLD_HASH = { howto: 'play', top: 'play', 'lineup-section': 'build', 'check-section': 'build', deck: 'build',
-    'ranking-section': 'leaderboard', sales: 'leaderboard', roadmap: 'about', how: 'about' };
+    'ranking-section': 'leaderboard', sales: 'leaderboard', packs: 'insights', roadmap: 'about', how: 'about' };
   var LS_TAB = 'motionScout.tab.v1';
   function tabFromHash() {
     var h = (location.hash || '').replace(/^#/, '');
@@ -1605,10 +1605,9 @@
     // the deck builder's slider and lists are measured on screen: redraw when its tab opens
     if (tab === 'build' && state.board) renderLineup();
     if (tab === 'memes') { loadMemes(); lsSet(LS_MEMES_SEEN, '1'); document.body.classList.add('memes-seen'); }
-    if (tab === 'insights') { loadMemes(); renderInsights(); }
+    if (tab === 'insights') { loadMemes(); renderInsights(); if (MS.packs) MS.packs.show(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
-    if (tab === 'packs' && MS.packs) MS.packs.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();

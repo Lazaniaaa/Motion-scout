@@ -1344,3 +1344,27 @@ body.memes-seen .nav-dot { display: none; }
   .pk-col { flex-basis: 44px; }
   .pk-n { font-size: 18px; }
 }
+/* Packs summary card on Insights; the full stats open below it */
+#packs { margin-top: 14px; scroll-margin-top: 76px; }
+.pk-sum { padding: 16px 20px 14px; margin-bottom: 14px; cursor: pointer; }
+.pk-sum:hover { border-color: var(--cyan); }
+.pk-sum-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; margin-bottom: 12px; }
+.pk-sum h3 { margin: 6px 0 4px; font: 400 clamp(24px, 3.6vw, 32px)/1 var(--f-head); text-transform: uppercase; }
+.pk-sum-top p { margin: 0; font-size: 14px; }
+.pk-mini { flex: none; display: flex; align-items: flex-end; gap: 4px; height: 54px; padding-top: 4px; }
+.pk-mini i { display: block; width: 12px; background: var(--cyan); opacity: 0.55; }
+.pk-mini i.pk-mini-today { opacity: 1; }
+.pk-sum-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.pk-sum-nums > div { padding: 8px 12px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); min-width: 0; }
+.pk-sum-nums b { display: block; font: 400 22px/1 var(--f-head); color: var(--cyan); }
+.pk-sum-nums small { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.pk-rar-line { margin: 0 0 10px; font-size: 13px; line-height: 1.6; }
+.pk-rar-line span { font: 700 12px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.pk-rar-line small { color: var(--muted); }
+.pk-more { padding: 0; background: none; border: 0; color: var(--cyan); font: 700 13px/1.2 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
+.pk-sum:hover .pk-more { text-decoration: underline; }
+@media (max-width: 720px) {
+  .pk-sum { padding: 14px; }
+  .pk-mini { display: none; }
+  .pk-sum-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
