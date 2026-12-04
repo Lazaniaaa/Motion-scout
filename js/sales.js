@@ -150,6 +150,9 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 
   MS.sales = {
+    ready: function () { return !!(data && data.floors); },
+    failed: function () { return !!error && !(data && data.floors); },
+    floors: function (id) { return floorsOf(id); }, // { rarity: { price, listed, official } } for one creator
     creatorSection: creatorSection,
     rowCell: rowCell,
     rowPrice: rowPrice

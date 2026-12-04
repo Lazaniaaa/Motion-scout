@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var MS = window.MotionScout, API = MS.api, LU = MS.lineup;
-  var LS_SET = 'motionScout.settings.v1', LS_CARDS = 'motionScout.cards.v1', LS_LINEUP = 'motionScout.lineup.v1';
+  var LS_SET = 'motionScout.settings.v1', LS_CARDS = 'motionScout.cards.v1', LS_LINEUP = 'motionScout.lineup.v1', LS_BUDGET = 'motionScout.budget.v1';
   var PLATFORM = { x: { label: 'X', short: 'X' }, youtube: { label: 'YouTube', short: 'YT' } };
   var RARITIES = ['common', 'rare', 'epic', 'legendary'];
   var CAP_MIN = 8, CAP_MAX = 40;
@@ -363,10 +363,15 @@
   function renderLineup() {
     var cfg = state.cfg, boosts = cardBoosts(), list = state.board.list;
     var useCards = Object.keys(boosts).length > 0;
-    var lu = LU.best(list, cfg, useCards ? boosts : null, { onlyOwned: state.onlyMine });
+    var rules = tourRules(), budget = state.budget;
+    var rarityOf = {};
+    Object.keys(myCards).forEach(function (k) { if (myCards[k].r) rarityOf[k] = myCards[k].r; });
+    var floorsReady = !!(MS.sales && MS.sales.ready && MS.sales.ready());
+    var lu = LU.best(list, cfg, useCards ? boosts : null, { onlyOwned: state.onlyMine, rarity: rarityOf, caps: rules.caps,
+      budget: budget, floors: floorsReady ? function (c) { return c.id ? MS.sales.floors(c.id) : null; } : null });
     var owned = list.filter(function (c) { return myCards[c.key] && myCards[c.key].r; }).length;
-    $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★';
-    $('lineup-sub').textContent = 'Pick a star cap (' + CAP_MIN + '–' + CAP_MAX + '★) to draft the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit under it, with your card boosts. A planning draft: check boost limits and submit in Motion’s Homebase.';
+    $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★' + (budget ? ' · $' + fUsd(budget) : '');
+    $('lineup-sub').textContent = 'Set a star cap and, if you like, how many dollars you’ll spend: the builder drafts the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit, with card boosts and the tournament’s rarity limits. A planning draft: submit your lineup in Motion’s Homebase.';
     // The controls are drawn once, so dragging the slider isn't interrupted by re-rendering.
     if (!$('cap-range')) {
       $('lineup').innerHTML = '<div class="card-cut lineup-box"><div class="lineup-bar">' +
@@ -375,20 +380,31 @@
           '<input type="number" id="cap-num" min="' + CAP_MIN + '" max="' + CAP_MAX + '" step="1" inputmode="numeric" aria-label="Star cap, number"><b>★</b></label>' +
         '<button type="button" class="btn btn-ghost" id="btn-cards"><span>My cards</span></button>' +
         '<button type="button" class="btn btn-ghost" id="btn-config"><span>Boosts</span></button>' +
+        '<label class="cap-ctl budget-ctl"><span>Budget</span><b>$</b><input type="number" id="budget-num" min="0" step="1" inputmode="decimal" placeholder="any" aria-label="Budget in dollars"></label>' +
         '<label class="only-mine"><input type="checkbox" id="only-mine"> Only creators I own</label>' +
-        '<span class="muted" id="lineup-mode"></span></div><div id="lineup-body"></div></div>';
+        '<span class="muted" id="lineup-mode"></span></div><div id="lineup-rules"></div><div id="lineup-body"></div></div>';
+      if (budget) $('budget-num').value = budget;
     }
+    $('lineup-rules').innerHTML = rulesHtml(rules, cfg.lineup.starCap);
     if (String($('cap-range').value) !== String(cfg.lineup.starCap)) $('cap-range').value = cfg.lineup.starCap;
     if (document.activeElement !== $('cap-num')) $('cap-num').value = cfg.lineup.starCap;
     $('btn-cards').innerHTML = '<span>My cards' + (owned ? ' · ' + owned : '') + '</span>';
-    $('only-mine').checked = state.onlyMine;
-    $('only-mine').disabled = !useCards;
-    $('lineup-mode').textContent = !useCards
+    $('only-mine').checked = state.onlyMine && !budget;
+    $('only-mine').disabled = !useCards || !!budget;
+    $('lineup-mode').textContent = budget
+      ? 'Buying at today’s cheapest Marketplace listings' + (useCards ? ', plus the cards you own (free)' : '') + '. The builder picks which rarity to buy for each creator.' + (floorsReady ? '' : ' Loading prices…')
+      : !useCards
       ? 'No cards set: every creator counts with a Common 1× card. Add your cards to plan with your real boosts and stars.'
       : state.onlyMine ? 'Picking only from creators you have cards of, with each card’s Score Boost.'
       : 'Picking from everyone: your cards add their boosts, the rest count as Common 1×.';
     state.lastPicks = lu.error ? [] : lu.picks.map(function (p) { return p.c.key; });
     state.lastLu = lu.error ? null : lu;
+    if (budget && !floorsReady) {
+      $('lineup-body').innerHTML = '<div class="empty">' + (MS.sales && MS.sales.failed && MS.sales.failed()
+        ? 'Couldn’t read Marketplace prices right now. Clear the budget to draft without prices, or try again in a minute.' : 'Loading Marketplace prices…') + '</div>';
+      state.lastPicks = []; state.lastLu = null;
+      return;
+    }
     if (lu.error) { $('lineup-body').innerHTML = '<div class="empty">' + esc(lu.error) + '</div>'; return; }
     $('lineup-body').innerHTML = '<div class="lineup-picks">' +
       lu.picks.map(function (p) {
@@ -397,14 +413,42 @@
           '<span class="lp-top">' + avatarHtml(p.c, 34) + '<span class="lp-rank">#' + p.c.position + '</span></span>' +
           '<span class="lp-handle">@' + esc(p.c.handle) + '</span>' +
           '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' +
-            (useCards && r ? ' · ' + esc(rarityLabel(r)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
+            (p.rarity && (budget || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
+          (budget ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
         '</button>';
       }).join('') + '</div>' +
-      '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span><span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
+      '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
+        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
-      'Tournament boost limits aren’t checked here.</p>';
+      (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every minute; a listing can sell or change before you buy. ' : '') +
+      'Rarity limits come from the tournament’s rules.</p>';
+  }
+
+  // The coming tournament's deck rules (Motion's tournament API, via /api/locks); until they load, the
+  // first tournament's: 5 cards, 32★, at most 3 rare, 2 epic and 1 legendary.
+  var TOUR_DEFAULT = { label: null, size: 5, starCap: 32, caps: { rare: 3, epic: 2, legendary: 1 } };
+  var askedLocks = false;
+  function tourRules() {
+    var r = MS.locks && MS.locks.rules ? MS.locks.rules() : null;
+    if (!r && MS.locks && MS.locks.load && !askedLocks) { askedLocks = true; MS.locks.load(); }
+    return r || TOUR_DEFAULT;
+  }
+  function rulesHtml(r, cap) {
+    var caps = ['rare', 'epic', 'legendary'].filter(function (k) { return r.caps[k] != null; })
+      .map(function (k) { return r.caps[k] + ' ' + k; }).join(' · ');
+    var dates = r.startsAt ? ' (' + new Date(r.startsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + '–' + new Date(r.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ')' : '';
+    return '<p class="lineup-rules"><b>Tournament' + esc(dates) + ':</b> ' + r.size + ' creators, up to <b>' + r.starCap + '★</b>' + (caps ? ', at most ' + esc(caps) : '') + '.' +
+      (r.locksAt && Date.parse(r.locksAt) > Date.now() ? ' Lineups lock ' + esc(fTime(r.locksAt)) + '.' : '') +
+      (cap !== r.starCap ? ' <button type="button" class="status-refresh" id="cap-tour" data-cap="' + r.starCap + '">Use ' + r.starCap + '★</button>' : '') + '</p>';
+  }
+  function fUsd(v) { v = +v || 0; return v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
+  function setBudget(v) {
+    v = Number(v);
+    state.budget = v > 0 ? Math.min(1e6, v) : null;
+    if (state.budget) lsSet(LS_BUDGET, String(state.budget)); else lsDel(LS_BUDGET);
+    renderLineup();
   }
 
   function openCards() {
@@ -568,8 +612,8 @@
     dlg.showModal();
   }
   /* ---------- share a deck as an image (js/share-card.js draws it) ---------- */
-  function sharePick(c, boost) {
-    var r = myCards[c.key] && myCards[c.key].r;
+  function sharePick(c, boost, rarity) {
+    var r = rarity || (myCards[c.key] && myCards[c.key].r);
     return { name: c.name, handle: c.handle, avatar: c.avatar, position: c.position,
       stars: c.stars != null ? c.stars : c.estStars, predicted: c.stars == null, rarity: r || null, boost: r ? boost || state.cfg.cardBoosts[r] : null };
   }
@@ -579,8 +623,8 @@
       var lu = state.lastLu;
       if (!lu) return null;
       return { title: 'My Motion deck', sub: '≤' + lu.cap + '★ star cap · official ranks of ' + day,
-        picks: lu.picks.map(function (p) { return sharePick(p.c, p.boost); }),
-        totals: [['Deck value', fInt(lu.score)], ['Stars', (lu.usesPredicted ? '≈' : '') + lu.stars + '/' + lu.cap]],
+        picks: lu.picks.map(function (p) { return sharePick(p.c, p.boost, p.rarity); }),
+        totals: [['Deck value', fInt(lu.score)], ['Stars', (lu.usesPredicted ? '≈' : '') + lu.stars + '/' + lu.cap]].concat(lu.budget ? [['Cost', '$' + fUsd(lu.cost)]] : []),
         note: lu.usesPredicted ? '≈ stars estimated from rank until the game shows them' : '',
         tweet: 'My Motion deck: ' + lu.picks.map(function (p) { return '@' + p.c.handle; }).join(' ') + '\n\nBuilt with motion-scout.vercel.app by @MotionScout #Mogathon' };
     }
@@ -884,7 +928,8 @@
     return '<section class="dsec"><h3>Last 3 days <span class="muted">from Motion · updated ' + esc(fDay(state.metrics.asOf)) + '</span></h3><div class="dtiles">' + tiles + '</div>' +
       '<p class="muted ch-note">Motion’s own analytics, updated once a day. Percentages compare with the 3 days before.</p></section>';
   }
-  MS.onSales = function () { if (state.board) renderRanking(); }; // Marketplace floors arrived or changed (js/sales.js)
+  MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
+  MS.onLocks = function () { if (state.board) renderLineup(); }; // the tournament's rules arrived (js/locks.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
     var st = $('detail').scrollTop; openDetail(detailKey, true); $('detail').scrollTop = st;
@@ -2118,7 +2163,12 @@
     if (card && t.closest('#meme-dlg')) { $('meme-dlg').close(); openDetail(card.dataset.key); return; }
     if (card && !t.closest('dialog')) openDetail(card.dataset.key);
   });
-  $('lineup').addEventListener('input', function (e) { if (e.target.id === 'cap-range') setStarCap(e.target.value); });
+  var budgetTimer = null;
+  $('lineup').addEventListener('input', function (e) {
+    if (e.target.id === 'cap-range') setStarCap(e.target.value);
+    if (e.target.id === 'budget-num') { clearTimeout(budgetTimer); var v = e.target.value; budgetTimer = setTimeout(function () { setBudget(v); }, 300); }
+  });
+  $('lineup').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#cap-tour'); if (b) setStarCap(b.getAttribute('data-cap')); });
   $('lineup').addEventListener('change', function (e) {
     if (e.target.id === 'cap-num') setStarCap(e.target.value);
     if (e.target.id === 'only-mine') { state.onlyMine = e.target.checked; lsSet('motionScout.onlyMine.v1', state.onlyMine ? '1' : '0'); renderLineup(); }
@@ -2164,6 +2214,7 @@
   /* ---------- boot ---------- */
   try { applySaved(JSON.parse(lsGet(LS_SET) || '{}') || {}); } catch (e) { /* ignore bad settings */ }
   state.onlyMine = lsGet('motionScout.onlyMine.v1') !== '0';
+  state.budget = Number(lsGet(LS_BUDGET)) > 0 ? Number(lsGet(LS_BUDGET)) : null;
   state.cfg.lineup.starCap = Math.round(Math.min(CAP_MAX, Math.max(CAP_MIN, state.cfg.lineup.starCap)));
   ['motionScout.data.v1', 'motionScout.source.v1', 'motionScout.self.v1'].forEach(lsDel); // left over from older versions
   renderHow();

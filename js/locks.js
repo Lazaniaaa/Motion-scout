@@ -43,7 +43,7 @@
     }).then(function (j) {
       if (!j || !Array.isArray(j.creators) || !Array.isArray(j.tournaments)) throw new Error('unexpected answer');
       data = j; error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); });
+    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); if (MS.onLocks) MS.onLocks(); });
   }
 
   // the tournament to show: the next one that hasn't ended, else the latest
@@ -276,6 +276,15 @@
   });
 
   MS.locks = {
+    load: function () { load(); },
+    // the next tournament's deck rules, from Motion's tournament API; null until loaded
+    rules: function () {
+      if (!data) return null;
+      var t = current(), c = t && t.constraints;
+      if (!c || !(c.starCap > 0)) return null;
+      return { label: t.label, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, size: t.lineupSize || 5, starCap: c.starCap,
+        caps: { rare: c.rareCardCap, epic: c.epicCardCap, legendary: c.legendaryCardCap } };
+    },
     show: function () {
       render(); load();
       if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'locks') load(); }, REFRESH);
