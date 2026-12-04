@@ -242,8 +242,8 @@
   var KIND = { full: 'Bought for $', discount: 'Bought with a promo for $', free: 'Free promo pack', exchange: 'Got by trading in 12 cards' };
   var popTimer = null;
   function ago(iso) {
-    var m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
-    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+    var m = Math.round((Date.now() - Date.parse(iso)) / 6e4), u = function (k, w) { return k + ' ' + w + (k === 1 ? '' : 's') + ' ago'; };
+    return m < 1 ? 'just now' : m < 60 ? u(m, 'minute') : m < 1440 ? u(Math.round(m / 60), 'hour') : u(Math.round(m / 1440), 'day');
   }
   // First visit: the latest pack, however old. After that: packs opened since the last one seen here
   // (on a return visit only if they're fresh, so nobody gets a popup about last night).
@@ -265,7 +265,8 @@
     var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
     var show = cards.slice(0, CARDS_PER_PACK), rest = sum(cards.slice(CARDS_PER_PACK).map(function (c) { return c.n; }));
     var how = (o.kind === 'full' || o.kind === 'discount' ? KIND[o.kind] + n(o.paid) : KIND[o.kind]) + (o.packs > 1 ? ' · ' + o.packs + ' packs' : '');
-    var title = first ? 'Latest pack' : packs > 1 ? packs + ' new packs' : 'New pack opened';
+    var title = packs > 1 ? packs + ' new packs were opened' : first ? 'The last pack was opened' : 'A new pack was opened';
+    var nCards = sum(o.cards.map(function (c) { return c.n; }));
     var best = cards[0], bestR = best ? RAR[best.rarity - 1] : null;
     var avatar = function (c, size) {
       return /^[0-9a-f-]{36}$/.test(c.id) ? '<img src="https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg" alt="" width="' + size + '" height="' + size + '" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>';
@@ -277,13 +278,18 @@
       document.body.appendChild(el);
     }
     popOpen = false;
+    el.className = el.className.replace(/\bpk-t-\w+/g, '').trim();
     el.classList.remove('is-open');
+    if (bestR) el.classList.add('pk-t-' + bestR); // the whole tab takes the colour of the best pull
     el.innerHTML =
       '<div class="pk-pop-sum">' +
         '<button type="button" class="pk-pop-tog" data-pk-expand="" aria-expanded="false" aria-controls="pk-pop-body">' +
-          '<span class="pk-pop-tag">' + esc(title) + ' · ' + esc(ago(o.at)) + '</span>' +
-          '<span class="pk-pop-strip">' + show.map(function (c) { return '<i class="pk-r-' + RAR[c.rarity - 1] + '" title="' + esc(c.name + ' · ' + RAR[c.rarity - 1]) + '">' + avatar(c, 26) + '</i>'; }).join('') + '</span>' +
-          '<span class="pk-pop-line"><span>' + (best && best.rarity > 1 ? 'Best: <b style="color:' + RAR_COLOR[bestR] + '">' + esc(bestR) + '</b> ' + esc(best.name) : esc(how)) + '</span><em>▾ cards</em></span>' +
+          (best ? '<span class="pk-pop-best pk-r-' + bestR + '">' + avatar(best, 56) + '<i>' + esc(bestR) + '</i></span>' : '') +
+          '<span class="pk-pop-txt">' +
+            '<span class="pk-pop-title">' + esc(title) + ' <em>' + esc(ago(o.at)) + '</em></span>' +
+            (best && best.rarity > 1 ? '<span class="pk-pop-pull">Best pull: <b style="color:' + RAR_COLOR[bestR] + '">' + esc(best.name) + '</b>' + (best.stars ? ' ' + best.stars + '★' : '') + '</span>' : '<span class="pk-pop-pull">All commons this time</span>') +
+            '<span class="pk-pop-cta">Click to see all ' + nCards + ' cards <em>▾</em></span>' +
+          '</span>' +
         '</button>' +
         '<button type="button" class="pk-pop-x" data-pk-close="" aria-label="Close">✕</button>' +
       '</div>' +
@@ -309,7 +315,7 @@
     var el = $('pk-pop'); if (!el) return;
     popOpen = !popOpen; el.classList.toggle('is-open', popOpen);
     var b = el.querySelector('[data-pk-expand]'); if (b) b.setAttribute('aria-expanded', String(popOpen));
-    var em = el.querySelector('.pk-pop-line em'); if (em) em.textContent = popOpen ? '▴ hide' : '▾ cards';
+    var cta = el.querySelector('.pk-pop-cta'); if (cta) cta.innerHTML = popOpen ? 'Hide the cards <em>▴</em>' : 'Click to see all ' + el.querySelectorAll('.pk-pop-card').length + ' cards <em>▾</em>';
     clearTimeout(popTimer);
   }
   function closePop() {
@@ -347,6 +353,6 @@
       render(); load();
       if (scrollTo && data) { scrollTo = false; $('packs').scrollIntoView(); }
     },
-    _test: { streak: streak, popup: function (k) { popup((data.recent || []).slice(0, k || 1), false); } }
+    _test: { streak: streak, popup: function (k) { popup(k && typeof k === 'object' ? [k] : (data.recent || []).slice(0, k || 1), false); } }
   };
 })();
