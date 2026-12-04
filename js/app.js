@@ -83,13 +83,16 @@
   }
   // The last server answers are kept in this browser so a repeat visit shows them at once while fresh ones load
   // (the server takes a couple of seconds to answer). Older than a day: not used.
+  // X posts/views come from the Grok automations, which need X Premium. Paused since 2026-11-30, so the
+  // page hides everything built on them (creator-page X section, X parts of Insights). false = back on.
+  var X_PAUSED = true;
   var LS_C_STATS = 'motionScout.cache.stats.v1', LS_C_HIST = 'motionScout.cache.history.v1', LS_C_MET = 'motionScout.cache.metrics.v1';
   function cacheGet(k) {
     try { var o = JSON.parse(lsGet(k) || 'null'); return o && o.at && Date.now() - o.at < 864e5 ? o.d : null; } catch (e) { return null; }
   }
   function cachePut(k, d) { lsSet(k, JSON.stringify({ at: Date.now(), d: d })); }
   function fromCache() {
-    try { var s = cacheGet(LS_C_STATS); if (s && !state.stats) state.stats = cleanStats(s); } catch (e) { /* bad cache: wait for the server */ }
+    try { var s = !X_PAUSED && cacheGet(LS_C_STATS); if (s && !state.stats) state.stats = cleanStats(s); } catch (e) { /* bad cache: wait for the server */ }
     try { var h = cacheGet(LS_C_HIST); if (h && !state.history) { h = cleanHistory(h); if (h.snapshots.length) state.history = h; } } catch (e) { /* same */ }
     try { var m = cacheGet(LS_C_MET); if (m && !state.metrics) state.metrics = cleanMetrics(m); } catch (e) { /* same */ }
   }
@@ -122,6 +125,7 @@
       .catch(function (e) { if (g !== gen.metrics) return; state.metricsError = e.message; rebuild(); });
   }
   function loadStats() {
+    if (X_PAUSED) { state.stats = null; state.statsError = 'paused'; return; }
     state.statsError = null;
     var g = ++gen.stats;
     withTimeout(API.live(state.cfg), 20000)
@@ -974,7 +978,7 @@
       '</div>' + dailyChart(x) +
       '<p class="muted ch-note">Original posts and quotes only, as Motion counts them. Interactions = likes + replies + reposts + quotes.</p></section>' +
       rhythmHtml(x);
-    } else {
+    } else if (!X_PAUSED) {
       body += '<section class="dsec"><h3>X</h3><p class="muted">' + (state.stats ? 'No stats collected for this creator yet.' : 'Creator stats temporarily unavailable.') + '</p></section>';
     }
     if (yt) {
@@ -1255,17 +1259,17 @@
     var days = topBy(rows, function (r) { return r.top[2] || 0; }, 3, function (r) { return r.top; });
     var top1 = rows.filter(function (r) { return r.b === 1; })[0];
     var xd = S.xDates.length, allViews = sum(rows, function (r) { return r.views || 0; }), allPosts = sum(rows, function (r) { return r.posts || 0; });
-    var span = esc(fRange(S.w.start, S.w.start + 6 * DAY));
+    var span = esc(fRange(S.w.start, S.w.start + 6 * DAY)), showX = !!state.stats;
     var sub = 'Ranks ' + esc(shortTime(S.s0.t)) + ' → ' + esc(shortTime(S.s1.t)) + ' · ' + S.n + ' updates' + (S.late ? ' (tracking started mid-week)' : '') +
-      ' · X: ' + (xd ? xd + ' of 7 days' + (xd < 7 ? ', ' + esc(dayLabel(S.xDates[0]).slice(0, 3)) + '–' + esc(dayLabel(S.xDates[xd - 1]).slice(0, 3)) : '') : 'no days yet');
+      (showX ? ' · X: ' + (xd ? xd + ' of 7 days' + (xd < 7 ? ', ' + esc(dayLabel(S.xDates[0]).slice(0, 3)) + '–' + esc(dayLabel(S.xDates[xd - 1]).slice(0, 3)) : '') : 'no days yet') : '');
     var hero = top1 ? '<button type="button" class="wk-hero" data-key="' + esc(top1.c.key) + '">' + avatarHtml(top1.c, 64) +
       '<span><small>' + (live ? '#1 right now' : '#1 at the end of the week') + '</small><b>@' + esc(top1.c.handle) + '</b>' +
       '<em>' + (top1.atTop === S.n ? 'held #1 in every update' : 'at #1 in ' + top1.atTop + ' of ' + S.n + ' updates') + '</em></span></button>' : '';
     var nums = '<div class="wk-nums">' +
       '<div><b>' + (up[0] ? '▲' + up[0].change : '–') + '</b><small>biggest climb' + (up[0] ? ' · @' + esc(up[0].c.handle) : '') + '</small></div>' +
       '<div><b>' + (down[0] ? '▼' + (-down[0].change) : '–') + '</b><small>biggest fall' + (down[0] ? ' · @' + esc(down[0].c.handle) : '') + '</small></div>' +
-      '<div><b>' + (xd ? fK(allViews) : '—') + '</b><small>views on X, all creators</small></div>' +
-      '<div><b>' + (xd ? fInt(allPosts) : '—') + '</b><small>posts on X' + (xd ? ' · ' + fAvg(allPosts / xd) + ' a day' : '') + '</small></div></div>';
+      (showX ? '<div><b>' + (xd ? fK(allViews) : '—') + '</b><small>views on X, all creators</small></div>' +
+      '<div><b>' + (xd ? fInt(allPosts) : '—') + '</b><small>posts on X' + (xd ? ' · ' + fAvg(allPosts / xd) + ' a day' : '') + '</small></div>' : '') + '</div>';
     var meme = weekMeme(S.w), memeBox;
     if (meme && meme.m) {
       memeBox = '<div class="wk-box wk-meme"><h4>🏆 Meme of the week</h4><button type="button" class="wk-meme-btn" data-open-meme="' + esc(meme.m.id) + '">' +
@@ -1283,12 +1287,12 @@
         wkBox('Climbing', 'up', up.map(function (r) { return wkRow(r, '#' + r.a + ' → #' + r.b, '▲' + r.change, 'up'); })) +
         wkBox('Falling', 'down', down.map(function (r) { return wkRow(r, '#' + r.a + ' → #' + r.b, '▼' + (-r.change), 'down'); })) +
         wkBox('Held their place · top 30', '', steady.map(function (r) { return wkRow(r, r.best === r.worst ? 'never moved' : 'between #' + r.best + ' and #' + r.worst, '#' + r.b); })) +
-        wkBox('Most views on X', '', views.map(function (r) { return wkRow(r, fAvg(r.posts) + ' posts', fK(r.views)); })) +
+        (showX ? wkBox('Most views on X', '', views.map(function (r) { return wkRow(r, fAvg(r.posts) + ' posts', fK(r.views)); })) +
         wkBox('Posted the most', '', posts.map(function (r) { return wkRow(r, fAvg(r.posts / r.xdays) + ' a day', fInt(r.posts)); })) +
-        wkBox('Biggest single day', '', days.map(function (r) { return wkRow(r, esc(dayLabel(r.top[0])) + ' · ' + r.top[1] + ' post' + (r.top[1] === 1 ? '' : 's'), fK(r.top[2])); })) +
+        wkBox('Biggest single day', '', days.map(function (r) { return wkRow(r, esc(dayLabel(r.top[0])) + ' · ' + r.top[1] + ' post' + (r.top[1] === 1 ? '' : 's'), fK(r.top[2])); })) : '') +
         memeBox +
       '</div>' +
-      '<p class="wk-foot"><span>motion-scout.vercel.app</span><span class="muted">Community tool, not affiliated with Motion · ranks from Motion’s public leaderboard, posts and views from X</span></p></div>';
+      '<p class="wk-foot"><span>motion-scout.vercel.app</span><span class="muted">Community tool, not affiliated with Motion · ranks from Motion’s public leaderboard' + (showX ? ', posts and views from X' : '') + '</span></p></div>';
   }
 
   // Rank spread over the last `days` days of snapshots (standard deviation in places).
