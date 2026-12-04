@@ -1,0 +1,228 @@
+/* Packs tab: Starter Packs opened since launch, day by day, and the cards that came out of them, next to
+ * the drop rates in Motion's docs (data: /api/packs, read from the Fluent blockchain by api/packs.js).
+ */
+(function () {
+  'use strict';
+  var MS = window.MotionScout = window.MotionScout || {};
+  var host = location.hostname;
+  var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
+  var REFRESH = 5 * 60e3;
+  var RAR = ['common', 'rare', 'epic', 'legendary'];
+  var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
+  // docs.motion.game, "Acquiring cards" → Drop Rates & Percent Chance
+  var DOCS_URL = 'https://docs.motion.game/docs/get-cards/packs-and-opening-cards';
+  var DOCS_RARITY = [75, 20, 4.5, 0.5];
+  var DOCS_STARS = [16.25, 15, 13.75, 12.5, 12.5, 11.25, 10, 8.75]; // 1★ … 8★, approximate, for the first card of a pack
+  var CARDS_PER_PACK = 7;
+  var TOP = 10;
+
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null;
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
+  function usd(v) { return '$' + n(v); }
+  function pct(a, b) { return b > 0 ? a / b * 100 : 0; }
+  function fPct(p) { return p === 0 ? '0%' : p < 10 ? p.toFixed(2).replace(/0$/, '') + '%' : p.toFixed(1) + '%'; }
+  function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
+  function plural(k, one, many) { return k === 1 ? one : (many || one + 's'); }
+  function dayLabel(date) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+  function shortDay(date) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+  function when(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' your time'; }
+
+  /* ---------- data ---------- */
+  function load(force) {
+    if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
+    loading = true;
+    fetch(URL, { cache: 'no-store' }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
+    }).then(function (j) {
+      if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
+      data = j; error = null; loadedAt = Date.now();
+    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); });
+  }
+
+  // every UTC day from launch to now, with zeros for days without packs
+  function allDays() {
+    var by = {}, out = [];
+    data.days.forEach(function (d) { by[d.date] = d; });
+    var start = Date.parse(data.since.slice(0, 10) + 'T00:00:00Z'), end = Date.parse(data.asOf.slice(0, 10) + 'T00:00:00Z');
+    for (var t = start; t <= end; t += 864e5) {
+      var k = new Date(t).toISOString().slice(0, 10);
+      out.push(by[k] || { date: k, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0 });
+    }
+    if (out.length) { out[0].first = true; out[out.length - 1].today = true; }
+    return out;
+  }
+
+  // Days in a row with more packs opened than the day before. Today counts once it has already passed yesterday
+  // (it can only go up); until then the streak is the one that ended yesterday.
+  function streak(days) {
+    var i = days.length - 1, todayIn = i > 0 && days[i].packs > days[i - 1].packs;
+    if (!todayIn) i--;
+    var k = 0;
+    while (i > 0 && days[i].packs > days[i - 1].packs) { k++; i--; }
+    return { days: k, todayIn: todayIn };
+  }
+
+  // how far a count is from what the docs' rate predicts, in standard deviations (binomial)
+  function zOf(obs, total, p) { var e = total * p, sd = Math.sqrt(total * p * (1 - p)); return sd > 0 ? (obs - e) / sd : 0; }
+  function verdict(z, wide) {
+    var lim = wide ? 3 : 2;
+    if (z > lim) return '<span class="pk-v pk-v-up">More than the docs</span>';
+    if (z < -lim) return '<span class="pk-v pk-v-down">Fewer than the docs</span>';
+    return '<span class="pk-v">In line</span>';
+  }
+
+  /* ---------- drawing ---------- */
+  function head(days, st) {
+    var T = data.total, today = days[days.length - 1], yest = days.length > 1 ? days[days.length - 2] : null;
+    var title = st.days > 0
+      ? 'Packs up ' + st.days + ' ' + plural(st.days, 'day') + ' in a row'
+      : 'No growth streak right now';
+    var sub = yest
+      ? 'Today so far ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ', yesterday ' + n(yest.packs) + '. ' +
+        (st.todayIn ? 'Today already beats yesterday, so it counts.' : 'Today counts once it passes yesterday’s ' + n(yest.packs) + '.')
+      : 'Launch day: ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ' so far.';
+    var kinds = [
+      { label: '$100 packs', v: T.full, color: 'var(--cyan)', note: 'full price' },
+      { label: 'Promo $50', v: T.discount, color: '#7AB8FF', note: 'discounted' },
+      { label: 'Free promo', v: T.free, color: '#C9A3FF', note: 'claimed for free' },
+      { label: 'Trade-ins', v: T.exchange, color: 'var(--warn)', note: '12 cards traded in for a pack' }
+    ];
+    var bars = kinds.map(function (k) {
+      return '<div class="lk-rbar"><span class="lk-rname" style="color:' + k.color + '">' + esc(k.label) + '</span>' +
+        '<span class="lk-track"><i style="width:' + pct(k.v, T.packs).toFixed(2) + '%;background:' + k.color + '"></i></span>' +
+        '<span class="lk-rnum" title="' + esc(k.note) + '"><b>' + n(k.v) + '</b> ' + fPct(pct(k.v, T.packs)) + '</span></div>';
+    }).join('');
+    return '<div class="card-cut lk-head">' +
+      '<div class="wk-head"><div><span class="wk-tag">Since launch · ' + esc(shortDay(data.since.slice(0, 10))) + ' 16:00 UTC</span>' +
+        '<h3>' + esc(title) + '</h3>' +
+        '<p class="muted">' + esc(sub) + '</p></div></div>' +
+      '<div class="wk-nums lk-nums">' +
+        '<div><b>' + n(T.packs) + '</b><small>packs opened</small></div>' +
+        '<div><b>' + n(T.cards) + '</b><small>cards pulled (' + CARDS_PER_PACK + ' a pack)</small></div>' +
+        '<div><b>' + usd(T.usd) + '</b><small>spent on ' + n(T.paidPacks) + ' paid ' + plural(T.paidPacks, 'pack') + '</small></div>' +
+        '<div><b>' + n(T.wallets) + '</b><small>players opened packs</small></div>' +
+      '</div>' +
+      '<div class="lk-rbars">' + bars + '</div>' +
+    '</div>';
+  }
+
+  function chart(days) {
+    var max = Math.max.apply(null, days.map(function (d) { return d.packs; }).concat([1]));
+    var cols = days.map(function (d, i) {
+      var prev = i ? days[i - 1].packs : null, diff = prev == null ? null : d.packs - prev;
+      var seg = function (v, cls, label) { return v ? '<i class="' + cls + '" style="height:' + (v / max * 100).toFixed(2) + '%" title="' + esc(label + ': ' + v) + '"></i>' : ''; };
+      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
+      return '<div class="pk-col' + (d.today ? ' pk-today' : '') + '" title="' + esc(tip) + '">' +
+        '<span class="pk-n">' + n(d.packs) + '</span>' +
+        (diff == null ? '<span class="pk-d">&nbsp;</span>' : '<span class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
+        '<span class="pk-bar">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(d.paid, 'pk-paid', 'Paid') + '</span>' +
+        '<span class="pk-day">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>Packs per day</h3><p class="muted">UTC days. ▲▼ is the change from the day before.</p></div>' +
+        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
+      '<div class="pk-chart">' + cols + '</div></div>';
+  }
+
+  function oddsTable(title, intro, rows, total, wide) {
+    var body = rows.map(function (r) {
+      var share = pct(r.v, total), exp = total * r.p / 100, z = zOf(r.v, total, r.p / 100);
+      return '<div class="pk-row" role="row">' +
+        '<span class="pk-c pk-name" style="color:' + (r.color || 'var(--text)') + '">' + esc(r.label) + '</span>' +
+        '<span class="pk-c" data-l="Pulled"><b>' + n(r.v) + '</b></span>' +
+        '<span class="pk-c" data-l="Share">' + fPct(share) + '</span>' +
+        '<span class="pk-c" data-l="Docs">' + fPct(r.p) + '</span>' +
+        '<span class="pk-c" data-l="Expected">' + n(exp) + '</span>' +
+        '<span class="pk-c pk-cmp" data-l="vs docs"><span class="pk-dual"><i class="pk-got" style="width:' + Math.min(100, share / rows.maxP * 100).toFixed(2) + '%"></i><i class="pk-want" style="left:' + Math.min(100, r.p / rows.maxP * 100).toFixed(2) + '%"></i></span>' + verdict(z, wide) + '</span>' +
+      '</div>';
+    }).join('');
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>' + esc(title) + '</h3><p class="muted">' + intro + '</p></div></div>' +
+      '<div class="pk-grid" role="table">' +
+        '<div class="pk-row pk-th" role="row"><span class="pk-c"></span><span class="pk-c">Pulled</span><span class="pk-c">Share</span><span class="pk-c">Docs</span><span class="pk-c">Expected</span><span class="pk-c">vs docs</span></div>' +
+        body + '</div></div>';
+  }
+
+  function rarityBlock() {
+    var total = sum(data.rarity), rows = RAR.map(function (r, i) { return { label: r, v: data.rarity[i], p: DOCS_RARITY[i], color: RAR_COLOR[r] }; });
+    rows.maxP = Math.max.apply(null, rows.map(function (r) { return Math.max(r.p, pct(r.v, total)); }));
+    return oddsTable('Rarity vs the docs', 'Every card rolls its rarity on its own. The bar is the share pulled, the line is the docs’ rate. “In line” means the gap is within what luck alone often gives.', rows, total, false);
+  }
+  function starsBlock() {
+    var total = sum(data.stars), rows = DOCS_STARS.map(function (p, i) { return { label: (i + 1) + '★', v: data.stars[i], p: p, color: 'var(--warn)' }; });
+    rows.maxP = Math.max.apply(null, rows.map(function (r) { return Math.max(r.p, pct(r.v, total)); }));
+    return oddsTable('Creator stars vs the docs', 'The docs give these rates as approximate, for the first card of a pack (a pack never repeats a creator). Cards are grouped by their creator’s stars today, which move with the leaderboard.', rows, total, true);
+  }
+
+  function creatorsBlock() {
+    var list = data.creators.filter(function (c) { return c.stars >= 1 && c.stars <= 8; });
+    // a creator's expected share: their star group's docs rate, split evenly across the creators in that group
+    var inTier = [0, 0, 0, 0, 0, 0, 0, 0];
+    list.forEach(function (c) { inTier[c.stars - 1]++; });
+    var cards = sum(data.stars);
+    list.forEach(function (c) { c.exp = cards * DOCS_STARS[c.stars - 1] / 100 / inTier[c.stars - 1]; });
+    var most = list.slice().sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); }).slice(0, TOP);
+    var least = list.slice().sort(function (a, b) { return a.n - b.n || a.name.localeCompare(b.name); }).slice(0, TOP);
+    var row = function (c) {
+      var av = /^[0-9a-f-]{36}$/.test(c.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg' : '';
+      var mix = RAR.map(function (r, i) { return c.pulled[i] ? '<i style="color:' + RAR_COLOR[r] + '">' + r.charAt(0).toUpperCase() + ' ' + c.pulled[i] + '</i>' : ''; }).join('');
+      return '<li><button type="button" class="wk-row" data-pk-id="' + esc(c.id) + '">' +
+        (av ? '<img class="pk-av" src="' + av + '" alt="" loading="lazy" width="28" height="28" data-f="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
+        '<span class="wk-who"><b>' + esc(c.name) + ' <span class="lk-stars">' + c.stars + '★</span></b><small class="lk-mix">' + mix + '</small></span>' +
+        '<span class="pk-cnt"><b>' + n(c.n) + '</b><small>≈' + n(c.exp) + ' expected</small></span></button></li>';
+    };
+    var leg = data.legendary.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    var legBox = '<div class="wk-box"><h4 style="color:' + RAR_COLOR.legendary + '">Legendaries pulled · ' + leg.length + '</h4>' +
+      (leg.length ? '<ul class="wk-list">' + leg.map(function (l) {
+        return '<li><button type="button" class="wk-row" data-pk-id="' + esc(l.id) + '"><span class="wk-who"><b>' + esc(l.name) + '</b><small>' + esc(when(l.at)) + '</small></span></button></li>';
+      }).join('') + '</ul>' : '<p class="muted">None yet.</p>') + '</div>';
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>Creators</h3><p class="muted">All ' + list.length + ' creators have come out of packs. “Expected” splits each star group’s docs rate evenly across its creators, so it’s a rough guide. Click a creator to open their page.</p></div></div>' +
+      '<div class="wk-grid">' +
+        '<div class="wk-box up"><h4>Pulled the most</h4><ul class="wk-list">' + most.map(row).join('') + '</ul></div>' +
+        '<div class="wk-box down"><h4>Pulled the least</h4><ul class="wk-list">' + least.map(row).join('') + '</ul></div>' +
+        legBox +
+      '</div></div>';
+  }
+
+  function foot() {
+    return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
+      'Updated ' + esc(when(data.asOf)) + ', refreshes every 5 minutes. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
+      'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
+  }
+
+  function render() {
+    var box = $('packs');
+    if (!box || document.body.getAttribute('data-tab') !== 'packs') return;
+    if (!data) {
+      box.innerHTML = error
+        ? '<div class="err">Couldn’t read the packs right now (' + esc(error) + '). <button type="button" class="link-btn" data-pk-retry="">Try again</button></div>'
+        : '<div class="empty">Loading packs from the blockchain…</div>';
+      return;
+    }
+    var days = allDays(), st = streak(days);
+    box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
+      chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry]');
+    if (!t || !$('packs') || !$('packs').contains(t)) return;
+    if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
+    else if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id'));
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && document.body.getAttribute('data-tab') === 'packs') load();
+  });
+
+  MS.packs = {
+    show: function () {
+      render(); load();
+      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'packs') load(); }, REFRESH);
+    },
+    _test: { streak: streak }
+  };
+})();

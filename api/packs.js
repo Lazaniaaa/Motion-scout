@@ -1,0 +1,136 @@
+/* Vercel function: Starter Packs opened since launch and the cards that came out of them (GET /api/packs).
+ *
+ * Everything here is public: the Fluent blockchain and Motion's creator leaderboard (no login).
+ *   - PackMinter writes PackOpenRequested when someone buys, claims or trades for packs (with the amount
+ *     paid in USDnr, 6 decimals) and PackOpened when the randomness arrives (the 7 cards per pack).
+ *   - StarterPackExchangeRequested marks a pack got by trading in 12 cards (those cards are burned).
+ *   - A pack with nothing paid that isn't an exchange is a free promo pack; under $100 a pack is a promo discount.
+ *   - Card token ids are keccak256(abi.encode(talentIdHash, rarity 1-4, version)), so each card is matched
+ *     to a creator and rarity without reading anything else on-chain.
+ * Days are UTC. Fluent makes one block per second; block times are read at both ends and interpolated.
+ * The CDN keeps the answer for 5 minutes.
+ */
+'use strict';
+
+const { tokenIdFor, talentHash } = require('./locks')._test;
+
+const RPC = 'https://rpc.fluent.xyz';
+const API = 'https://motion.game/api';
+const PACK_MINTER = '0x21737CC301f32F404e6EbCcA4454Ac55cBBa484A';
+const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC; earlier pack opens were Motion's tests
+const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
+const TOPIC = {
+  requested: '0x5b5bdfa928257f1b960739bb02178e57fd66c6375979812823a8f60f4a5cbb26',
+  opened: '0x6f69e5db1913880510f8f044b905ced8087333faf75a125cdeee63bb9fea8598',
+  exchange: '0xf32705d62e7ecc6f07fff7f96334a2a71c9d6eb4a4d4930bf24a418c3cebb31a',
+  refunded: '0x4178ec094d31e0a3fd6ff51eebddc8ab5aa88b763eb4227e52865e9f62fd643b'
+};
+const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
+
+async function getJson(url, init) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await fetch(url, Object.assign({ signal: AbortSignal.timeout(12000) }, init, { headers: Object.assign({ 'User-Agent': UA, Accept: 'application/json' }, init && init.headers) }));
+      if (!r.ok) throw new Error(url.split('?')[0] + ' HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await new Promise((ok) => setTimeout(ok, 300 * (i + 1))); }
+  }
+  throw last;
+}
+async function rpc(method, params) {
+  const j = await getJson(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  if (j.error) throw new Error('rpc ' + method + ': ' + (j.error.message || JSON.stringify(j.error)));
+  return j.result;
+}
+async function talents() {
+  const rows = [];
+  for (let offset = 0, guard = 0; offset != null && guard < 10; guard++) {
+    const j = await getJson(API + '/analytics/leaderboards/global?limit=100&offset=' + offset);
+    (j.results || []).forEach((r) => rows.push(r));
+    offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+  }
+  return rows;
+}
+
+const hexWords = (data) => { const d = (data || '0x').replace(/^0x/, ''); return { at: (i) => d.slice(i * 64, i * 64 + 64), num: (i) => parseInt(d.slice(i * 64, i * 64 + 64), 16) }; };
+const arr = (w, slot) => { const o = w.num(slot) / 32, n = w.num(o), out = []; for (let j = 0; j < n; j++) out.push(w.at(o + 1 + j)); return out; };
+
+async function build() {
+  const [latestHex, board] = await Promise.all([rpc('eth_blockNumber', []), talents()]);
+  const latest = parseInt(latestHex, 16);
+  const ranges = [];
+  for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
+  const topics = [[TOPIC.requested, TOPIC.opened, TOPIC.exchange, TOPIC.refunded]];
+  const [parts, headBlk, launchBlk] = await Promise.all([
+    Promise.all(ranges.map((r) => rpc('eth_getLogs', [{ address: PACK_MINTER, topics, fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]))),
+    rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]),
+    rpc('eth_getBlockByNumber', ['0x' + LAUNCH_BLOCK.toString(16), false])
+  ]);
+  const t1 = parseInt(headBlk.timestamp, 16), t0 = parseInt(launchBlk.timestamp, 16);
+  const timeOf = (b) => (t0 + (b - LAUNCH_BLOCK) * (latest > LAUNCH_BLOCK ? (t1 - t0) / (latest - LAUNCH_BLOCK) : 1)) * 1000;
+  const logs = [].concat.apply([], parts).filter((l) => !l.removed)
+    .sort((a, b) => parseInt(a.blockNumber, 16) - parseInt(b.blockNumber, 16) || parseInt(a.logIndex, 16) - parseInt(b.logIndex, 16));
+
+  // card token id -> creator + rarity
+  const cardOf = {};
+  board.forEach((t) => { for (let r = 1; r <= 4; r++) cardOf[tokenIdFor(talentHash(t.talentId), r, 1).slice(2)] = { id: t.talentId, rarity: r }; });
+
+  const req = {}, exchange = {}, refunded = {}, opened = [];
+  logs.forEach((l) => {
+    const id = parseInt(l.topics[1], 16), w = hexWords(l.data), block = parseInt(l.blockNumber, 16);
+    if (l.topics[0] === TOPIC.requested) req[id] = { block, buyer: '0x' + l.topics[3].slice(26).toLowerCase(), qty: w.num(5), paid: Number(BigInt('0x' + w.at(6))) / 1e6 };
+    else if (l.topics[0] === TOPIC.exchange) exchange[id] = 1;
+    else if (l.topics[0] === TOPIC.refunded) refunded[id] = 1;
+    else if (l.topics[0] === TOPIC.opened) opened.push({ id, block, ids: arr(w, 1), amounts: arr(w, 2).map((x) => parseInt(x, 16)) });
+  });
+
+  const byId = {};
+  board.forEach((t) => { byId[t.talentId] = { id: t.talentId, name: t.talentName, stars: t.starScore || null, pulled: [0, 0, 0, 0] }; });
+  const total = { packs: 0, cards: 0, paidPacks: 0, usd: 0, full: 0, discount: 0, free: 0, exchange: 0, wallets: 0, unknownCards: 0 };
+  const days = {}, wallets = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [];
+  opened.forEach((o) => {
+    const r = req[o.id];
+    if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
+    const kind = exchange[o.id] ? 'exchange' : r.paid === 0 ? 'free' : r.paid / r.qty < 100 ? 'discount' : 'full';
+    const at = timeOf(r.block), date = new Date(at).toISOString().slice(0, 10);
+    const d = days[date] = days[date] || { date, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0 };
+    d.packs += r.qty; total.packs += r.qty; total[kind] += r.qty;
+    if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; }
+    else d[kind] += r.qty;
+    wallets[r.buyer] = 1;
+    o.ids.forEach((tok, i) => {
+      const n = o.amounts[i] || 0, c = cardOf[tok.toLowerCase()];
+      total.cards += n;
+      if (!c || !byId[c.id]) { total.unknownCards += n; return; }
+      const who = byId[c.id];
+      who.pulled[c.rarity - 1] += n; rarity[c.rarity - 1] += n;
+      if (who.stars >= 1 && who.stars <= 8) stars[who.stars - 1] += n;
+      if (c.rarity === 4) for (let k = 0; k < n; k++) legendary.push({ id: who.id, name: who.name, at: new Date(at).toISOString() });
+    });
+  });
+  total.wallets = Object.keys(wallets).length;
+  total.usd = Math.round(total.usd * 100) / 100;
+
+  return {
+    asOf: new Date(t1 * 1000).toISOString(), block: latest, since: new Date(t0 * 1000).toISOString(),
+    total, rarity, stars,
+    days: Object.keys(days).sort().map((k) => days[k]),
+    creators: Object.keys(byId).map((k) => byId[k]).map((c) => Object.assign(c, { n: c.pulled.reduce((a, b) => a + b, 0) })),
+    legendary
+  };
+}
+
+module.exports = async function (req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  try {
+    const out = await build();
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400');
+    res.status(200).json(out);
+  } catch (e) {
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
+    res.status(503).json({ error: 'Couldn’t read the packs from the blockchain right now' });
+  }
+};
+module.exports._test = { build };

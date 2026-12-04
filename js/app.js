@@ -1574,7 +1574,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'packs', 'insights', 'map', 'memes', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1608,6 +1608,7 @@
     if (tab === 'insights') { loadMemes(); renderInsights(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
+    if (tab === 'packs' && MS.packs) MS.packs.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
