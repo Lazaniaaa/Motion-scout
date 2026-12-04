@@ -8,7 +8,7 @@
  *   - Card token ids are keccak256(abi.encode(talentIdHash, rarity 1-4, version)), so each card is matched
  *     to a creator and rarity without reading anything else on-chain.
  * Days are UTC. Fluent makes one block per second; block times are read at both ends and interpolated.
- * The CDN keeps the answer for 5 minutes.
+ * The CDN keeps the answer for a minute, so the site's "new pack" popup is at most about a minute late.
  */
 'use strict';
 
@@ -88,7 +88,7 @@ async function build() {
   const byId = {};
   board.forEach((t) => { byId[t.talentId] = { id: t.talentId, name: t.talentName, stars: t.starScore || null, pulled: [0, 0, 0, 0] }; });
   const total = { packs: 0, cards: 0, paidPacks: 0, usd: 0, full: 0, discount: 0, free: 0, exchange: 0, wallets: 0, unknownCards: 0 };
-  const days = {}, wallets = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [];
+  const days = {}, wallets = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [], recent = [];
   opened.forEach((o) => {
     const r = req[o.id];
     if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
@@ -99,12 +99,15 @@ async function build() {
     if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; }
     else d[kind] += r.qty;
     wallets[r.buyer] = 1;
+    const got = []; // this open's cards, for the "latest packs" popup
+    recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, cards: got });
     o.ids.forEach((tok, i) => {
       const n = o.amounts[i] || 0, c = cardOf[tok.toLowerCase()];
       total.cards += n;
       if (!c || !byId[c.id]) { total.unknownCards += n; return; }
       const who = byId[c.id];
       who.pulled[c.rarity - 1] += n; rarity[c.rarity - 1] += n;
+      got.push({ id: who.id, name: who.name, stars: who.stars, rarity: c.rarity, n });
       if (who.stars >= 1 && who.stars <= 8) stars[who.stars - 1] += n;
       if (c.rarity === 4) for (let k = 0; k < n; k++) legendary.push({ id: who.id, name: who.name, at: new Date(at).toISOString() });
     });
@@ -117,7 +120,8 @@ async function build() {
     total, rarity, stars,
     days: Object.keys(days).sort().map((k) => days[k]),
     creators: Object.keys(byId).map((k) => byId[k]).map((c) => Object.assign(c, { n: c.pulled.reduce((a, b) => a + b, 0) })),
-    legendary
+    legendary,
+    recent: recent.slice(-12).reverse() // newest first
   };
 }
 
@@ -126,7 +130,7 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=600, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');

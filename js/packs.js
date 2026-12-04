@@ -6,7 +6,9 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
-  var REFRESH = 5 * 60e3;
+  var REFRESH = 60e3; // the server's answer is cached for a minute; new packs pop up at most about that late
+  var LS_SEEN = 'motionScout.packs.seen.v1', LS_OFF = 'motionScout.packs.popup.off.v1';
+  var FRESH = 30 * 60e3; // on a return visit, only packs opened in the last 30 minutes pop up
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
   // docs.motion.game, "Acquiring cards" → Drop Rates & Percent Chance
@@ -16,9 +18,10 @@
   var CARDS_PER_PACK = 7;
   var TOP = 10;
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null;
-  // the Insights card shows a summary; the full stats open on click (or straight away from a #packs link)
-  var open = location.hash === '#packs';
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false;
+  var scrollTo = location.hash === '#packs'; // old #packs links (the stats had their own tab for a day) land on Insights here
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
@@ -40,7 +43,10 @@
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
       data = j; error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); if (scrollTo && data && document.body.getAttribute('data-tab') === 'insights') { scrollTo = false; $('packs').scrollIntoView(); } });
+    }).catch(function (e) { error = e.message || String(e); }).then(function () {
+      loading = false; render(); if (data) popupCheck();
+      if (scrollTo && data && document.body.getAttribute('data-tab') === 'insights') { scrollTo = false; $('packs').scrollIntoView(); }
+    });
   }
 
   // every UTC day from launch to now, with zeros for days without packs
@@ -94,7 +100,7 @@
       if (Math.abs(zOf(data.rarity[i], total, DOCS_RARITY[i] / 100)) > 2) off++;
       return '<span style="color:' + RAR_COLOR[r] + '">' + r + '</span> ' + fPct(pct(data.rarity[i], total)) + ' <small>(docs ' + fPct(DOCS_RARITY[i]) + ')</small>';
     }).join(' · ');
-    return '<div class="card-cut pk-sum' + (open ? ' is-open' : '') + '" data-pk-toggle="">' +
+    return '<div class="card-cut pk-sum">' +
       '<div class="pk-sum-top"><div><span class="wk-tag">Packs · since launch ' + esc(shortDay(data.since.slice(0, 10))) + '</span>' +
         '<h3>' + esc(title) + '</h3>' +
         '<p class="muted">' + esc(sub) + '</p></div>' +
@@ -106,7 +112,6 @@
         '<div><b>' + n(data.legendary.length) + '</b><small>legendaries pulled</small></div>' +
       '</div>' +
       '<p class="pk-rar-line"><b>' + (off ? 'Rarity differs from the docs' : 'Drops match Motion’s docs') + ':</b> ' + rar + '</p>' +
-      '<button type="button" class="pk-more" aria-expanded="' + open + '" aria-controls="packs-full">' + (open ? 'Hide full pack stats ▴' : 'Full pack stats: days, rarity, stars, creators ▾') + '</button>' +
     '</div>';
   }
 
@@ -194,14 +199,18 @@
         '<span class="wk-who"><b>' + esc(c.name) + ' <span class="lk-stars">' + c.stars + '★</span></b><small class="lk-mix">' + mix + '</small></span>' +
         '<span class="pk-cnt"><b>' + n(c.n) + '</b><small>≈' + n(c.exp) + ' expected</small></span></button></li>';
     };
-    var leg = data.legendary.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    // newest first; as long as the other two lists, with the rest behind a button
+    var leg = data.legendary.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; }), shown = legAll ? leg : leg.slice(0, TOP);
     var legBox = '<div class="wk-box"><h4 style="color:' + RAR_COLOR.legendary + '">Legendaries pulled · ' + leg.length + '</h4>' +
-      (leg.length ? '<ul class="wk-list">' + leg.map(function (l) {
-        return '<li><button type="button" class="wk-row" data-pk-id="' + esc(l.id) + '"><span class="wk-who"><b>' + esc(l.name) + '</b><small>' + esc(when(l.at)) + '</small></span></button></li>';
-      }).join('') + '</ul>' : '<p class="muted">None yet.</p>') + '</div>';
+      (leg.length ? '<ul class="wk-list">' + shown.map(function (l) {
+        var av = /^[0-9a-f-]{36}$/.test(l.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(l.id) + '.jpg' : '';
+        return '<li><button type="button" class="wk-row" data-pk-id="' + esc(l.id) + '">' + (av ? '<img class="pk-av" src="' + av + '" alt="" loading="lazy" width="28" height="28" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
+          '<span class="wk-who"><b>' + esc(l.name) + '</b><small>' + esc(when(l.at)) + '</small></span></button></li>';
+      }).join('') + '</ul>' +
+      (leg.length > TOP ? '<button type="button" class="link-btn pk-legmore" data-pk-legs="">' + (legAll ? 'Show fewer' : 'Show all ' + leg.length) + '</button>' : '') : '<p class="muted">None yet.</p>') + '</div>';
     return '<div class="card-cut pk-block">' +
       '<div class="lk-bar"><div><h3>Creators</h3><p class="muted">All ' + list.length + ' creators have come out of packs. “Expected” splits each star group’s docs rate evenly across its creators, so it’s a rough guide. Click a creator to open their page.</p></div></div>' +
-      '<div class="wk-grid">' +
+      '<div class="pk-cgrid">' +
         '<div class="wk-box up"><h4>Pulled the most</h4><ul class="wk-list">' + most.map(row).join('') + '</ul></div>' +
         '<div class="wk-box down"><h4>Pulled the least</h4><ul class="wk-list">' + least.map(row).join('') + '</ul></div>' +
         legBox +
@@ -210,7 +219,7 @@
 
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
-      'Updated ' + esc(when(data.asOf)) + ', refreshes every 5 minutes. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
+      'Updated ' + esc(when(data.asOf)) + ', refreshes every minute. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
       'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
@@ -225,37 +234,85 @@
     }
     var days = allDays(), st = streak(days);
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      (open ? '<div id="packs-full">' + kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot() + '</div>' : '');
+      kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
   }
 
+  /* ---------- "a pack was just opened" popup ---------- */
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  var KIND = { full: 'Bought for $', discount: 'Bought with a promo for $', free: 'Free promo pack', exchange: 'Got by trading in 12 cards' };
+  var popTimer = null;
+  function ago(iso) {
+    var m = Math.round((Date.now() - Date.parse(iso)) / 6e4);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+  }
+  // First visit: the latest pack, however old. After that: packs opened since the last one seen here
+  // (on a return visit only if they're fresh, so nobody gets a popup about last night).
+  function popupCheck() {
+    var list = data.recent || [];
+    if (!list.length) return;
+    var latest = list[0], seenRaw = lsGet(LS_SEEN), seen = seenRaw == null ? null : Number(seenRaw);
+    lsSet(LS_SEEN, String(latest.id));
+    if (seen == null) { popup(list.slice(0, 1), true); return; }
+    var fresh = list.filter(function (o) { return o.id > seen; });
+    if (!fresh.length || lsGet(LS_OFF) === '1') return;
+    if (!popShown && Date.now() - Date.parse(latest.at) > FRESH) return;
+    popup(fresh, false);
+  }
+  var popShown = false;
+  function popup(opens, first) {
+    var o = opens[0], packs = sum(opens.map(function (x) { return x.packs; }));
+    var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
+    var show = cards.slice(0, CARDS_PER_PACK), rest = sum(cards.slice(CARDS_PER_PACK).map(function (c) { return c.n; }));
+    var how = (o.kind === 'full' || o.kind === 'discount' ? KIND[o.kind] + n(o.paid) : KIND[o.kind]) + (o.packs > 1 ? ' · ' + o.packs + ' packs, ' + n(sum(o.cards.map(function (c) { return c.n; }))) + ' cards' : '');
+    var title = first ? 'Latest pack opened' : packs > 1 ? packs + ' new packs opened' : 'New pack opened';
+    var el = $('pk-pop');
+    if (!el) { el = document.createElement('div'); el.id = 'pk-pop'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+    el.innerHTML = '<div class="pk-pop-head"><div><span class="wk-tag">' + esc(title) + ' · ' + esc(ago(o.at)) + '</span><b>' + esc(how) + '</b></div>' +
+        '<button type="button" class="pk-pop-x" data-pk-close="" aria-label="Close">✕</button></div>' +
+      '<ul class="pk-pop-cards">' + show.map(function (c) {
+        var av = /^[0-9a-f-]{36}$/.test(c.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg' : '', r = RAR[c.rarity - 1];
+        return '<li><button type="button" data-pk-id="' + esc(c.id) + '" class="pk-pop-card pk-r-' + r + '">' +
+          (av ? '<img src="' + av + '" alt="" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-av"></span>') +
+          '<span><b>' + esc(c.name) + (c.n > 1 ? ' ×' + c.n : '') + '</b><small><i style="color:' + RAR_COLOR[r] + '">' + r + '</i>' + (c.stars ? ' · ' + c.stars + '★' : '') + '</small></span></button></li>';
+      }).join('') + '</ul>' +
+      (rest ? '<p class="pk-pop-rest muted">+' + rest + ' more card' + (rest === 1 ? '' : 's') + ' in this buy</p>' : '') +
+      (opens.length > 1 ? '<p class="pk-pop-rest muted">Plus ' + (opens.length - 1) + ' more pack open' + (opens.length === 2 ? '' : 's') + ' just before it.</p>' : '') +
+      '<div class="pk-pop-foot"><a href="#packs" data-pk-close="">All pack stats →</a>' +
+        '<button type="button" class="link-btn" data-pk-off="">' + (first ? 'Don’t show new packs' : 'Stop these popups') + '</button></div>';
+    el.classList.remove('pk-pop-in'); void el.offsetWidth; el.classList.add('pk-pop-in');
+    el.hidden = false; popShown = true;
+    clearTimeout(popTimer);
+    if (!first) popTimer = setTimeout(closePop, 30000); // a live one goes away by itself; the first-visit one waits
+  }
+  function closePop() { var el = $('pk-pop'); if (el) el.hidden = true; clearTimeout(popTimer); }
+
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-toggle]');
-    if (!t || !$('packs') || !$('packs').contains(t)) return;
-    if (t.hasAttribute('data-pk-toggle')) {
-      open = !open; render();
-      var more = $('packs').querySelector('.pk-more'); if (more) more.focus({ preventScroll: true });
-      if (!open) $('packs').scrollIntoView({ block: 'nearest' });
-    }
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-close],[data-pk-off]');
+    var pop = $('pk-pop'), inPop = pop && pop.contains(t);
+    if (!t || !(inPop || ($('packs') && $('packs').contains(t)))) return;
+    if (t.hasAttribute('data-pk-close')) closePop(); // the stats link still follows its #packs href
+    else if (t.hasAttribute('data-pk-off')) { lsSet(LS_OFF, '1'); closePop(); }
+    else if (t.hasAttribute('data-pk-legs')) { legAll = !legAll; render(); }
     else if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
-    else if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id'));
+    else if (MS.openCreatorById) { if (inPop) closePop(); MS.openCreatorById(t.getAttribute('data-pk-id')); }
   });
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && document.body.getAttribute('data-tab') === 'insights') load();
-  });
-  // old #packs links (the stats had their own tab for a day): open Insights with the full stats showing
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pk-pop') && !$('pk-pop').hidden) closePop(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  // #packs links: Insights, scrolled to the pack stats
   window.addEventListener('hashchange', function () {
     if (location.hash !== '#packs') return;
-    open = true; scrollTo = !data;
+    scrollTo = !data;
     setTimeout(function () { render(); if (data && $('packs')) $('packs').scrollIntoView(); }, 50); // after the app has switched tabs
   });
-  var scrollTo = open;
+  // packs are checked on every tab (for the popup), once a minute while the page is in view
+  setTimeout(function () { load(); }, 2500);
+  timer = setInterval(function () { if (!document.hidden) load(); }, REFRESH);
 
   MS.packs = {
     show: function () {
       render(); load();
       if (scrollTo && data) { scrollTo = false; $('packs').scrollIntoView(); }
-      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'insights') load(); }, REFRESH);
     },
-    _test: { streak: streak }
+    _test: { streak: streak, popup: function (k) { popup((data.recent || []).slice(0, k || 1), false); } }
   };
 })();

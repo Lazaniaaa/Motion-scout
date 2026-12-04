@@ -1346,8 +1346,7 @@ body.memes-seen .nav-dot { display: none; }
 }
 /* Packs summary card on Insights; the full stats open below it */
 #packs { margin-top: 14px; scroll-margin-top: 76px; }
-.pk-sum { padding: 16px 20px 14px; margin-bottom: 14px; cursor: pointer; }
-.pk-sum:hover { border-color: var(--cyan); }
+.pk-sum { padding: 16px 20px 6px; margin-bottom: 14px; }
 .pk-sum-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; margin-bottom: 12px; }
 .pk-sum h3 { margin: 6px 0 4px; font: 400 clamp(24px, 3.6vw, 32px)/1 var(--f-head); text-transform: uppercase; }
 .pk-sum-top p { margin: 0; font-size: 14px; }
@@ -1361,8 +1360,39 @@ body.memes-seen .nav-dot { display: none; }
 .pk-rar-line { margin: 0 0 10px; font-size: 13px; line-height: 1.6; }
 .pk-rar-line span { font: 700 12px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; }
 .pk-rar-line small { color: var(--muted); }
-.pk-more { padding: 0; background: none; border: 0; color: var(--cyan); font: 700 13px/1.2 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
-.pk-sum:hover .pk-more { text-decoration: underline; }
+.pk-cgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.pk-legmore { margin: 8px 4px 2px; }
+/* popup: the latest pack / a pack just opened */
+#pk-pop { position: fixed; right: 16px; bottom: 66px; z-index: 35; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - 140px); overflow: auto;
+  padding: 14px 16px 12px; background: linear-gradient(160deg, var(--navy-3), var(--navy-2)); border: 1px solid var(--cyan); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55); }
+#pk-pop.pk-pop-in { animation: pk-pop-in 0.35s ease-out; }
+@keyframes pk-pop-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #pk-pop.pk-pop-in { animation: none; } }
+.pk-pop-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.pk-pop-head b { display: block; margin-top: 5px; font: 400 20px/1.1 var(--f-head); text-transform: uppercase; }
+.pk-pop-x { flex: none; width: 28px; height: 28px; padding: 0; color: var(--muted); background: none; border: 1px solid var(--line); cursor: pointer; }
+.pk-pop-x:hover { color: var(--text); border-color: var(--cyan); }
+.pk-pop-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pk-pop-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 5px 8px; text-align: left; color: var(--text); background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); border-left-width: 3px; cursor: pointer; font: inherit; }
+.pk-pop-card:hover { background: var(--cyan-soft); }
+.pk-pop-card img, .pk-pop-card .pk-av { flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: var(--navy-3); }
+.pk-pop-card b { display: block; font: 700 15px/1.2 var(--f-cond); }
+.pk-pop-card small { display: block; font-size: 12px; color: var(--muted); }
+.pk-pop-card small i { font-style: normal; font: 700 11px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.pk-r-common { border-left-color: #93A6C4; } .pk-r-rare { border-left-color: #7AB8FF; } .pk-r-epic { border-left-color: #C9A3FF; }
+.pk-r-legendary { border-left-color: #FFC857; box-shadow: inset 0 0 18px rgba(255, 200, 87, 0.18); }
+.pk-pop-rest { margin: 8px 0 0; font-size: 12px; }
+.pk-pop-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
+.pk-pop-foot a { color: var(--cyan); font: 700 13px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; text-decoration: none; }
+.pk-pop-foot .link-btn { font-size: 12px; color: var(--muted); }
+@media (max-width: 900px) { .pk-cgrid { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  #pk-pop { right: 10px; left: 10px; width: auto; bottom: 62px; max-height: 62vh; padding: 12px; }
+  .pk-pop-cards { grid-template-columns: 1fr 1fr; }
+  .pk-pop-card { padding: 4px 6px; gap: 6px; }
+  .pk-pop-card b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pk-pop-card > span { min-width: 0; }
+}
 @media (max-width: 720px) {
   .pk-sum { padding: 14px; }
   .pk-mini { display: none; }
