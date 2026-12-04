@@ -410,7 +410,8 @@
       return;
     }
     if (lu.error) { $('lineup-body').innerHTML = '<div class="empty">' + esc(lu.error) + '</div>'; return; }
-    $('lineup-body').innerHTML = '<div class="lineup-picks">' +
+    $('lineup-body').innerHTML = '<p class="lineup-warn"><span aria-hidden="true">ⓘ</span> Picks are based on creators’ scores so far. We don’t forecast how they’ll score in the tournament yet, so treat this as a starting point, not a prediction.</p>' +
+      '<div class="lineup-picks">' +
       lu.picks.map(function (p) {
         var r = myCards[p.c.key] && myCards[p.c.key].r;
         return '<button type="button" class="lineup-pick' + (r ? ' r-' + r : '') + '" data-key="' + esc(p.c.key) + '">' +
