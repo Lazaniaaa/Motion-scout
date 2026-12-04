@@ -471,8 +471,8 @@
   function packValueHtml() {
     var v = packValue();
     if (!v) return '';
-    return '<p class="lineup-pack"><b>Packs:</b> a Starter Pack is $' + v.price + ' for ' + v.cards + ' random cards. At today’s cheapest listings those cards would cost about <b>$' +
-      fInt(Math.round(v.pack / 5) * 5) + '</b> on average, but you can’t choose the creators, much of that comes from the chance of a rare or better, and thin listings may not sell at these prices. <b>DYOR.</b></p>';
+    return '<p class="lineup-pack"><b>Packs:</b> a Starter Pack is $' + v.price + ' for ' + v.cards + ' random cards. At the cheapest listings right now (updates as they change) those cards would cost about <b>$' +
+      fInt(v.pack) + '</b> on average, but you can’t choose the creators, much of that comes from the chance of a rare or better, and thin listings may not sell at these prices. <b>DYOR.</b></p>';
   }
   function fUsd(v) { v = +v || 0; return v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
   function setBudget(v) {
