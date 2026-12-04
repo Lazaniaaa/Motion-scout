@@ -353,6 +353,8 @@
       render(); load();
       if (scrollTo && data) { scrollTo = false; $('packs').scrollIntoView(); }
     },
+    // the docs' drop rates, for the pack-value line in Build a deck
+    docs: { price: 100, cards: CARDS_PER_PACK, rarity: DOCS_RARITY, stars: DOCS_STARS },
     _test: { streak: streak, popup: function (k) { popup(k && typeof k === 'object' ? [k] : (data.recent || []).slice(0, k || 1), false); } }
   };
 })();

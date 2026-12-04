@@ -1423,3 +1423,5 @@ body.memes-seen .nav-dot { display: none; }
 /* Build a deck: small "not a forecast" note above the picks */
 .lineup-warn { margin: 0 0 10px; padding: 6px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); border-left: 2px solid var(--warn); background: rgba(255, 201, 77, 0.06); }
 .lineup-warn span { color: var(--warn); margin-right: 4px; }
+.lineup-pack { margin: 10px 0 0; padding: 6px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); border-left: 2px solid var(--cyan); background: var(--cyan-soft); }
+.lineup-pack b { color: var(--text); }

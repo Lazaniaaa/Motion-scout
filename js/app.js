@@ -425,6 +425,7 @@
       '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
         (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
+      (budget ? packValueHtml() : '') +
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
       (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every minute; a listing can sell or change before you buy. ' : '') +
@@ -447,6 +448,31 @@
     return '<p class="lineup-rules"><b>Tournament' + esc(dates) + ':</b> ' + r.size + ' creators, up to <b>' + r.starCap + '★</b>' + (caps ? ', at most ' + esc(caps) : '') + '.' +
       (r.locksAt && Date.parse(r.locksAt) > Date.now() ? ' Lineups lock ' + esc(fTime(r.locksAt)) + '.' : '') +
       (cap !== r.starCap ? ' <button type="button" class="status-refresh" id="cap-tour" data-cap="' + r.starCap + '">Use ' + r.starCap + '★</button>' : '') + '</p>';
+  }
+  // What a pack's 7 random cards would cost at today's cheapest listings, using the docs' drop rates:
+  // each card is a star group (docs rate, split evenly over its creators) × a rarity (docs rate).
+  // Rarities with no listing are left out and the rest scaled up; null when too little is listed to say.
+  function packValue() {
+    var d = MS.packs && MS.packs.docs, list = state.board && state.board.list;
+    if (!d || !list || !(MS.sales && MS.sales.ready && MS.sales.ready())) return null;
+    var tiers = {}, RARS = ['common', 'rare', 'epic', 'legendary'], ev = 0, covered = 0;
+    list.forEach(function (c) { if (c.id && c.stars >= 1 && c.stars <= 8) (tiers[c.stars] = tiers[c.stars] || []).push(c); });
+    Object.keys(tiers).forEach(function (t) {
+      tiers[t].forEach(function (c) {
+        var f = MS.sales.floors(c.id) || {};
+        RARS.forEach(function (r, i) {
+          var p = d.stars[t - 1] / 100 / tiers[t].length * d.rarity[i] / 100;
+          if (f[r] && f[r].price > 0) { ev += p * f[r].price; covered += p; }
+        });
+      });
+    });
+    return covered >= 0.5 ? { pack: ev / covered * d.cards, price: d.price, cards: d.cards } : null;
+  }
+  function packValueHtml() {
+    var v = packValue();
+    if (!v) return '';
+    return '<p class="lineup-pack"><b>Packs:</b> a Starter Pack is $' + v.price + ' for ' + v.cards + ' random cards. At today’s cheapest listings those cards would cost about <b>$' +
+      fInt(Math.round(v.pack / 5) * 5) + '</b> on average, but you can’t choose the creators, much of that comes from the chance of a rare or better, and thin listings may not sell at these prices. <b>DYOR.</b></p>';
   }
   function fUsd(v) { v = +v || 0; return v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
   function setBudget(v) {
