@@ -192,7 +192,7 @@
     var most = list.slice().sort(function (a, b) { return b.n - a.n || a.name.localeCompare(b.name); }).slice(0, TOP);
     var least = list.slice().sort(function (a, b) { return a.n - b.n || a.name.localeCompare(b.name); }).slice(0, TOP);
     var row = function (c) {
-      var av = /^[0-9a-f-]{36}$/.test(c.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg' : '';
+      var av = MS.pfp ? MS.pfp(c.id) : '';
       var mix = RAR.map(function (r, i) { return c.pulled[i] ? '<i style="color:' + RAR_COLOR[r] + '">' + r.charAt(0).toUpperCase() + ' ' + c.pulled[i] + '</i>' : ''; }).join('');
       return '<li><button type="button" class="wk-row" data-pk-id="' + esc(c.id) + '">' +
         (av ? '<img class="pk-av" src="' + av + '" alt="" loading="lazy" width="28" height="28" data-f="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
@@ -203,7 +203,7 @@
     var leg = data.legendary.slice().sort(function (a, b) { return a.at < b.at ? 1 : -1; }), shown = legAll ? leg : leg.slice(0, TOP);
     var legBox = '<div class="wk-box"><h4 style="color:' + RAR_COLOR.legendary + '">Legendaries pulled · ' + leg.length + '</h4>' +
       (leg.length ? '<ul class="wk-list">' + shown.map(function (l) {
-        var av = /^[0-9a-f-]{36}$/.test(l.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(l.id) + '.jpg' : '';
+        var av = MS.pfp ? MS.pfp(l.id) : '';
         return '<li><button type="button" class="wk-row" data-pk-id="' + esc(l.id) + '">' + (av ? '<img class="pk-av" src="' + av + '" alt="" loading="lazy" width="28" height="28" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
           '<span class="wk-who"><b>' + esc(l.name) + '</b><small>' + esc(when(l.at)) + '</small></span></button></li>';
       }).join('') + '</ul>' +
@@ -269,7 +269,8 @@
     var nCards = sum(o.cards.map(function (c) { return c.n; }));
     var best = cards[0], bestR = best ? RAR[best.rarity - 1] : null;
     var avatar = function (c, size) {
-      return /^[0-9a-f-]{36}$/.test(c.id) ? '<img src="https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg" alt="" width="' + size + '" height="' + size + '" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>';
+      var src = MS.pfp ? MS.pfp(c.id) : '';
+      return src ? '<img src="' + src + '" alt="" width="' + size + '" height="' + size + '" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>';
     };
     var el = $('pk-pop');
     if (!el) {

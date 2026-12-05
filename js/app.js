@@ -247,7 +247,7 @@
       var yt = s ? (s.stats || []).filter(function (p) { return p.platform === 'youtube'; })[0] : null;
       return {
         key: r.key, id: r.id || null, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
-        avatar: r.id ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(r.id) + '.jpg' : null,
+        avatar: MS.pfp(r.id) || null,
         position: r.position, delta: r.delta,
         stars: r.stars || mineStars(r.key) || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
         starsFrom: r.stars ? 'game' : mineStars(r.key) ? 'yours' : (s && s.stars != null) ? 'game' : null,

@@ -6,6 +6,16 @@
   'use strict';
   var MS = (root.MotionScout = root.MotionScout || {});
 
+  // A creator's picture by Motion talent id. Motion's leaderboard has pictures for most; for the few it
+  // doesn't, img/pfp/ holds their X profile picture (downloaded 2026-12-05; refresh if one changes).
+  var OWN_PFP = ['8ff2ee17-bcce-57fe-abe9-c01f26653eff', '0682efbd-2cc0-541d-903f-0fb117295a93', 'ffff0019-d18f-575d-96f5-9d5883d9d09f',
+    '93eb99be-12bf-5288-b9c0-5793587ac12b', 'cc7e26d1-1db4-519f-ad4e-71aff733f746', '3684bdca-10f0-58fc-9382-e6d8b583876e',
+    '3743c6dd-f7da-5daa-aec0-6ad5b37fd125', 'a86b292c-9a9c-5efc-b039-f4307b110415'];
+  MS.pfp = function (id) {
+    if (!id || !/^[0-9a-f-]{36}$/.test(id)) return '';
+    return OWN_PFP.indexOf(id) >= 0 ? 'img/pfp/' + id + '.jpg' : 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(id) + '.jpg';
+  };
+
   MS.PUBLIC_CONFIG = {
     // Web App URL of apps-script/Code.gs: returns scores (GET) and scores uploaded data / self-checks (POST).
     apiUrl: 'https://script.google.com/macros/s/AKfycbx8DoQw-yWY3wmGXbXNDd0NSfNaZLTVdoqDrvbF3dJ--ydsfumsfH1MyJ4W6h6pXiki_g/exec',

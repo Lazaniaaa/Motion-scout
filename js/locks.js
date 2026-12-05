@@ -146,7 +146,7 @@
         esc(col.label) + (on ? (view.dir < 0 ? ' ↓' : ' ↑') : '') + '</button>';
     }).join('') + '</div>';
     var body = rows.map(function (r) {
-      var c = r.c, av = c.id && /^[0-9a-f-]{36}$/.test(c.id) ? 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(c.id) + '.jpg' : '';
+      var c = r.c, av = MS.pfp ? MS.pfp(c.id) : '';
       var stars = c.stars ? '<span class="lk-stars">' + c.stars + '★</span>' : '';
       var mix = view.rarity === 'all' ? RAR.map(function (rr, i) {
         return c.supply[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + c.locked[i] + ' locked of ' + c.supply[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + c.locked[i] + '/' + c.supply[i] + '</i>' : '';
