@@ -120,10 +120,12 @@
   function rowCell(id) {
     if (!data) return '<b class="r-noprice">' + (error ? '—' : '…') + '</b><small>floor</small>';
     var f = cheapest(id);
-    if (!f) return '<b class="r-noprice">—</b><small>' + (data.floors ? 'not listed' : 'floor') + '</small>';
+    if (!f) return '<b class="r-noprice">—</b><small>' + (data.floors && !partial('floors') ? 'not listed' : 'floor') + '</small>';
     return '<b title="Cheapest ' + esc(f.rarity || '') + ' listing on the Marketplace' + (f.official ? ' (Motion Official)' : '') + '">' + usd(f.price) + '</b>' +
       '<small style="color:' + (RAR_COLOR[f.rarity] || '') + '">' + esc(f.rarity || 'card') + '</small><small class="r-listed">' + n(f.listed) + ' listed</small>';
   }
+  // the server read only part of a long list (see api/sales.js): don't call a gap "not listed"
+  function partial(k) { return !!(data && data.partial && data.partial[k]); }
   function rowPrice(id) { var f = cheapest(id); return f ? f.price : null; }
 
   /* ---------- creator page block ---------- */
@@ -141,10 +143,11 @@
     return '<section class="dsec">' + title + rs.map(function (r) {
       var f = fl[r], c = byR[r];
       return '<div class="sl-cre"><p class="sl-cre-h">' + rarTag(r) +
-        (f ? ' floor <b>' + usd(f.price) + '</b> · ' + n(f.listed) + ' listed' + (f.official ? ' (cheapest by Motion Official)' : '') : ' not listed') +
+        (f ? ' floor <b>' + usd(f.price) + '</b> · ' + n(f.listed) + ' listed' + (f.official ? ' (cheapest by Motion Official)' : '') : partial('floors') ? ' no floor found' : ' not listed') +
         (c ? ' · <b>' + n(c.count) + '</b> sale' + (c.count === 1 ? '' : 's') + ', last <b>' + usd(c.last.price) + '</b> ' + esc(ago(c.last.t)) + (c.count > 1 ? ', range ' + usd(c.low) + '–' + usd(c.high) : '') : ' · no sales yet') +
         '</p>' + (c ? priceChart(c) : '') + '</div>';
-    }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now. Charts show sale prices once a card has sold twice.</p></section>';
+    }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now. Charts show sale prices once a card has sold twice.' +
+      (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales on the Marketplace are counted.' : '') + '</p></section>';
   }
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });

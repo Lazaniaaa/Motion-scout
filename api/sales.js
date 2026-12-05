@@ -46,21 +46,24 @@ async function itemsPage(cont) {
   }
   throw last;
 }
+const MAX_ITEM_PAGES = 20; // 2,000 card types; there are about 4 per creator today
 async function allItems() {
   const out = [];
   let cont = null;
-  for (let p = 0; p < 20; p++) {
+  for (let p = 0; p < MAX_ITEM_PAGES; p++) {
     const j = await itemsPage(cont);
     const list = (j && j.items) || [];
     out.push(...list);
     cont = j && j.continuation;
     if (!cont || list.length < PAGE) break;
+    if (p === MAX_ITEM_PAGES - 1) out.partial = true; // more pages left: some floors may be missing
   }
   return out;
 }
 
 const addr = (s) => String(s || '').replace(/^[A-Z]+:/, '').toLowerCase();
-const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+// null, '' and missing stay missing (Number(null) would be 0: a sale with no price would show as $0)
+const num = (v) => { if (v == null || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 
 async function build(opts) {
   const from = (opts && opts.from) || VISIBLE_FROM; // opts.from: tests only
@@ -74,6 +77,7 @@ async function build(opts) {
       cursor = j && j.cursor;
       // newest first: stop once a page reaches back past the cut-off
       if (!cursor || list.length < PAGE || list.some((a) => a.date < from)) break;
+      if (p === MAX_PAGES - 1) out.partial = true; // stopped before the cut-off: the oldest sales are left out
     }
     return out;
   })()]);
@@ -91,13 +95,14 @@ async function build(opts) {
   const seen = new Set();
   const sales = acts.filter((a) => a && !a.reverted && a.date >= from && /SELL|ACCEPT_BID/.test(a['@type'] || a.type || '')).map((a) => {
     const nft = a.nft || {}, tok = String(nft.type && nft.type.tokenId || ''), card = names[tok] || null;
-    const qty = num(nft.value) || 1, price = num(a.price) != null ? num(a.price) : (num(a.payment && a.payment.value) || 0) / qty;
+    const qty = num(nft.value) || 1, paid = num(a.payment && a.payment.value);
+    const price = num(a.price) != null ? num(a.price) : paid != null ? paid / qty : null;
     return {
       t: a.date, key: a.id, token: tok, id: card ? card.id : null, name: card ? card.name : null, stars: card ? card.stars : null,
       rarity: card ? card.rarity : null, version: card ? card.version : null, price, qty,
       official: addr(a.seller) === OFFICIAL, bid: (a['@type'] || a.type) === 'ACCEPT_BID'
     };
-  }).filter((s) => !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));
+  }).filter((s) => s.price != null && s.price > 0 && !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));
 
   // cheapest active listing per card (creator + rarity + version); null when the items list didn't load
   const floors = items && items.filter((it) => it && !it.deleted && it.bestSellOrder && it.bestSellOrder.status === 'ACTIVE').map((it) => {
@@ -109,7 +114,9 @@ async function build(opts) {
     };
   }).filter((f) => f.price != null && f.price > 0);
 
-  return { asOf: new Date().toISOString(), from, sales, floors };
+  // partial: a list was longer than this reads (never so far); the page then says so instead of showing gaps as "not listed"
+  const partial = { sales: !!acts.partial, floors: !!(items && items.partial) };
+  return { asOf: new Date().toISOString(), from, sales, floors, partial };
 }
 
 module.exports = async function (req, res) {

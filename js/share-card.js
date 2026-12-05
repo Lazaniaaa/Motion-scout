@@ -113,17 +113,18 @@
       ctx.fillStyle = '#7AFDFD'; ctx.font = '700 20px ' + COND;
       spaced(ctx, 'MOTION · ' + (deck.kicker || 'MOGATHON').toUpperCase(), 56, 66, 5);
       ctx.fillStyle = '#FF3977'; ctx.shadowColor = 'rgba(255,57,119,0.5)'; ctx.shadowBlur = 30;
-      fit(ctx, deck.title.toUpperCase(), '400', 68, HEAD, 640);
+      var totals = (deck.totals || []).slice(0, 3), step = totals.length > 2 ? 175 : 210; // 3 with a budget: value, stars, cost
+      fit(ctx, deck.title.toUpperCase(), '400', 68, HEAD, totals.length > 2 ? 540 : 640);
       ctx.fillText(deck.title.toUpperCase(), 54, 138);
       ctx.shadowBlur = 0;
       if (deck.sub) { ctx.fillStyle = '#93A6C4'; ctx.font = '500 22px ' + BODY; ctx.fillText(deck.sub, 56, 174); }
 
       // totals, right-aligned under the stripes
       ctx.textAlign = 'right';
-      (deck.totals || []).slice(0, 2).forEach(function (t, i) {
-        var tx = W - 56 - i * 210;
+      totals.forEach(function (t, i) {
+        var tx = W - 56 - i * step;
         ctx.fillStyle = '#93A6C4'; ctx.font = '700 17px ' + COND; spaced(ctx, t[0].toUpperCase(), tx, 128, 2);
-        ctx.fillStyle = '#FFFFFF'; ctx.font = '400 44px ' + HEAD; ctx.fillText(t[1], tx, 176);
+        ctx.fillStyle = '#FFFFFF'; fit(ctx, String(t[1]), '400', 44, HEAD, step - 25); ctx.fillText(t[1], tx, 176);
       });
 
       var n = deck.picks.length, gap = 18, cw = Math.min(204, (W - 112 - gap * (n - 1)) / n), ch = 372;

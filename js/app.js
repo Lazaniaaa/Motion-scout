@@ -194,11 +194,18 @@
     var extraUrl = /.vercel.app$/.test(location.hostname) || location.hostname === 'localhost' ? '/api/official' : 'https://motion-scout.vercel.app/api/official';
     var extra = withTimeout(fetch(extraUrl, { cache: 'no-store' }), 15000)
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+    // if the leaderboard site is down, the game's own list (via /api/official, a different server) has the same ranks
+    var mainErr = null;
     withTimeout(fetch(url, { cache: 'no-store' }), 20000)
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function (e) { mainErr = e; return null; })
       .then(function (j) { return extra.then(function (x) { return [j, x]; }); })
       .then(function (both) {
         var j = both[0], game = Object.create(null);
+        if (!(j && Array.isArray(j.rows) && j.rows.length)) {
+          if (!(both[1] && Array.isArray(both[1].rows) && both[1].rows.length)) throw mainErr || new Error('the leaderboard is empty');
+          j = { asOf: both[1].asOf || '', rows: both[1].rows.map(function (r) { return { id: r.id, name: r.name, position: r.rank, delta: r.delta }; }) };
+        }
         ((both[1] && both[1].rows) || []).forEach(function (r) { if (r && r.id) game[r.id] = r; });
         if (g !== gen.official) return;
         var rows = (j && Array.isArray(j.rows) ? j.rows : []).filter(function (r) { return r && Number(r.position) > 0 && r.name; }).map(function (r) {
