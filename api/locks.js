@@ -37,6 +37,7 @@ const TOPIC = {
   released: '0xcdf478a33feb32a0c2c4207320a5d9116ac5a54301cd39bd4f2d2fb0a5f7a417'
 };
 const RARITY = ['common', 'rare', 'epic', 'legendary']; // on-chain values 1..4
+const BOOST = [1, 1.5, 2, 2.5]; // Score Boost per rarity (docs: Understanding cards); Lineup Score = sum of Motion Score × boost
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 
 /* ---------- keccak-256 (for card token ids), small and dependency-free ---------- */
@@ -101,6 +102,23 @@ async function rpc(method, params) {
   if (j.error) throw new Error('rpc ' + method + ': ' + (j.error.message || JSON.stringify(j.error)));
   return j.result;
 }
+// average, median and best of a list of lineup scores (null when there are none)
+function spread(list) {
+  if (!list || !list.length) return null;
+  const v = list.slice().sort((a, b) => a - b), mid = v.length >> 1;
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return { n: v.length, avg: r1(v.reduce((a, b) => a + b, 0) / v.length), median: r1(v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2), best: r1(v[v.length - 1]) };
+}
+// one row of Motion's tournament leaderboard -> its Lineup Score (the field name isn't documented yet)
+function lineupScore(r) {
+  if (!r) return null;
+  for (const k of ['lineupScore', 'totalScore', 'score', 'points', 'totalPoints']) {
+    const v = r[k] != null && r[k] !== '' ? Number(r[k]) : NaN;
+    if (Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
 async function pool(items, size, fn) {
   const out = new Array(items.length);
   for (let i = 0; i < items.length; i += size) {
@@ -243,6 +261,7 @@ async function build(opts) {
   const lockedBy = {}; // wallet -> cards in its current lineups, per rarity
   const lockedNow = [0, 0, 0, 0];
   let starsSum = {};
+  const deckPts = {}; // tournament -> each lineup's score at today's Motion Scores
   Object.keys(lineups).forEach((id) => {
     const L = lineups[id];
     if (!L.submitted) return; // entries without their lineup event: cannot happen in one tx, ignore to be safe
@@ -259,7 +278,10 @@ async function build(opts) {
     (owners[T.id] = owners[T.id] || {})[L.owner] = 1;
     (starsSum[T.id] = starsSum[T.id] || []).push(L.stars);
     const seen = {};
+    let pts = 0;
     L.entries.forEach((e) => {
+      const who = person(e.talent);
+      if (e.rarity >= 1 && e.rarity <= 4) pts += (who.score || 0) * BOOST[e.rarity - 1] * e.amount;
       const p = person(e.talent), r = e.rarity - 1;
       if (r < 0 || r > 3) return;
       if (!tokens[e.token]) tokens[e.token] = { hash: e.talent, rarity: e.rarity };
@@ -269,11 +291,15 @@ async function build(opts) {
       if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; }
       if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
     });
+    (deckPts[T.id] = deckPts[T.id] || []).push(pts);
   });
   tourList.forEach((T) => {
     T.owners = Object.keys(owners[T.id] || {}).length;
     const s = starsSum[T.id];
     T.avgStars = s && s.length ? Math.round(10 * s.reduce((a, b) => a + b, 0) / s.length) / 10 : null;
+    // what the lineups would score on the creators' current Motion Scores (the global 7-day leaderboard).
+    // Not the tournament's points: those come from Motion's tournament leaderboard once it starts (step 8).
+    T.deckPoints = spread(deckPts[T.id]);
   });
 
   // 5. supply of every card
@@ -308,6 +334,21 @@ async function build(opts) {
       .map(([label, lo, hi]) => ({ label, wallets: players.filter((h) => h.cards >= lo && h.cards <= hi).length }));
     holders = { count: list.length, players: players.length, groups, list: list.slice(0, 500) };
   }
+
+  // 8. real Lineup Scores once the tournament runs: Motion's tournament leaderboard (public)
+  await pool(tourList.filter((T) => T.label && Date.now() >= Date.parse(T.startsAt)), 2, async (T) => {
+    try {
+      const scores = [];
+      let calc = null, asOf = null;
+      for (let offset = 0, guard = 0; offset != null && guard < 20; guard++) {
+        const j = await getJson(API + '/tournaments/' + T.id + '/user-leaderboard?limit=100&offset=' + offset);
+        calc = j.calculationStatus || calc; asOf = j.asOf || asOf;
+        (j.results || []).forEach((r) => { const v = lineupScore(r); if (v != null) scores.push(v); });
+        offset = j.nextOffset != null ? j.nextOffset : j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+      }
+      T.livePoints = scores.length ? Object.assign(spread(scores), { status: calc, asOf }) : null;
+    } catch (e) { T.livePoints = null; }
+  });
 
   // 7. Motion's own entrant count, as a cross-check for the page
   await pool(tourList.filter((T) => T.label), 4, async (T) => {

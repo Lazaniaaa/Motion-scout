@@ -1239,7 +1239,7 @@ body.memes-seen .nav-dot { display: none; }
 .lk-rules { min-width: 220px; padding: 10px 14px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
 .lk-rules > span { display: block; margin-bottom: 6px; font: 700 12px/1 var(--f-cond); letter-spacing: 0.18em; text-transform: uppercase; color: var(--cyan); }
 .lk-rules ul { margin: 0; padding-left: 16px; font-size: 14px; line-height: 1.5; }
-.lk-nums { margin-bottom: 14px; }
+.lk-nums { margin-bottom: 14px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .lk-rbars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
 .lk-rbar { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 10px; min-width: 0; }
 .lk-rname { font: 700 13px/1 var(--f-cond); letter-spacing: 0.12em; text-transform: uppercase; }
@@ -1285,6 +1285,7 @@ body.memes-seen .nav-dot { display: none; }
 @media (max-width: 720px) {
   .lk-rbars { grid-template-columns: 1fr; }
   .lk-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lk-nums > div:nth-child(5):last-child { grid-column: 1 / -1; }
   .lk-head { padding: 14px; }
   .lk-table { padding: 12px 10px 8px; }
   /* rows become small cards: the name on top, the five numbers below with their labels */

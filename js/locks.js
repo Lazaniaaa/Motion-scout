@@ -60,6 +60,17 @@
     return { key: 'done', text: 'Tournament over', sub: 'Cards unlock once the tournament is finalized.' };
   }
 
+  // average Lineup Score (sum of Motion Score × card boost): Motion's real points once the tournament runs,
+  // before that what the lineups in would score on today's Motion Scores
+  function pointsTile(t) {
+    var live = t.livePoints, est = t.deckPoints, r = function (v) { return n(Math.round(v)); };
+    if (live) return '<div title="From Motion’s tournament leaderboard: ' + live.n + ' lineups scored so far">' +
+      '<b>' + r(live.avg) + '</b><small>average points per lineup so far (median ' + r(live.median) + ', best ' + r(live.best) + ')</small></div>';
+    if (est) return '<div title="Lineup Score = each creator’s Motion Score × the card’s boost (1× common, 1.5× rare, 2× epic, 2.5× legendary), added up. Today’s scores, not the tournament’s.">' +
+      '<b>≈' + r(est.avg) + '</b><small>average points per lineup at today’s Motion Scores (best ≈' + r(est.best) + '). The real ones start ' + esc(day(t.startsAt)) + '.</small></div>';
+    return '';
+  }
+
   /* ---------- drawing ---------- */
   function head(t) {
     var ph = phase(t), c = t.constraints || {}, totalSupply = sum(data.supply), totalLocked = sum(data.locked);
@@ -89,6 +100,7 @@
         '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist' + (data.burned && data.burned.cards ? ' (' + n(data.burned.cards) + ' burned since launch)' : '') + '</small></div>' +
         '<div><b>' + fPct(pct(totalLocked, totalSupply)) + '</b><small>of all cards locked</small></div>' +
         '<div><b>' + (t.avgStars != null ? t.avgStars : '—') + '</b><small>average stars per lineup' + (c.starCap ? ' (cap ' + c.starCap + ')' : '') + '</small></div>' +
+        pointsTile(t) +
       '</div>' +
       '<div class="lk-rbars">' + bars + '</div>' +
     '</div>';
