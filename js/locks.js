@@ -242,6 +242,20 @@
     if (!p) return '';
     return [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ');
   }
+  // the score each prize step takes right now: top 3, top 10 and every place where the prize drops.
+  // To finish in the top K a new deck has to beat today's K-th lineup; with fewer than K lineups any score does.
+  function tiersOf(t, points) {
+    var ends = {};
+    (t.prizes || []).forEach(function (p, i, all) {
+      var next = all[i + 1];
+      if (!next || prizeText(next) !== prizeText(p)) ends[p.to] = 1; // last place before the prize drops
+    });
+    [3, 10].forEach(function (k) { if (prizeAt(t.prizes, k)) ends[k] = 1; });
+    return Object.keys(ends).map(Number).sort(function (a, b) { return a - b; }).map(function (k) {
+      var floor = t.points.length >= k ? t.points[k - 1] : 0;
+      return { top: k, floor: floor, prize: prizeText(prizeAt(t.prizes, k)), reached: points > floor, short: points > floor ? 0 : Math.max(1, Math.ceil(floor - points)) };
+    });
+  }
   function topBlock(t) {
     if (!t.top || !t.top.length) return '';
     var names = {};
@@ -338,7 +352,8 @@
       var place = 1 + t.points.filter(function (p) { return p > points; }).length, prize = prizeAt(t.prizes, place);
       // points still needed to pass the lineup just above (null in first place)
       var short = place > 1 ? Math.max(1, Math.ceil(t.points[place - 2] - points)) : null;
-      return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt };
+      return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt,
+        tiers: tiersOf(t, points) };
     },
     rules: function () {
       if (!data) return null;

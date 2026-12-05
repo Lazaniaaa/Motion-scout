@@ -1450,4 +1450,14 @@ body.memes-seen .nav-dot { display: none; }
 .lineup-warn { margin: 0 0 10px; padding: 6px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); border-left: 2px solid var(--warn); background: rgba(255, 201, 77, 0.06); }
 .lineup-warn span { color: var(--warn); margin-right: 4px; }
 .lineup-pack { margin: 10px 0 0; padding: 6px 10px; font-size: 13px; line-height: 1.45; color: var(--muted); border-left: 2px solid var(--cyan); background: var(--cyan-soft); }
+.lineup-place p { margin: 0; }
+.lineup-place .lt-head { margin-top: 8px; font: 700 11px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lineup-tiers { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px; }
+.lineup-tiers li { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
+.lineup-tiers li b { font: 400 18px/1 var(--f-head); color: var(--text); text-transform: uppercase; }
+.lineup-tiers .lt-floor { color: var(--text); font-weight: 600; }
+.lineup-tiers .lt-prize { color: #8BE38B; font: 600 13px/1.2 var(--f-cond); }
+.lineup-tiers .lt-me { font: 700 12px/1 var(--f-cond); letter-spacing: 0.04em; color: var(--pink); }
+.lineup-tiers li.is-in { border-color: rgba(139, 227, 139, 0.55); }
+.lineup-tiers li.is-in .lt-me { color: #8BE38B; }
 .lineup-pack b { color: var(--text); }
