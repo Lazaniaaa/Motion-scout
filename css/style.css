@@ -84,7 +84,8 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .btn:hover { --bg: var(--cyan-soft); }
 .btn-pink { --bg: var(--pink); --fg: #fff; --bd: var(--pink); }
 .btn-pink:hover { --bg: #ff5a8f; }
-.btn:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.btn:focus-visible, button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .btn-pink:focus-within { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
 .block { margin-top: 44px; }
@@ -586,6 +587,8 @@ html { scroll-behavior: smooth; }
 .rm-st.rm-next { color: #fff; background: var(--pink); border-color: transparent; }
 .rm-card:has(.rm-now) .rm-no { color: var(--cyan); }
 .rm-card:has(.rm-next) .rm-no { color: var(--pink); }
+.rm-st.rm-done { color: var(--navy); background: #8BE38B; border-color: transparent; }
+.rm-card:has(.rm-done) .rm-no { color: #8BE38B; font-style: normal; }
 
 /* ---------- official leaderboard view ---------- */
 .r-name { display: block; font-size: 13px; color: var(--muted); margin-top: 1px; }

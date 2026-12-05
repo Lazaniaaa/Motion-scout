@@ -442,10 +442,10 @@
   // The coming tournament's deck rules (Motion's tournament API, via /api/locks); until they load, the
   // first tournament's: 5 cards, 32★, at most 3 rare, 2 epic and 1 legendary.
   var TOUR_DEFAULT = { label: null, size: 5, starCap: 32, caps: { rare: 3, epic: 2, legendary: 1 } };
-  var askedLocks = false;
+  var askedLocks = 0; // when the rules were last asked for: a failed load is retried a minute later on the next redraw
   function tourRules() {
     var r = MS.locks && MS.locks.rules ? MS.locks.rules() : null;
-    if (!r && MS.locks && MS.locks.load && !askedLocks) { askedLocks = true; MS.locks.load(); }
+    if (!r && MS.locks && MS.locks.load && Date.now() - askedLocks > 60e3) { askedLocks = Date.now(); MS.locks.load(); }
     return r || TOUR_DEFAULT;
   }
   function rulesHtml(r, cap) {
@@ -943,7 +943,8 @@
         RARITIES.map(function (r) { return '<li>' + rarityLabel(r) + ': ' + cfg.cardBoosts[r] + '×</li>'; }).join('') + '</ul>' +
         '<p>The search is exact, so it’s the best draft for that cap' + (state.board && state.board.hasScores ? ' by current Motion Scores. Scores move during the tournament, and the tournament’s rarity limits still need checking in the game.' : ' by rank-based value. Real stars and the tournament’s boost limits still need checking in the game.') + '</p></div>' +
       '<div class="card-cut how-card"><h3>Rank <em>history</em></h3><p>Motion Scout saves every snapshot of the official leaderboard (about every 4 hours) from ' + (state.history && state.history.snapshots.length ? esc(fTime(state.history.snapshots[0].t)) : 'now on') + '. <b>Movers</b> compares each creator with their rank at Monday’s 7 AM ET lineup lock; <b>My lineup this week</b> does the same for your five.</p></div>' +
-      '<div class="card-cut how-card"><h3>Social <em>stats</em></h3><p>Where available: posts, active days, views and followers over the last ' + cfg.windowDays + ' days on X (original posts and quotes, no replies or reposts). YouTube is being added. Collected every day. They’re context for your picks: they don’t change the order.</p></div>' +
+      '<div class="card-cut how-card"><h3>Social <em>stats</em></h3><p>Views and engagement on X, YouTube, Instagram and TikTok over the last 3 days, from Motion’s own analytics (updated once a day), with the change against the 3 days before. They’re context for your picks: they don’t change the order.</p></div>' +
+      '<div class="card-cut how-card"><h3>Locks, packs and <em>prices</em></h3><p><b>Locks</b> and <b>Starter Pack</b> stats are read from the Fluent blockchain: the lineups players lock each week, and every pack opened since launch with the cards that came out. Floors and sales come from Motion’s Marketplace. All of it refreshes about once a minute.</p></div>' +
       '<div class="card-cut how-card how-wide"><h3>Game <em>rules</em></h3><p>From <a href="https://docs.motion.game" target="_blank" rel="noopener">docs.motion.game</a>: Motion scores creators on X, Instagram, TikTok and YouTube during each Monday-to-Friday tournament; the top creator gets 1,000 pts; stars (1–8) reflect each creator’s performance relative to others over the past 14 days and count toward each tournament’s star cap; Lineup Score = sum of each creator’s Motion Score × card boost; submitted lineups are ranked on the Tournament Leaderboard in Arena. Motion Scout is a community planning tool, not the game’s score.</p></div>';
   }
 
@@ -1153,23 +1154,24 @@
         }).join('') + '</div>';
     }).join('');
     // which formats and topics rank best (by main format/topic)
+    var showPpd = !!state.stats; // posts a day come from our X stats: hidden while they're off
     var stat = function (kind, names, colors) {
       return names.map(function (n) {
         var g = list.filter(function (c) { return contentOf(c)[kind][0][0] === n; });
         return g.length ? { n: n, g: g, rank: avg(g, function (c) { return c.position; }), ppd: avg(g, ppd), best: g.slice().sort(function (a, b) { return a.position - b.position; })[0] } : null;
       }).filter(Boolean).sort(function (a, b) { return a.rank - b.rank; }).map(function (x) {
-        return '<tr><td><span class="cm-key"><b style="background:' + colors[x.n] + '"></b>' + esc(x.n) + '</span></td><td>' + x.g.length + '</td><td>#' + Math.round(x.rank) + '</td><td>' + fAvg(x.ppd) + '</td>' +
+        return '<tr><td><span class="cm-key"><b style="background:' + colors[x.n] + '"></b>' + esc(x.n) + '</span></td><td>' + x.g.length + '</td><td>#' + Math.round(x.rank) + '</td>' + (showPpd ? '<td>' + fAvg(x.ppd) + '</td>' : '') +
           '<td><button type="button" class="tbl-who" data-key="' + esc(x.best.key) + '">' + avatarHtml(x.best, 22) + '@' + esc(x.best.handle) + ' <small class="muted">#' + x.best.position + '</small></button></td></tr>';
       }).join('');
     };
-    var thead = function (label) { return '<thead><tr><th>' + label + '</th><th>Creators</th><th>Avg rank</th><th>Posts a day</th><th>Best ranked</th></tr></thead>'; };
+    var thead = function (label) { return '<thead><tr><th>' + label + '</th><th>Creators</th><th>Avg rank</th>' + (showPpd ? '<th>Posts a day</th>' : '') + '<th>Best ranked</th></tr></thead>'; };
     el.innerHTML = '<div class="cm card-cut">' +
       (cmFilter ? '<p class="cm-filter">Highlighting <b>' + esc(cmFilter.name) + '</b>, as main or side content. <button type="button" class="link-btn" data-cm-clear>Show everyone</button></p>' : '') +
       '<div class="cm-grid" style="--cols:' + usedTopics.length + '">' + head + rows + '</div>' +
       '<p class="muted ch-note">Rows: main format. Columns: main topic. The number is the official rank; a small dot means they also make another format (hover for the mix). Click a format or topic to highlight everyone who makes it, even on the side. Formats and topics are tagged by hand from what each creator posts, so read them as a rough guide.</p></div>' +
       '<div class="cm-stats"><div class="ins-card card-cut"><h3>Which formats rank best</h3><div class="tbl-wrap"><table class="tbl cm-tbl">' + thead('Format') + '<tbody>' + stat('f', CM.formats, FORMAT_COLOR) + '</tbody></table></div></div>' +
       '<div class="ins-card card-cut"><h3>Which topics rank best</h3><div class="tbl-wrap"><table class="tbl cm-tbl">' + thead('Topic') + '<tbody>' + stat('t', CM.topics, TOPIC_COLOR) + '</tbody></table></div></div></div>' +
-      '<p class="muted ch-note">Average official rank right now, by each creator’s main format or topic. Posts a day: original posts and quotes on X over the last 14 days.</p>';
+      '<p class="muted ch-note">Average official rank right now, by each creator’s main format or topic.' + (showPpd ? ' Posts a day: original posts and quotes on X over the last 14 days.' : '') + '</p>';
   }
 
   /* ---------- insights: Week in Motion, steady vs swingy, X activity vs rank ---------- */

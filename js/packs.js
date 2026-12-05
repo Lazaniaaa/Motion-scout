@@ -7,7 +7,7 @@
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
   var REFRESH = 60e3; // the server's answer is cached for a minute; new packs pop up at most about that late
-  var LS_SEEN = 'motionScout.packs.seen.v1', LS_OFF = 'motionScout.packs.popup.off.v1';
+  var LS_SEEN = 'motionScout.packs.seen.v1', LS_SEEN2 = 'motionScout.packs.seen.v2', LS_OFF = 'motionScout.packs.popup.off.v1';
   var FRESH = 30 * 60e3; // on a return visit, only packs opened in the last 30 minutes pop up
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
@@ -140,10 +140,11 @@
       var seg = function (v, cls, label) { return v ? '<i class="' + cls + '" style="height:' + (v / max * 100).toFixed(2) + '%" title="' + esc(label + ': ' + v) + '"></i>' : ''; };
       var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
       return '<div class="pk-col' + (d.today ? ' pk-today' : '') + '" title="' + esc(tip) + '">' +
-        '<span class="pk-n">' + n(d.packs) + '</span>' +
-        (diff == null ? '<span class="pk-d">&nbsp;</span>' : '<span class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
-        '<span class="pk-bar">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(d.paid, 'pk-paid', 'Paid') + '</span>' +
-        '<span class="pk-day">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
+        '<span class="sr-only">' + esc(tip + (diff == null ? '' : diff > 0 ? ', ' + diff + ' more than the day before' : diff < 0 ? ', ' + -diff + ' fewer than the day before' : ', the same as the day before')) + '</span>' +
+        '<span class="pk-n" aria-hidden="true">' + n(d.packs) + '</span>' +
+        (diff == null ? '<span class="pk-d" aria-hidden="true">&nbsp;</span>' : '<span aria-hidden="true" class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
+        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(d.paid, 'pk-paid', 'Paid') + '</span>' +
+        '<span class="pk-day" aria-hidden="true">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
       '</div>';
     }).join('');
     return '<div class="card-cut pk-block">' +
@@ -250,10 +251,13 @@
   function popupCheck() {
     var list = data.recent || [];
     if (!list.length) return;
-    var latest = list[0], seenRaw = lsGet(LS_SEEN), seen = seenRaw == null ? null : Number(seenRaw);
-    lsSet(LS_SEEN, String(latest.id));
-    if (seen == null) { popup(list.slice(0, 1), true); return; }
-    var fresh = list.filter(function (o) { return o.id > seen; });
+    // the ids already shown here. Ids are purchase order, and packs open in randomness order, so an older
+    // purchase can open after a newer one: compare ids one by one, not "higher than the last seen".
+    var latest = list[0], seenList = lsGet(LS_SEEN2), oldMax = lsGet(LS_SEEN); // v1 kept only the highest id
+    var seen = seenList ? seenList.split(',').map(Number) : null;
+    lsSet(LS_SEEN2, list.map(function (o) { return o.id; }).join(','));
+    if (seen == null && oldMax == null) { popup(list.slice(0, 1), true); return; }
+    var fresh = list.filter(function (o) { return seen ? seen.indexOf(o.id) < 0 : o.id > Number(oldMax); });
     if (!fresh.length || lsGet(LS_OFF) === '1') return;
     if (!popShown && Date.now() - Date.parse(latest.at) > FRESH) return;
     popup(fresh, false);
@@ -310,7 +314,7 @@
     el.classList.remove('is-in'); void el.offsetWidth; // restart the slide when a newer pack replaces it
     requestAnimationFrame(function () { el.classList.add('is-in'); });
     clearTimeout(popTimer);
-    if (!first) popTimer = setTimeout(function () { if (!popOpen && !el.matches(':hover')) closePop(); }, 30000); // a live one leaves by itself unless opened
+    if (!first) popTimer = setTimeout(function () { if (!popOpen && !el.matches(':hover') && !el.contains(document.activeElement)) closePop(); }, 30000); // a live one leaves by itself unless opened
   }
   function togglePop() {
     var el = $('pk-pop'); if (!el) return;
