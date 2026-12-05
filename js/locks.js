@@ -336,7 +336,9 @@
       var t = data && current();
       if (!t || !t.points || !t.points.length || !(points >= 0)) return null;
       var place = 1 + t.points.filter(function (p) { return p > points; }).length, prize = prizeAt(t.prizes, place);
-      return { place: place, of: t.points.length + 1, prize: prize, prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt };
+      // points still needed to pass the lineup just above (null in first place)
+      var short = place > 1 ? Math.max(1, Math.ceil(t.points[place - 2] - points)) : null;
+      return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt };
     },
     rules: function () {
       if (!data) return null;

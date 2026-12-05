@@ -483,7 +483,8 @@
     var st = MS.locks.standing(points);
     if (!st) return '';
     var won = st.prize ? ' → <b>' + esc(st.prizeText) + '</b>' : st.paid ? ', outside the top ' + st.paid + ' who get prizes' : '';
-    return '<p class="lineup-pack lineup-place"><span aria-hidden="true">🏆</span> Against the ' + fInt(st.of - 1) + ' lineup' + (st.of === 2 ? '' : 's') + ' locked so far, this deck would place about <b>#' + st.place + ' of ' + fInt(st.of) + '</b> at today’s Motion Scores' + won + '. ' +
+    return '<p class="lineup-pack lineup-place"><span aria-hidden="true">🏆</span> Against the ' + fInt(st.of - 1) + ' lineup' + (st.of === 2 ? '' : 's') + ' locked so far, this deck would place about <b>#' + st.place + ' of ' + fInt(st.of) + '</b> at today’s Motion Scores' + won + '.' +
+      (st.short ? ' <b>' + fInt(st.short) + ' pts</b> more would pass #' + (st.place - 1) + (st.nextPrize && st.nextPrize !== st.prizeText ? ' (' + esc(st.nextPrize) + ')' : '') + '.' : ' That’s first place.') + ' ' +
       'The tournament scores ' + esc(fDay(st.startsAt)) + ' on, and more lineups will come in, so the real place will differ. <a href="#locks">Top 50 →</a></p>';
   }
   function packValueHtml() {
