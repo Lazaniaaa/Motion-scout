@@ -432,6 +432,7 @@
       '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
         (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
+      standingHtml(lu.score) +
       (budget ? packValueHtml() : '') +
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
@@ -474,6 +475,16 @@
       });
     });
     return covered >= 0.5 ? { pack: ev / covered * d.cards, price: d.price, cards: d.cards } : null;
+  }
+  // where this deck would land among the lineups already locked for the tournament (all valued on today's
+  // Motion Scores, the same way the game adds up a lineup), and that place's prize from Motion's table
+  function standingHtml(points) {
+    if (!state.board || !state.board.hasScores || !MS.locks || !MS.locks.standing) return '';
+    var st = MS.locks.standing(points);
+    if (!st) return '';
+    var won = st.prize ? ' → <b>' + esc(st.prizeText) + '</b>' : st.paid ? ', outside the top ' + st.paid + ' who get prizes' : '';
+    return '<p class="lineup-pack lineup-place"><span aria-hidden="true">🏆</span> Against the ' + fInt(st.of - 1) + ' lineup' + (st.of === 2 ? '' : 's') + ' locked so far, this deck would place about <b>#' + st.place + ' of ' + fInt(st.of) + '</b> at today’s Motion Scores' + won + '. ' +
+      'The tournament scores ' + esc(fDay(st.startsAt)) + ' on, and more lineups will come in, so the real place will differ. <a href="#locks">Top 50 →</a></p>';
   }
   function packValueHtml() {
     var v = packValue();

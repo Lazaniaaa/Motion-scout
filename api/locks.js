@@ -109,6 +109,25 @@ function spread(list) {
   const r1 = (x) => Math.round(x * 10) / 10;
   return { n: v.length, avg: r1(v.reduce((a, b) => a + b, 0) / v.length), median: r1(v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2), best: r1(v[v.length - 1]) };
 }
+// the prize table: places from-to and what each place gets, in USDnr (dollars) and BLEND
+const PRIZE_TOKEN = {
+  '0xd48e565561416de59da1050ed70b8d75e8ef28f9': { key: 'usd', decimals: 6 }, // USDnr
+  '0x1385b8f55a84f2bda13eed4099d29eae03d553b2': { key: 'blend', decimals: 18 } // BLEND
+};
+function prizesOf(t) {
+  const rows = (t && Array.isArray(t.prizeSchedule) ? t.prizeSchedule : []).map((p) => {
+    const o = { from: p.fromPosition, to: p.toPosition, usd: 0, blend: 0, other: 0 };
+    (p.prizesPerPosition || []).forEach((x) => {
+      const tok = PRIZE_TOKEN[String(x.asset || '').toLowerCase()];
+      let v = 0;
+      try { v = Number(BigInt(x.amount)) / 10 ** (tok ? tok.decimals : 18); } catch (e) { v = 0; }
+      if (tok) o[tok.key] += Math.round(v * 100) / 100; else o.other += 1;
+    });
+    return o;
+  }).filter((o) => o.from > 0 && o.to >= o.from).sort((a, b) => a.from - b.from);
+  return rows.length ? rows : null;
+}
+
 // one row of Motion's tournament leaderboard -> its Lineup Score (the field name isn't documented yet)
 function lineupScore(r) {
   if (!r) return null;
@@ -262,6 +281,7 @@ async function build(opts) {
   const lockedNow = [0, 0, 0, 0];
   let starsSum = {};
   const deckPts = {}; // tournament -> each lineup's score at today's Motion Scores
+  const decks = {}; // tournament -> [{ wallet, points, cards }] for the top 50
   Object.keys(lineups).forEach((id) => {
     const L = lineups[id];
     if (!L.submitted) return; // entries without their lineup event: cannot happen in one tx, ignore to be safe
@@ -279,9 +299,13 @@ async function build(opts) {
     (starsSum[T.id] = starsSum[T.id] || []).push(L.stars);
     const seen = {};
     let pts = 0;
+    const cards = [];
     L.entries.forEach((e) => {
       const who = person(e.talent);
-      if (e.rarity >= 1 && e.rarity <= 4) pts += (who.score || 0) * BOOST[e.rarity - 1] * e.amount;
+      if (e.rarity >= 1 && e.rarity <= 4) {
+        pts += (who.score || 0) * BOOST[e.rarity - 1] * e.amount;
+        for (let k = 0; k < e.amount; k++) cards.push({ id: who.id, rarity: RARITY[e.rarity - 1], stars: e.stars });
+      }
       const p = person(e.talent), r = e.rarity - 1;
       if (r < 0 || r > 3) return;
       if (!tokens[e.token]) tokens[e.token] = { hash: e.talent, rarity: e.rarity };
@@ -292,6 +316,7 @@ async function build(opts) {
       if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
     });
     (deckPts[T.id] = deckPts[T.id] || []).push(pts);
+    (decks[T.id] = decks[T.id] || []).push({ wallet: L.owner, points: Math.round(pts * 10) / 10, cards });
   });
   tourList.forEach((T) => {
     T.owners = Object.keys(owners[T.id] || {}).length;
@@ -300,6 +325,10 @@ async function build(opts) {
     // what the lineups would score on the creators' current Motion Scores (the global 7-day leaderboard).
     // Not the tournament's points: those come from Motion's tournament leaderboard once it starts (step 8).
     T.deckPoints = spread(deckPts[T.id]);
+    // every lineup's score, best first (the page places a deck you build among them) and the 50 best in full
+    const all = (decks[T.id] || []).sort((a, b) => b.points - a.points || a.wallet.localeCompare(b.wallet));
+    T.points = all.map((d) => d.points);
+    T.top = all.slice(0, 50).map((d) => Object.assign(d, { cards: d.cards.sort((a, b) => BOOST[RARITY.indexOf(b.rarity)] - BOOST[RARITY.indexOf(a.rarity)]) }));
   });
 
   // 5. supply of every card
@@ -353,6 +382,7 @@ async function build(opts) {
   // 7. Motion's own entrant count, as a cross-check for the page
   await pool(tourList.filter((T) => T.label), 4, async (T) => {
     try { T.entrantsApi = (await getJson(API + '/tournaments/' + T.id + '/entrant-count')).entrantCount; } catch (e) { T.entrantsApi = null; }
+    try { T.prizes = prizesOf(await getJson(API + '/tournaments/' + T.id)); } catch (e) { T.prizes = null; }
   });
 
   return {

@@ -231,6 +231,47 @@
     }).join('') + '</div>';
   }
 
+  /* ---------- top 50 lineups and prizes ---------- */
+  var topAll = false, TOP_SHORT = 10;
+  var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  // what a place in the tournament wins, from Motion's prize table (null past the last paid place)
+  function prizeAt(prizes, place) {
+    return (prizes || []).filter(function (p) { return place >= p.from && place <= p.to; })[0] || null;
+  }
+  function prizeText(p) {
+    if (!p) return '';
+    return [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ');
+  }
+  function topBlock(t) {
+    if (!t.top || !t.top.length) return '';
+    var names = {};
+    (data.creators || []).forEach(function (c) { names[c.id] = c; });
+    var paid = t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0;
+    var rows = t.top.slice(0, topAll ? 50 : TOP_SHORT).map(function (d, i) {
+      var place = i + 1, prize = prizeAt(t.prizes, place);
+      var cards = d.cards.map(function (c) {
+        var who = names[c.id] || {}, src = MS.pfp ? MS.pfp(c.id) : '', tip = (who.name || 'Unknown creator') + ' · ' + c.rarity + (c.stars ? ' · ' + c.stars + '★' : '');
+        return '<span class="lk-tcard" style="--rc:' + RAR_COLOR[c.rarity] + '" title="' + esc(tip) + '">' +
+          (src ? '<img src="' + src + '" alt="' + esc(tip) + '" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') + '</span>';
+      }).join('');
+      return '<li class="lk-trow' + (place <= 3 ? ' lk-podium' : '') + '">' +
+        '<span class="lk-tplace">#' + place + '</span>' +
+        '<span class="lk-twho" title="' + esc(d.wallet) + '">' + esc(shortWallet(d.wallet)) + '</span>' +
+        '<span class="lk-tcards">' + cards + '</span>' +
+        '<span class="lk-tpts"><b>' + n(d.points) + '</b><small>pts</small></span>' +
+        '<span class="lk-tprize">' + (prize ? esc(prizeText(prize)) : '<span class="muted">no prize</span>') + '</span></li>';
+    }).join('');
+    var few = paid && t.lineups <= paid ? ' With ' + n(t.lineups) + ' lineups in so far, every one of them is inside the top ' + paid + '.' : '';
+    return '<div class="card-cut lk-block lk-top">' +
+      '<div class="lk-bar"><div><h3>Top ' + Math.min(50, t.top.length) + ' lineups</h3>' +
+        '<p class="muted">Ranked by points at today’s Motion Scores: each creator’s score × the card’s boost (1× common, 1.5× rare, 2× epic, 2.5× legendary). ' +
+        'The tournament itself scores ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + ', so the real order will differ.' +
+        (paid ? ' Prizes are Motion’s table for this tournament: the top ' + paid + ' get paid.' : '') + few + '</p></div></div>' +
+      '<ol class="lk-tlist">' + rows + '</ol>' +
+      (t.top.length > TOP_SHORT ? '<button type="button" class="link-btn lk-tmore" data-lk-top="">' + (topAll ? 'Show the top ' + TOP_SHORT : 'Show all ' + Math.min(50, t.top.length)) + '</button>' : '') +
+    '</div>';
+  }
+
   function foot() {
     var ago = Math.round((Date.now() - Date.parse(data.asOf)) / 6e4);
     return '<p class="lk-foot muted">Read straight from the Fluent blockchain (block ' + n(data.block) + ', ' + (ago < 1 ? 'just now' : ago + ' min ago') + '), refreshed every 2 minutes. ' +
@@ -253,14 +294,15 @@
     box.innerHTML = (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
       (t && phase(t).key === 'soon' && !t.lineups ? '<p class="lk-note">Nothing is locked yet. Once lineups open on ' + esc(when(t.opensAt)) + ', this page fills in by itself.</p>' : '') +
       (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      holdersBlock() + table() + foot();
+      (t ? topBlock(t) : '') + holdersBlock() + table() + foot();
     st = box.querySelector('.lk-grid'); if (st) st.scrollLeft = scroll;
   }
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id]');
+    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top]');
     if (!t || !$('locks') || !$('locks').contains(t)) return;
+    if (t.hasAttribute('data-lk-top')) { topAll = !topAll; render(); return; }
     if (t.hasAttribute('data-lk-rar')) { view.rarity = t.getAttribute('data-lk-rar'); saveView(); render(); }
     else if (t.hasAttribute('data-lk-mode')) { view.mode = t.getAttribute('data-lk-mode'); holdersShown = HOLDER_STEP; saveView(); render(); }
     else if (t.hasAttribute('data-lk-more')) { holdersShown += HOLDER_STEP; render(); }
@@ -290,6 +332,12 @@
   MS.locks = {
     load: function () { load(); },
     // the next tournament's deck rules, from Motion's tournament API; null until loaded
+    standing: function (points) {
+      var t = data && current();
+      if (!t || !t.points || !t.points.length || !(points >= 0)) return null;
+      var place = 1 + t.points.filter(function (p) { return p > points; }).length, prize = prizeAt(t.prizes, place);
+      return { place: place, of: t.points.length + 1, prize: prize, prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt };
+    },
     rules: function () {
       if (!data) return null;
       var t = current(), c = t && t.constraints;
