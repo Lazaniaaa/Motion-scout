@@ -370,6 +370,11 @@
       return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt,
         tiers: tiersOf(t, points) };
     },
+    // the coming tournament's dates and lineup count, for the floating clock (js/countdown.js); null until loaded
+    when: function () {
+      var t = data && current();
+      return t && t.locksAt ? { id: t.id, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, lineups: t.lineups } : null;
+    },
     rules: function () {
       if (!data) return null;
       var t = current(), c = t && t.constraints;

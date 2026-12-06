@@ -739,6 +739,12 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .cd-live .cd-open { text-decoration: none; }
 .cd-live .cd-dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
 .cd-live .cd-mini { min-width: 0; }
+@media (max-width: 640px) {
+  .cd-tour { left: 10px; bottom: 10px; }
+  .cd-tour .cd-open { gap: 6px; padding: 9px 2px 9px 11px; }
+  .cd-tour .cd-lbl { font-size: 15px; }
+  .cd-tour .cd-word { display: none; }
+}
 .cd-live-title { font-size: clamp(32px, 6.4vw, 56px); text-transform: uppercase; letter-spacing: 0.04em; }
 .cd-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 22px; margin: 0; }
 .cd-build { display: inline-block; padding: 12px 22px; font-size: 16px; text-decoration: none; }

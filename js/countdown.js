@@ -1,7 +1,7 @@
 /* Countdown to Motion's launch: a small floating pill, and a big countdown when you click it.
  * The launch time comes from Motion's official countdown on Fluent's portal, relayed by /api/launch and checked
  * every 2 minutes, so if the launch moves, this follows. At zero the pill turns into "It's Motion Monday"
- * (on a Monday, UTC), then "Motion is live", for a week.
+ * (on a Monday, UTC); after that it follows the tournament: lineup deadline, then the tournament's end.
  * Both dialogs can record a 5 or 10 s video clip in the browser, with a ready post for X.
  * Self-contained: builds its own elements. */
 (function () {
@@ -139,15 +139,6 @@
     ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   }
-  // A word that flies in: starts big and blurred, settles at scale 1. p: 0 → 1.
-  function slam(ctx, s, x, y, size, color, glow, p, spacing) {
-    if (p <= 0) return;
-    ctx.save();
-    ctx.globalAlpha = p;
-    ctx.translate(x, y - size * 0.38); ctx.scale(1.7 - 0.7 * p, 1.7 - 0.7 * p); // grows around the middle of the word
-    drawSprite(ctx, sprite(s, size, color, glow, 44, 14 * (1 - p), spacing), 0, size * 0.38);
-    ctx.restore();
-  }
   var CLIP_UNITS = [['d', 'DAYS'], ['h', 'HOURS'], ['m', 'MINUTES'], ['s', 'SECONDS']];
   // The countdown frame. el: ms since the clip started; t: time left; last: per unit, the value shown and when it changed;
   // fade: 1 → 0 to fade the date and digits out.
@@ -194,33 +185,6 @@
     text(ctx, 'MOTION-SCOUT.VERCEL.APP · @MOTIONSCOUT', W / 2, 676, 4);
     ctx.globalAlpha = 1;
   }
-  // The launch clip: the clock runs out (…03, 02, 01, 00), then the title slams in. Z: ms of the slam.
-  function launchZ(sec) { return sec >= 10 ? 3000 : 2000; }
-  function drawLaunch(ctx, W, H, el, last, sec) {
-    var Z = launchZ(sec);
-    backdrop(ctx, W, H);
-    var n =el < Z - 1800 ? 3 : el < Z - 1200 ? 2 : el < Z - 600 ? 1 : 0;
-    if (el < Z + 300) drawCountdown(ctx, W, H, el, last, { d: 0, h: 0, m: 0, s: n }, 1 - ease((el - Z) / 300));
-    if (el < Z) return;
-    var monday = isMonday(), lines = monday ? ['IT’S MOTION', 'MONDAY'] : ['MOTION', 'IS LIVE'];
-    ctx.globalAlpha = 1; ctx.fillStyle = '#93A6C4'; ctx.font = '700 22px ' + COND;
-    text(ctx, '@MOTIONGAME_ · ' + mdY(), W / 2, 118, 7);
-    slam(ctx, lines[0], W / 2, 330, 150, '#FFFFFF', 'rgba(122,253,253,0.4)', ease((el - Z) / 700), 4);
-    slam(ctx, lines[1], W / 2, 535, 205, '#FF3977', 'rgba(255,57,119,0.6)', ease((el - Z - 160) / 700), 8);
-    var f = (el - Z) / 700; // flash
-    if (f < 1) {
-      var g = ctx.createRadialGradient(W / 2, H * 0.55, 0, W / 2, H * 0.55, W * 0.7);
-      g.addColorStop(0, 'rgba(255,57,119,' + (0.35 * (1 - f)).toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,57,119,0)');
-      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    }
-    ctx.globalAlpha = ease((el - Z - 900) / 600);
-    ctx.fillStyle = '#D6E0F0'; ctx.font = '500 26px Barlow, system-ui, sans-serif';
-    text(ctx, 'Build your first deck under any star cap', W / 2, 616, 0);
-    ctx.fillStyle = '#7AFDFD'; ctx.font = '700 20px ' + COND;
-    text(ctx, 'MOTION-SCOUT.VERCEL.APP · @MOTIONSCOUT', W / 2, 668, 4);
-    ctx.globalAlpha = 1;
-  }
-
   // The clip controls inside a dialog. c: { draw(ctx, W, H, el, last, sec), sound(ac, dest, sec), name, post }
   function clipHtml(post) {
     return '<div class="cd-clip" hidden><span>Make a video clip</span>' +
@@ -318,32 +282,86 @@
     void d.offsetWidth; d.classList.add('cd-in');
   }
 
-  /* ---------- after zero: "It's Motion Monday" / "Motion is live" ---------- */
-  function livePill() {
-    if (Date.now() >= TARGET + 7 * 864e5 || hidden(SS_HIDE_LIVE) || document.querySelector('.cd-live')) return null;
-    var monday = isMonday(), title = monday ? 'It’s Motion Monday' : 'Motion is live';
+  /* ---------- after launch: the tournament clock ----------
+   * While lineups are open: "Registration open", counting down to the lineup deadline, with a link to the game.
+   * Once they lock: "Tournament live", counting down to the end. Dates come from Motion's tournament API
+   * (MS.locks.when(), via /api/locks); until that loads, the dates known when this was written. */
+  var GAME = 'https://motion.game';
+  var TOUR_FALLBACK = { id: 'tournament-2026-12-07', opensAt: '2026-12-05T05:00:00Z', locksAt: '2026-12-07T12:00:00Z', startsAt: '2026-12-07T14:00:00Z', endsAt: '2026-12-11T22:00:00Z', lineups: null };
+  var askedTour = 0;
+  function tour() {
+    var MS = window.MotionScout, L = MS && MS.locks, t = L && L.when ? L.when() : null;
+    if (!t && L && L.load && Date.now() - askedTour > 300e3) { askedTour = Date.now(); L.load(); }
+    return t || TOUR_FALLBACK;
+  }
+  function tourPhase(t) {
+    var now = Date.now();
+    if (now < Date.parse(t.opensAt)) return { key: 'soon', to: Date.parse(t.opensAt) };
+    if (now < Date.parse(t.locksAt)) return { key: 'open', to: Date.parse(t.locksAt) };
+    if (now < Date.parse(t.endsAt)) return { key: 'live', to: Date.parse(t.endsAt) };
+    return null;
+  }
+  function split(ms) { var s = Math.max(0, Math.floor(ms / 1000)); return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 }; }
+  function utcAt(iso) { var d = new Date(iso); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' UTC, ' + d.getUTCDate() + ' ' + d.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' }); }
+  function yours(iso) { return new Date(iso).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' your time'; }
+  function dayOf(iso) { return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); }
+  var TOUR_TEXT = {
+    soon: { lbl: 'Next tournament', mini: 'opens in ', title: 'Lineups open in',
+      body: function (t) { return 'Lineups for the ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt) + ' tournament open at ' + utcAt(t.opensAt) + ' (' + yours(t.opensAt) + ').'; } },
+    open: { lbl: 'Registration open', mini: 'closes in ', title: 'Lineup deadline',
+      body: function (t) { return 'Submit your lineup in Motion before ' + utcAt(t.locksAt) + ' (' + yours(t.locksAt) + '). You can replace it until then; after that it’s locked.' +
+        (t.lineups ? ' ' + t.lineups.toLocaleString('en-US') + ' lineups in so far.' : ''); } },
+    live: { lbl: 'Tournament live', mini: 'ends in ', title: 'Tournament ends in',
+      body: function (t) { return 'Lineups are locked. ' + (Date.now() < Date.parse(t.startsAt) ? 'Scoring starts ' + utcAt(t.startsAt) + ' and runs' : 'Scoring runs') +
+        ' until ' + utcAt(t.endsAt) + ' (' + yours(t.endsAt) + ').' + (t.lineups ? ' ' + t.lineups.toLocaleString('en-US') + ' lineups are in.' : ''); } }
+  };
+  function tourPill() {
+    var t = tour(), ph = tourPhase(t);
+    if (!ph || document.querySelector('.cd-tour')) return null;
+    var hideKey = SS_HIDE_LIVE + '.' + t.id + '.' + ph.key;
+    if (hidden(hideKey)) return null;
     var p = document.createElement('div');
-    p.className = 'cd-float cd-live';
-    p.innerHTML = '<button type="button" class="cd-open" aria-haspopup="dialog"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl">' + title + '</span><span class="cd-mini">Build your deck →</span></button>' +
+    p.className = 'cd-float cd-live cd-tour';
+    p.innerHTML = '<button type="button" class="cd-open" aria-haspopup="dialog"><span class="cd-dot" aria-hidden="true"></span><span class="cd-lbl"></span><span class="cd-mini"></span></button>' +
       '<button type="button" class="cd-hide" aria-label="Hide">×</button>';
-    var post = title + ' 🚀\n\nBuild your first deck: ' + SITE + ' via @MotionScout #Mogathon';
-    var d = makeDialog('<p class="cd-kicker">@motiongame_ · ' + mdY() + '</p><h2 id="cd-live-title" class="cd-date cd-live-title">' + title + '</h2>' +
-      '<p class="cd-local">The Mogathon is on. Draft your first deck under any star cap, then submit it in Motion’s Homebase.</p>' +
-      '<p class="cd-actions"><a class="cd-clip-btn cd-build" href="#build">Build your deck →</a>' +
-      '<a class="cd-link" href="https://x.com/MotionScout" target="_blank" rel="noopener">Follow @MotionScout</a></p>' +
-      clipHtml(post), 'cd-live-title');
-    d.querySelector('.cd-build').addEventListener('click', function () { d.close(); });
-    wireClip(d, {
-      name: monday ? 'motion-monday' : 'motion-is-live', post: post, draw: drawLaunch,
-      sound: function (ac, dest, sec) {
-        var z = launchZ(sec) / 1000;
-        clipSound(ac, dest, sec, { ticks: [z - 1.8, z - 1.2, z - 0.6].filter(function (x) { return x > 0; }), braams: [[z, 0.095, Math.min(3.8, sec - z)]], swellAt: z });
-      }
-    });
-    p.querySelector('.cd-open').addEventListener('click', function () { openDialog(d); });
-    p.querySelector('.cd-hide').addEventListener('click', function () { hide(SS_HIDE_LIVE); p.remove(); });
+    var UNITS = [['d', 'Days'], ['h', 'Hours'], ['m', 'Minutes'], ['s', 'Seconds']];
+    var d = makeDialog('<p class="cd-kicker"></p><h2 id="cd-tour-title" class="cd-date cd-live-title"></h2>' +
+      '<div class="cd-grid">' + UNITS.map(function (u, i) {
+        return (i ? '<span class="cd-sep" aria-hidden="true">:</span>' : '') + '<div class="cd-unit" style="--i:' + i + '"><b data-u="' + u[0] + '">00</b><span>' + u[1] + '</span></div>';
+      }).join('') + '</div><p class="cd-local"></p><p class="cd-actions"></p>', 'cd-tour-title');
+    var lbl = p.querySelector('.cd-lbl'), mini = p.querySelector('.cd-mini'), shown = null, timer, cells = {};
+    UNITS.forEach(function (u) { cells[u[0]] = d.querySelector('[data-u="' + u[0] + '"]'); });
+    function fill(t, ph) { // the words, redrawn when the phase changes
+      var x = TOUR_TEXT[ph.key];
+      lbl.textContent = x.lbl;
+      d.querySelector('.cd-kicker').textContent = 'Mogathon · tournament ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt);
+      d.querySelector('.cd-live-title').textContent = x.title;
+      d.querySelector('.cd-local').textContent = x.body(t);
+      d.querySelector('.cd-actions').innerHTML = ph.key === 'live'
+        ? '<a class="cd-clip-btn cd-build" href="#locks">Top 50 lineups →</a><a class="cd-link" href="' + GAME + '" target="_blank" rel="noopener">Open Motion</a>'
+        : '<a class="cd-clip-btn cd-build" href="' + GAME + '" target="_blank" rel="noopener">Open Motion →</a><a class="cd-link" href="#build">Build your deck</a>';
+    }
+    function tick() {
+      var t = tour(), ph = tourPhase(t);
+      if (!ph) { if (!d.open) show(); return; }
+      var key = t.id + '|' + ph.key;
+      if (key !== shown) { shown = key; fill(t, ph); hideKey = SS_HIDE_LIVE + '.' + t.id + '.' + ph.key; }
+      else if (d.open && ph.key !== 'soon') d.querySelector('.cd-local').textContent = TOUR_TEXT[ph.key].body(t);
+      var c = split(ph.to - Date.now());
+      mini.innerHTML = '<span class="cd-word">' + TOUR_TEXT[ph.key].mini + '</span>' + (c.d ? c.d + 'd ' : '') + pad(c.h) + ':' + pad(c.m) + ':' + pad(c.s);
+      if (d.open) UNITS.forEach(function (u) {
+        var el = cells[u[0]], v = pad(c[u[0]]);
+        if (el.textContent === v) return;
+        el.textContent = v; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick');
+      });
+    }
+    d.addEventListener('click', function (e) { if (e.target.closest('a[href^="#"]')) d.close(); });
+    p.querySelector('.cd-open').addEventListener('click', function () { tick(); openDialog(d); });
+    p.querySelector('.cd-hide').addEventListener('click', function () { hide(hideKey); p.remove(); });
+    tick();
     document.body.appendChild(p);
-    return function () { p.remove(); d.remove(); };
+    timer = setInterval(tick, 1000);
+    return function () { clearInterval(timer); p.remove(); d.remove(); };
   }
 
   /* ---------- before zero: the countdown ---------- */
@@ -406,7 +424,7 @@
   var teardown = null, pending = false;
   function show() {
     if (teardown) teardown();
-    teardown = Date.now() >= TARGET ? livePill() : hidden(SS_HIDE) ? null : countdown();
+    teardown = Date.now() >= TARGET ? tourPill() : hidden(SS_HIDE) ? null : countdown();
   }
   function apply(at) {
     var t = Date.parse(at);
