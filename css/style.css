@@ -182,7 +182,25 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .lineup-pick.r-epic { border-top-color: #C9A3FF; }
 .lineup-pick.r-legendary { border-top-color: #FFC857; }
 
+.hist-ctl input[type=range] { width: 110px; }
+.hist-ctl b { min-width: 2.6em; margin-left: 0; font-size: 16px; }
+.hist-ctl:has(input:disabled) { opacity: 0.5; }
+.lp-hist { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font: 600 13px/1.2 var(--f-cond); color: var(--muted); }
+.rk { padding: 3px 6px; font: 700 12px/1 var(--f-cond); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid currentColor; }
+.rk-low, .lineup-hist .rk-low { color: #5CF08A; } .rk-mid, .lineup-hist .rk-mid { color: #FFC857; } .rk-high, .lineup-hist .rk-high { color: #FF7BA5; }
+.lineup-hist b { color: var(--text); }
+.lineup-swaps p { margin: 0; }
+.lineup-swaps ul { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.lineup-swaps li { font-size: 14px; }
+.lineup-swaps em { font-style: normal; font-weight: 700; color: #5CF08A; }
+
 /* my cards dialog */
+.wallet-form { margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); background: rgba(1, 14, 31, 0.5); }
+.wallet-form label { font: 700 14px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cyan); }
+.wallet-form div { display: flex; gap: 8px; align-items: center; }
+.wallet-form .cards-filter { flex: 1 1 auto; min-width: 0; }
+.wallet-form .btn { flex: none; }
+.wallet-form p { margin: 0; font-size: 13px; }
 .modal-narrow { width: min(560px, calc(100vw - 24px)); }
 .modal-share { width: min(780px, calc(100vw - 24px)); }
 .cards-filter, .cards-row select {

@@ -7,7 +7,7 @@
 (function () {
   'use strict';
   var MS = window.MotionScout, API = MS.api, LU = MS.lineup;
-  var LS_SET = 'motionScout.settings.v1', LS_CARDS = 'motionScout.cards.v1', LS_LINEUP = 'motionScout.lineup.v1', LS_BUDGET = 'motionScout.budget.v1';
+  var LS_SET = 'motionScout.settings.v1', LS_CARDS = 'motionScout.cards.v1', LS_LINEUP = 'motionScout.lineup.v1', LS_BUDGET = 'motionScout.budget.v1', LS_HISTW = 'motionScout.historyWeight.v1';
   var PLATFORM = { x: { label: 'X', short: 'X' }, youtube: { label: 'YouTube', short: 'YT' } };
   var RARITIES = ['common', 'rare', 'epic', 'legendary'];
   var CAP_MIN = 8, CAP_MAX = 40;
@@ -20,6 +20,7 @@
     board: null,                            // official rows joined with stats and history (see buildBoard)
     lastPicks: [],                          // keys of the current deck draft
     lineup: [],                             // keys of "My lineup this week" (max 5)
+    histWeight: 0,                          // builder: how much a creator's usual score counts, 0-100%
     onlyMine: true,                         // deck from owned creators only (when cards are set)
     sort: { key: 'rank', dir: -1 }
   };
@@ -283,6 +284,7 @@
         c.basePos = b || null;
         c.weekChange = b ? b - c.position : null; // + = climbed
       });
+      if (hasScores) usualLevels(list, snaps);
     }
     var onBoard = {};
     list.forEach(function (c) { onBoard[c.key] = true; });
@@ -292,6 +294,29 @@
     var baseAt = base ? Date.parse(base.t) : null;
     return { list: list, extra: extra, N: N, hasScores: hasScores, lock: lock, baseT: base ? base.t : null, sinceLock: !!(base && baseAt <= lock.getTime() && lock.getTime() - baseAt <= 8 * 3600e3) };
   }
+
+  // What each creator usually scores, from the saved ranks: every past rank is worth what that rank scores today.
+  //   usual  average over the last HIST_DAYS days
+  //   share  how much of that time they were at today's level (95% of it) or higher
+  //   risk   for creators scoring RISK_FROM or more: is today's score their normal level (low) or a rare high (high)?
+  // Tested on the ranks of 18 Nov - 6 Dec 2026 (creators scoring 500+, a week later): the low group lost 15% or more
+  // about 1 time in 10, mid and high about 1 in 2. An even mix of today and usual was closer to the next score than either alone.
+  var HIST_DAYS = 21, HIST_MIN = 42, RISK_FROM = 500;
+  function usualLevels(list, snaps) {
+    var curve = [], from = Date.now() - HIST_DAYS * 864e5;
+    list.forEach(function (c) { curve[c.position] = c.points; });
+    var at = function (p) { while (p > 0 && curve[p] == null) p--; return curve[p] || 0; };
+    list.forEach(function (c) {
+      var v = (c.series || []).filter(function (x) { return Date.parse(x.t) >= from; }).map(function (x) { return at(x.p); });
+      if (v.length < HIST_MIN) return; // under a week of ranks says too little
+      var share = v.filter(function (x) { return x >= c.points * 0.95; }).length / v.length;
+      c.usual = Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length);
+      c.share = share;
+      c.risk = c.points < RISK_FROM ? null : share >= 0.5 ? 'low' : share >= 0.2 ? 'mid' : 'high';
+    });
+  }
+  // what a creator counts for in the builder: today's score, mixed with the usual one by the History slider
+  function deckPoints(c) { var w = state.histWeight / 100; return w && c.usual != null ? c.points * (1 - w) + c.usual * w : c.points; }
 
   function rebuild() {
     stabCache = {};
@@ -364,6 +389,54 @@
     Object.keys(myCards).forEach(function (k) { var b = state.cfg.cardBoosts[myCards[k].r]; if (b > 0) out[k] = b; });
     return out;
   }
+  // every rarity you own per creator (known after a wallet import)
+  function ownedAll() {
+    var out = {};
+    Object.keys(myCards).forEach(function (k) { if (Array.isArray(myCards[k].all)) out[k] = myCards[k].all; });
+    return out;
+  }
+  function setHistWeight(v) {
+    v = Math.round(Math.min(100, Math.max(0, Number(v) || 0)) / 25) * 25;
+    if (v === state.histWeight) return;
+    state.histWeight = v;
+    if (v) lsSet(LS_HISTW, String(v)); else lsDel(LS_HISTW);
+    renderLineup();
+  }
+  // One card from the Marketplace in place of one card of this deck: up to 3 swaps, each adding more points for a higher price
+  var SWAP_MAX = 100; // dollars: these are small steps, not whale buys
+  function swapsHtml(lu, caps) {
+    var cfg = state.cfg, inDeck = {}, all = [];
+    lu.picks.forEach(function (p) { inDeck[p.c.key] = 1; });
+    state.board.list.forEach(function (c) {
+      var f = c.id ? MS.sales.floors(c.id) : null, stars = c.stars != null ? c.stars : c.predictedStars;
+      if (!f || stars == null) return;
+      RARITIES.forEach(function (r, ri) {
+        if (!f[r] || !(f[r].price > 0) || f[r].price > SWAP_MAX) return;
+        var b = cfg.cardBoosts[r] || 1;
+        lu.picks.forEach(function (p) {
+          if (inDeck[c.key] && p.c.key !== c.key) return; // five different creators
+          if (lu.stars - p.stars + stars > lu.cap) return;
+          if (ri && caps[r] != null && lu.count[ri] - (p.ri === ri ? 1 : 0) + 1 > caps[r]) return;
+          var gain = deckPoints(c) * b - deckPoints(p.c) * p.boost, today = c.points * b - p.c.points * p.boost;
+          if (gain >= 20) all.push({ c: c, r: r, out: p.c, price: f[r].price, gain: gain, today: today });
+        });
+      });
+    });
+    all.sort(function (a, b) { return a.price - b.price || b.gain - a.gain; });
+    var front = [], top = 0;
+    all.forEach(function (s) { if (s.gain > top) { top = s.gain; front.push(s); } });
+    if (!front.length) return '';
+    // the cheapest step up, the biggest one, and the one between them with the most points per dollar
+    var pick = [front[0]], rest = front.slice(1, -1).sort(function (a, b) { return b.gain / b.price - a.gain / a.price; });
+    if (rest.length) pick.push(rest[0]);
+    if (front.length > 1) pick.push(front[front.length - 1]);
+    var was = MS.locks && MS.locks.standing ? MS.locks.standing(lu.score) : null;
+    return '<div class="lineup-pack lineup-swaps"><p><b>One-card swaps</b> at today’s cheapest listings, up to $' + SWAP_MAX + ':</p><ul>' + pick.map(function (s) {
+      var st = was ? MS.locks.standing(lu.score + s.today) : null;
+      return '<li><b>$' + fUsd(s.price) + '</b> ' + esc(rarityLabel(s.r)) + ' @' + esc(s.c.handle) + (s.c === s.out ? ' instead of your ' : ' for ') + (s.c === s.out ? 'current card' : '@' + esc(s.out.handle)) +
+        ' <em>+' + fInt(s.gain) + ' pts</em>' + (st && st.place < was.place ? ' · #' + was.place + ' → #' + st.place : '') + '</li>';
+    }).join('') + '</ul><p>What the numbers say right now, not advice: scores and listings change. <b>DYOR.</b></p></div>';
+  }
   function setStarCap(v) {
     v = Math.round(Math.min(CAP_MAX, Math.max(CAP_MIN, Number(v) || state.cfg.lineup.starCap)));
     if (v === state.cfg.lineup.starCap) { $('cap-num').value = v; return; }
@@ -379,9 +452,10 @@
     var rarityOf = {};
     Object.keys(myCards).forEach(function (k) { if (myCards[k].r) rarityOf[k] = myCards[k].r; });
     var floorsReady = !!(MS.sales && MS.sales.ready && MS.sales.ready());
-    var lu = LU.best(list, cfg, useCards ? boosts : null, { onlyOwned: state.onlyMine, rarity: rarityOf, caps: rules.caps,
+    var lu = LU.best(list, cfg, useCards ? boosts : null, { onlyOwned: state.onlyMine, rarity: rarityOf, ownedAll: ownedAll(), value: deckPoints, caps: rules.caps,
       budget: budget, floors: floorsReady ? function (c) { return c.id ? MS.sales.floors(c.id) : null; } : null });
     var owned = list.filter(function (c) { return myCards[c.key] && myCards[c.key].r; }).length;
+    var histReady = list.some(function (c) { return c.usual != null; }), hw = histReady ? state.histWeight : 0;
     $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★' + (budget ? ' · $' + fUsd(budget) : '');
     $('lineup-sub').textContent = 'Set a star cap and, if you like, how many dollars you’ll spend: the builder drafts the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit, with card boosts and the tournament’s rarity limits. A planning draft: submit your lineup in Motion’s Homebase.';
     // The controls are drawn once, so dragging the slider isn't interrupted by re-rendering.
@@ -393,6 +467,7 @@
         '<button type="button" class="btn btn-ghost" id="btn-cards"><span>My cards</span></button>' +
         '<button type="button" class="btn btn-ghost" id="btn-config"><span>Boosts</span></button>' +
         '<label class="cap-ctl budget-ctl"><span>Budget</span><b>$</b><input type="number" id="budget-num" min="0" step="1" inputmode="decimal" placeholder="any" aria-label="Budget in dollars"></label>' +
+        '<label class="cap-ctl hist-ctl" title="0 = today’s Motion Scores only. Further right = each creator’s usual level counts more."><span>History</span><input type="range" id="hist-range" min="0" max="100" step="25" aria-label="How much each creator’s history counts, percent"><b id="hist-out"></b></label>' +
         '<label class="only-mine"><input type="checkbox" id="only-mine"> Only creators I own</label>' +
         '<span class="muted" id="lineup-mode"></span></div><div id="lineup-rules"></div><div id="lineup-body"></div></div>';
       if (budget) $('budget-num').value = budget;
@@ -401,6 +476,9 @@
     if (String($('cap-range').value) !== String(cfg.lineup.starCap)) $('cap-range').value = cfg.lineup.starCap;
     if (document.activeElement !== $('cap-num')) $('cap-num').value = cfg.lineup.starCap;
     $('btn-cards').innerHTML = '<span>My cards' + (owned ? ' · ' + owned : '') + '</span>';
+    if (Number($('hist-range').value) !== state.histWeight) $('hist-range').value = state.histWeight;
+    $('hist-range').disabled = !histReady;
+    $('hist-out').textContent = !histReady ? '…' : hw ? hw + '%' : 'Off';
     $('only-mine').checked = state.onlyMine && !budget;
     $('only-mine').disabled = !useCards || !!budget;
     $('lineup-mode').textContent = budget
@@ -418,22 +496,28 @@
       return;
     }
     if (lu.error) { $('lineup-body').innerHTML = '<div class="empty">' + esc(lu.error) + '</div>'; return; }
-    $('lineup-body').innerHTML = '<p class="lineup-warn"><span aria-hidden="true">ⓘ</span> Picks are based on creators’ scores so far. We don’t forecast how they’ll score in the tournament yet, so treat this as a starting point, not a prediction.</p>' +
+    $('lineup-body').innerHTML = (hw ? '<p class="lineup-warn lineup-hist"><span aria-hidden="true">ⓘ</span> ' + (hw === 100 ? 'Creators count at their <b>usual</b> score' : 'Creators count ' + (100 - hw) + '% by today’s score and ' + hw + '% by their <b>usual</b> one') + ', the average over the last ' + histDays() + ' days. ' +
+      '<b>Risk</b> is marked from ' + RISK_FROM + ' points up: <b class="rk-low">low</b> = today’s score is their normal level, <b class="rk-mid">mid</b> = they reach it sometimes, <b class="rk-high">high</b> = a rare high for them. ' +
+      'On ranks from 18 Nov to 6 Dec, low-risk creators lost 15% or more within a week about 1 time in 10, mid and high about 1 in 2. A short history, so a hint, not a forecast.</p>' :
+      '<p class="lineup-warn"><span aria-hidden="true">ⓘ</span> Picks are based on creators’ scores so far. We don’t forecast how they’ll score in the tournament yet, so treat this as a starting point, not a prediction. Move <b>History</b> to count what creators usually score.</p>') +
       '<div class="lineup-picks">' +
       lu.picks.map(function (p) {
-        var r = myCards[p.c.key] && myCards[p.c.key].r;
+        var r = p.rarity;
         return '<button type="button" class="lineup-pick' + (r ? ' r-' + r : '') + '" data-key="' + esc(p.c.key) + '">' +
           '<span class="lp-top">' + avatarHtml(p.c, 34) + '<span class="lp-rank">#' + p.c.position + '</span></span>' +
           '<span class="lp-handle">@' + esc(p.c.handle) + '</span>' +
           '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' +
             (p.rarity && (budget || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
           (budget ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
+          (hw && p.c.usual != null ? '<span class="lp-hist">' + (p.c.risk ? '<i class="rk rk-' + p.c.risk + '" title="At this level or higher ' + Math.round(p.c.share * 100) + '% of the last ' + histDays() + ' days">' + p.c.risk + ' risk</i>' : '') +
+            '<span>now ' + fInt(p.c.points) + ' · usual ' + fInt(p.c.usual) + '</span></span>' : '') +
         '</button>';
       }).join('') + '</div>' +
       '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
-        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value <b>' + fInt(lu.score) + '</b></span>' +
+        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value' + (hw ? ' today' : '') + ' <b>' + fInt(lu.score) + '</b></span>' + (hw ? '<span>With history <b>' + fInt(lu.valued) + '</b></span>' : '') +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
       standingHtml(lu.score) +
+      (!budget && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
       (budget ? packValueHtml() : '') +
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
@@ -510,6 +594,41 @@
     renderLineup();
   }
 
+  function histDays() { // days of rank history behind "usual"
+    var s = state.history && state.history.snapshots;
+    return s && s.length ? Math.min(HIST_DAYS, Math.max(1, Math.round((Date.now() - Date.parse(s[0].t)) / 864e5))) : HIST_DAYS;
+  }
+  // My cards from a wallet: read from the blockchain in this browser (js/wallet.js), replaces the list
+  function importWallet() {
+    var inp = $('wallet-in'), btn = $('wallet-go'), addr = inp.value.trim();
+    var say = function (s, bad) { var el = $('wallet-status'); if (el) { el.textContent = s; el.classList.toggle('err-text', !!bad); } };
+    if (!MS.wallet.valid(addr)) { say('That doesn’t look like a wallet address: it starts with 0x and has 42 characters.', true); inp.focus(); return; }
+    btn.disabled = true; say('Reading your cards from the blockchain…');
+    MS.wallet.read(addr).then(function (got) {
+      var by = {}, next = {}, total = 0;
+      state.board.list.forEach(function (c) { if (c.id) by[c.id] = c; });
+      got.forEach(function (g) {
+        var c = by[g.id];
+        if (!c) return;
+        total += g.n;
+        var m = next[c.key] || (next[c.key] = { r: '', s: null, all: [] });
+        m.all.push(g.rarity);
+        if (!m.r || RARITIES.indexOf(g.rarity) > RARITIES.indexOf(m.r)) m.r = g.rarity;
+      });
+      btn.disabled = false;
+      if (!total) { say('No Motion cards in this wallet. Use the address your Motion account shows. Your list below hasn’t changed.', true); return; }
+      myCards = next;
+      saveCards();
+      fillCards();
+      say('Loaded ' + total + ' card' + (total === 1 ? '' : 's') + ' of ' + Object.keys(next).length + ' creators. Press Done to see your deck.');
+    }).catch(function () { btn.disabled = false; say('Couldn’t read the blockchain right now. Please try again.', true); });
+  }
+  function fillCards() {
+    var dlg = $('cards');
+    Array.prototype.forEach.call(dlg.querySelectorAll('select[data-card]'), function (s) { s.value = myCards[s.dataset.card] ? myCards[s.dataset.card].r || '' : ''; });
+    Array.prototype.forEach.call(dlg.querySelectorAll('select[data-stars]'), function (s) { s.value = myCards[s.dataset.stars] && myCards[s.dataset.stars].s ? String(myCards[s.dataset.stars].s) : ''; });
+  }
+
   function openCards() {
     var list = state.board.list.slice().sort(function (a, b) { return a.handle.localeCompare(b.handle); });
     var b = state.cfg.cardBoosts;
@@ -519,7 +638,9 @@
     var starOpts = '<option value="">★ ?</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return '<option value="' + n + '">' + n + '★</option>'; }).join('');
     var dlg = $('cards');
     dlg.innerHTML = '<div class="modal-head"><h2 id="cards-title">My cards</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
-      '<div class="modal-body"><p class="muted">For each creator you own, pick your rarest card and the stars the game shows on it. The deck builder then uses only these creators, with their boosts and real stars. Saved in this browser only.</p>' +
+      '<div class="modal-body">' + (MS.wallet ? '<form class="wallet-form" id="wallet-form"><label for="wallet-in">Load from your wallet</label><div><input type="text" id="wallet-in" class="cards-filter" placeholder="0x…" maxlength="60" autocomplete="off" spellcheck="false"><button type="submit" class="btn btn-pink" id="wallet-go"><span>Load cards</span></button></div>' +
+        '<p class="muted" id="wallet-status" aria-live="polite">Just the public address, no connecting or signing. Your browser reads it from the Fluent blockchain; we don’t receive or save it. Replaces the list below.</p></form>' : '') +
+      '<p class="muted">Or by hand: for each creator you own, pick your rarest card and the stars the game shows on it. The deck builder then uses only these creators, with their boosts and real stars. Saved in this browser only.</p>' +
       '<input type="search" id="cards-filter" class="cards-filter" placeholder="Search creators" aria-label="Search creators" autocomplete="off">' +
       '<p class="cards-empty muted" id="cards-empty" hidden>No creators match your search. <button type="button" class="status-refresh" id="cards-search-clear">Clear search</button></p>' +
       '<div class="cards-list">' + list.map(function (c) {
@@ -529,8 +650,7 @@
       }).join('') + '</div></div>' +
       '<div class="cfg-actions"><button type="button" class="btn btn-ghost" id="cards-clear"><span>Clear all</span></button>' +
       '<button type="button" class="btn btn-pink" data-close><span>Done</span></button></div>';
-    Array.prototype.forEach.call(dlg.querySelectorAll('select[data-card]'), function (s) { s.value = myCards[s.dataset.card] ? myCards[s.dataset.card].r || '' : ''; });
-    Array.prototype.forEach.call(dlg.querySelectorAll('select[data-stars]'), function (s) { s.value = myCards[s.dataset.stars] && myCards[s.dataset.stars].s ? String(myCards[s.dataset.stars].s) : ''; });
+    fillCards();
     dlg.showModal();
   }
   function saveCards() { lsSet(LS_CARDS, JSON.stringify(myCards)); rebuild(); }
@@ -962,7 +1082,7 @@
         : '<div class="card-cut how-card"><h3>Stars <em>≈</em></h3><p>Until real stars from the game load, each creator’s stars are estimated from their rank with Fantasy Top’s published split: ' + esc(bands) + '. Real stars in the game can differ.</p></div>') +
       '<div class="card-cut how-card"><h3>Build a <em>deck</em></h3><p>Five different creators whose stars fit under your cap. ' + (state.board && state.board.hasScores ? 'Each creator is worth their Motion Score (top = 1,000)' : 'Each creator is worth their rank (#1 = 1,000, the last ≈ ' + (state.board ? fInt(1000 / state.board.N) : '13') + ')') + ' × your card’s boost:</p><ul>' +
         RARITIES.map(function (r) { return '<li>' + rarityLabel(r) + ': ' + cfg.cardBoosts[r] + '×</li>'; }).join('') + '</ul>' +
-        '<p>The search is exact, so it’s the best draft for that cap' + (state.board && state.board.hasScores ? ' by current Motion Scores. Scores move during the tournament, and the tournament’s rarity limits still need checking in the game.' : ' by rank-based value. Real stars and the tournament’s boost limits still need checking in the game.') + '</p></div>' +
+        '<p>The search is exact, so it’s the best draft for that cap' + (state.board && state.board.hasScores ? ' by current Motion Scores. Scores move during the tournament, and the tournament’s rarity limits still need checking in the game. <b>History</b> mixes in what each creator usually scores, from the saved ranks, and marks how unusual today’s score is for them.' : ' by rank-based value. Real stars and the tournament’s boost limits still need checking in the game.') + '</p></div>' +
       '<div class="card-cut how-card"><h3>Rank <em>history</em></h3><p>Motion Scout saves every snapshot of the official leaderboard (about every 4 hours) from ' + (state.history && state.history.snapshots.length ? esc(fTime(state.history.snapshots[0].t)) : 'now on') + '. <b>Movers</b> compares each creator with their rank at Monday’s 7 AM ET lineup lock; <b>My lineup this week</b> does the same for your five.</p></div>' +
       '<div class="card-cut how-card"><h3>Social <em>stats</em></h3><p>Views and engagement on X, YouTube, Instagram and TikTok over the last 3 days, from Motion’s own analytics (updated once a day), with the change against the 3 days before. They’re context for your picks: they don’t change the order.</p></div>' +
       '<div class="card-cut how-card"><h3>Locks, packs and <em>prices</em></h3><p><b>Locks</b> and <b>Starter Pack</b> stats are read from the Fluent blockchain: the lineups players lock each week, and every pack opened since launch with the cards that came out. Floors and sales come from Motion’s Marketplace. All of it refreshes about once a minute.</p></div>' +
@@ -988,7 +1108,7 @@
     return '<section class="dsec"><h3>Last 3 days <span class="muted">from Motion · updated ' + esc(fDay(state.metrics.asOf)) + '</span></h3><div class="dtiles">' + tiles + '</div>' +
       '<p class="muted ch-note">Motion’s own analytics, updated once a day. Percentages compare with the 3 days before.</p></section>';
   }
-  MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
+  MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget || Object.keys(myCards).length) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
   MS.onLocks = function () { if (state.board) renderLineup(); }; // the tournament's rules arrived (js/locks.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
@@ -2232,6 +2352,7 @@
   var budgetTimer = null;
   $('lineup').addEventListener('input', function (e) {
     if (e.target.id === 'cap-range') setStarCap(e.target.value);
+    if (e.target.id === 'hist-range') setHistWeight(e.target.value);
     if (e.target.id === 'budget-num') { clearTimeout(budgetTimer); var v = e.target.value; budgetTimer = setTimeout(function () { setBudget(v); }, 300); }
   });
   $('lineup').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#cap-tour'); if (b) setStarCap(b.getAttribute('data-cap')); });
@@ -2239,11 +2360,12 @@
     if (e.target.id === 'cap-num') setStarCap(e.target.value);
     if (e.target.id === 'only-mine') { state.onlyMine = e.target.checked; lsSet('motionScout.onlyMine.v1', state.onlyMine ? '1' : '0'); renderLineup(); }
   });
+  $('cards').addEventListener('submit', function (e) { if (e.target.id === 'wallet-form') { e.preventDefault(); importWallet(); } });
   $('cards').addEventListener('change', function (e) {
     var d = e.target.dataset || {}, key = d.card || d.stars;
     if (!key) return;
     var m = myCards[key] || { r: '', s: null };
-    if (d.card) m.r = e.target.value; else m.s = e.target.value ? Number(e.target.value) : null;
+    if (d.card) { m.r = e.target.value; delete m.all; } else m.s = e.target.value ? Number(e.target.value) : null;
     if (m.r || m.s) myCards[key] = m; else delete myCards[key];
     saveCards();
   });
@@ -2280,6 +2402,7 @@
   /* ---------- boot ---------- */
   try { applySaved(JSON.parse(lsGet(LS_SET) || '{}') || {}); } catch (e) { /* ignore bad settings */ }
   state.onlyMine = lsGet('motionScout.onlyMine.v1') !== '0';
+  state.histWeight = [25, 50, 75, 100].indexOf(Number(lsGet(LS_HISTW))) >= 0 ? Number(lsGet(LS_HISTW)) : 0;
   state.budget = Number(lsGet(LS_BUDGET)) > 0 ? Number(lsGet(LS_BUDGET)) : null;
   state.cfg.lineup.starCap = Math.round(Math.min(CAP_MAX, Math.max(CAP_MIN, state.cfg.lineup.starCap)));
   ['motionScout.data.v1', 'motionScout.source.v1', 'motionScout.self.v1'].forEach(lsDel); // left over from older versions

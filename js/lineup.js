@@ -16,6 +16,9 @@
   //   caps      { rare: 3, epic: 2, legendary: 1 } the tournament's limits per rarity (optional)
   //   budget    dollars to spend: creators you don't own are bought at today's cheapest listing
   //             of a rarity (opts.floors(c) -> { rarity: { price, listed, official } }); owned cards cost 0
+  //   ownedAll  { creatorKey: ['epic', 'common'] } every rarity you own, when known: any of them can be used
+  //   value(c)  what a creator counts for in the search (default: c.points, today's Motion Score).
+  //             The result's score stays on today's points; `valued` is the total the search used.
   // Without a budget, creators you don't own count with a Common 1× card, as before.
   // Uses real stars when known, otherwise predicted stars (flagged in the result).
   function best(creators, cfg, boosts, opts) {
@@ -24,7 +27,7 @@
     var owned = boosts && Object.keys(boosts).length ? boosts : null;
     var budget = opts.budget > 0 ? opts.budget : null;
     var onlyOwned = !budget && !!owned && opts.onlyOwned !== false;
-    var rOf = opts.rarity || {};
+    var rOf = opts.rarity || {}, allOf = opts.ownedAll || {}, value = opts.value || function (c) { return c.points; };
     var caps = opts.caps || {};
     var lim = RAR.map(function (r, i) { return i === 0 || caps[r] == null ? size : Math.max(0, Math.min(size, caps[r])); });
 
@@ -36,13 +39,17 @@
       var base = { c: c, stars: stars, predicted: c.stars == null };
       var mk = function (rarity, boost, cents, owns, listing) {
         return { c: c, stars: stars, predicted: base.predicted, rarity: rarity, ri: rarity ? RAR.indexOf(rarity) : -1,
-          boost: boost, contribution: c.points * boost, cost: cents / 100, cents: cents, owned: owns, listing: listing || null };
+          boost: boost, contribution: value(c) * boost, cost: cents / 100, cents: cents, owned: owns, listing: listing || null };
       };
       var o = [];
-      if (owned && owned[c.key] > 0) { o.push(mk(rOf[c.key] || null, owned[c.key], 0, true)); ownedCount++; }
+      var mine = !!(owned && owned[c.key] > 0);
+      if (mine) {
+        o.push(mk(rOf[c.key] || null, owned[c.key], 0, true)); ownedCount++;
+        (allOf[c.key] || []).forEach(function (r) { if (r !== rOf[c.key] && cb[r] > 0) o.push(mk(r, cb[r], 0, true)); });
+      }
       else if (onlyOwned) return;
       else if (!budget) o.push(mk(null, 1, 0, false));
-      else {
+      if (budget) { // also a rarer card of a creator you already own
         var f = opts.floors ? opts.floors(c) : null;
         if (f) RAR.forEach(function (r) {
           if (f[r] && f[r].price > 0) o.push(mk(r, cb[r] || 1, Math.round(f[r].price * 100), false, f[r]));
@@ -77,11 +84,13 @@
         ? 'No ' + size + '-creator deck fits under ' + cap + '★: the ' + size + ' lowest-star creators here already add up to ' + cheapest + '★. Raise the cap to at least ' + cheapest + '★.'
         : 'No ' + size + '-creator deck fits ' + cap + '★ and the tournament’s rarity limits with your cards.' };
     }
+    var today = 0;
+    res.picks.forEach(function (p) { p.contribution = p.c.points * p.boost; today += p.contribution; });
     var picks = res.picks.sort(function (a, b) { return b.contribution - a.contribution; });
     var count = [0, 0, 0, 0];
     picks.forEach(function (p) { if (p.ri >= 0) count[p.ri]++; });
     return {
-      picks: picks, score: res.score, stars: res.stars, cap: cap, usesCards: !!owned, budget: budget,
+      picks: picks, score: today, valued: res.score, stars: res.stars, cap: cap, usesCards: !!owned, budget: budget,
       cost: res.cents / 100, count: count, caps: lim,
       usesPredicted: picks.some(function (p) { return p.predicted; })
     };
