@@ -1362,7 +1362,7 @@ body.memes-seen .nav-dot { display: none; }
 .pk-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .pk-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
 .pk-paid { background: var(--cyan); } .pk-free { background: #C9A3FF; } .pk-ex { background: var(--warn); }
-.pk-chart { display: flex; align-items: stretch; gap: 10px; height: 230px; overflow-x: auto; padding-top: 4px; }
+.pk-chart { display: flex; align-items: stretch; gap: 10px; height: 236px; overflow-x: auto; overflow-y: hidden; padding: 4px 0 8px; }
 .pk-col { flex: 1 0 58px; max-width: 120px; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .pk-n { font: 400 22px/1 var(--f-head); }
 .pk-d { margin: 3px 0 6px; font: 700 12px/1 var(--f-cond); letter-spacing: 0.06em; color: var(--muted); }
@@ -1395,7 +1395,7 @@ body.memes-seen .nav-dot { display: none; }
   .pk-name, .pk-cmp { grid-column: 1 / -1; }
   .pk-c[data-l]:not(.pk-cmp)::before { content: attr(data-l); display: block; margin-bottom: 4px; font: 700 10px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
   .pk-th { display: none; }
-  .pk-chart { height: 200px; gap: 6px; }
+  .pk-chart { height: 214px; gap: 6px; }
   .pk-col { flex-basis: 44px; }
   .pk-n { font-size: 18px; }
 }
@@ -1405,9 +1405,10 @@ body.memes-seen .nav-dot { display: none; }
 .pk-sum-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; margin-bottom: 12px; }
 .pk-sum h3 { margin: 6px 0 4px; font: 400 clamp(24px, 3.6vw, 32px)/1 var(--f-head); text-transform: uppercase; }
 .pk-sum-top p { margin: 0; font-size: 14px; }
-.pk-mini { flex: none; display: flex; align-items: flex-end; gap: 4px; height: 54px; padding-top: 4px; }
-.pk-mini i { display: block; width: 12px; background: var(--cyan); opacity: 0.55; }
-.pk-mini i.pk-mini-today { opacity: 1; }
+.pk-perday { margin: 14px 0 18px; }
+.pk-col .pk-day { flex: none; min-height: 30px; } /* one- and two-line labels take the same room, so every bar has the same scale */
+.pk-sub { margin: 0 0 8px; font: 700 14px/1.2 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); }
+.pk-perday .pk-sub { margin-bottom: 2px; }
 .pk-sum-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
 .pk-sum-nums > div { padding: 8px 12px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); min-width: 0; }
 .pk-sum-nums b { display: block; font: 400 22px/1 var(--f-head); color: var(--cyan); }
@@ -1547,7 +1548,6 @@ body.memes-seen .nav-dot { display: none; }
 
 @media (max-width: 720px) {
   .pk-sum { padding: 14px; }
-  .pk-mini { display: none; }
   .pk-sum-nums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Build a deck: small "not a forecast" note above the picks */

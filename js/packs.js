@@ -93,30 +93,25 @@
   /* ---------- drawing ---------- */
   function head(days, st) {
     var T = data.total, today = days[days.length - 1], yest = days.length > 1 ? days[days.length - 2] : null;
-    var title = st.days > 0
-      ? 'Packs up ' + st.days + ' ' + plural(st.days, 'day') + ' in a row'
-      : 'No growth streak right now';
-    var sub = yest
-      ? 'Today so far ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ', yesterday ' + n(yest.packs) + '. ' +
-        (st.todayIn ? 'Today already beats yesterday, so it counts.' : 'Today counts once it passes yesterday’s ' + n(yest.packs) + '.')
-      : 'Launch day: ' + n(today.packs) + ' ' + plural(today.packs, 'pack') + ' so far.';
-    var spark = Math.max.apply(null, days.map(function (d) { return d.packs; }).concat([1]));
-    var mini = days.map(function (d) {
-      return '<i class="' + (d.today ? 'pk-mini-today' : '') + '" style="height:' + Math.max(4, d.packs / spark * 100).toFixed(1) + '%" title="' + esc(shortDay(d.date) + ': ' + d.packs) + '"></i>';
-    }).join('');
+    // the title is about today and the tiles are totals, and both say so: "up 1 day" next to "443 opened" was confusing
+    var title = n(today.packs) + ' ' + plural(today.packs, 'pack') + ' opened today', diff = yest ? today.packs - yest.packs : 0;
+    var sub = !yest ? 'Launch day, so far.'
+      : (diff > 0 ? 'Already ' + n(diff) + ' more than yesterday (' + n(yest.packs) + ')' : diff === 0 ? 'Same as yesterday' : 'Yesterday had ' + n(yest.packs)) + ', and today isn’t over: days run from 00:00 to 24:00 UTC.' +
+        (st.days > 1 ? ' Packs have grown ' + st.days + ' days in a row' + (st.todayIn ? '' : ' up to yesterday') + '.' : '');
     var total = sum(data.rarity), off = 0;
     var rar = RAR.map(function (r, i) {
       if (Math.abs(zOf(data.rarity[i], total, DOCS_RARITY[i] / 100)) > 2) off++;
       return '<span style="color:' + RAR_COLOR[r] + '">' + r + '</span> ' + fPct(pct(data.rarity[i], total)) + ' <small>(docs ' + fPct(DOCS_RARITY[i]) + ')</small>';
     }).join(' · ');
     return '<div class="card-cut pk-sum">' +
-      '<div class="pk-sum-top"><div><span class="wk-tag">Packs · since launch ' + esc(shortDay(data.since.slice(0, 10))) + '</span>' +
+      '<div class="pk-sum-top"><div><span class="wk-tag">Starter Packs</span>' +
         '<h3>' + esc(title) + '</h3>' +
-        '<p class="muted">' + esc(sub) + '</p></div>' +
-        '<div class="pk-mini" aria-hidden="true">' + mini + '</div></div>' +
+        '<p class="muted">' + esc(sub) + '</p></div></div>' +
+      chart(days) +
+      '<h4 class="pk-sub">Total since launch, ' + esc(shortDay(data.since.slice(0, 10))) + '</h4>' +
       '<div class="pk-sum-nums">' +
-        '<div><b>' + n(T.packs) + '</b><small>packs opened</small></div>' +
-        '<div><b>' + usd(T.usd) + '</b><small>spent on ' + n(T.paidPacks) + ' paid</small></div>' +
+        '<div><b>' + n(T.packs) + '</b><small>packs opened in total</small></div>' +
+        '<div><b>' + usd(T.usd) + '</b><small>spent on ' + n(T.paidPacks) + ' paid packs</small></div>' +
         '<div><b>' + n(T.wallets) + '</b><small>players</small></div>' +
         '<div><b>' + n(data.legendary.length) + '</b><small>legendaries pulled</small></div>' +
       '</div>' +
@@ -156,8 +151,8 @@
         '<span class="pk-day" aria-hidden="true">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
       '</div>';
     }).join('');
-    return '<div class="card-cut pk-block">' +
-      '<div class="lk-bar"><div><h3>Packs per day</h3><p class="muted">UTC days. ▲▼ is the change from the day before.</p></div>' +
+    return '<div class="pk-perday">' +
+      '<div class="lk-bar"><div><h4 class="pk-sub">Packs per day</h4><p class="muted">▲▼ is the change from the day before.</p></div>' +
         '<div class="pk-legend"><span><i class="pk-paid"></i>Paid</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
       '<div class="pk-chart">' + cols + '</div></div>';
   }
@@ -308,9 +303,11 @@
         : '<div class="empty">Loading packs from the blockchain…</div>';
       return;
     }
-    var days = allDays(), st = streak(days);
+    var days = allDays(), st = streak(days), ch = box.querySelector('.pk-chart'), fromEnd = ch ? ch.scrollWidth - ch.scrollLeft : null;
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      latestBlock() + kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+      latestBlock() + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+    ch = box.querySelector('.pk-chart'); // when the days don't fit, start at today; a redraw keeps the place
+    ch.scrollLeft = fromEnd == null ? ch.scrollWidth : ch.scrollWidth - fromEnd;
   }
 
   /* ---------- "a pack was just opened" popup ---------- */
