@@ -378,7 +378,7 @@ async function build(opts) {
         (j.results || []).forEach((r) => { const v = lineupScore(r); if (v != null) scores.push(v); });
         offset = j.nextOffset != null ? j.nextOffset : j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
       }
-      T.livePoints = scores.length ? Object.assign(spread(scores), { status: calc, asOf }) : null;
+      T.livePoints = scores.length ? Object.assign(spread(scores), { status: calc, asOf, top: scores.slice().sort((a, b) => b - a).slice(0, 200) }) : null;
     } catch (e) { T.livePoints = null; }
   });
 

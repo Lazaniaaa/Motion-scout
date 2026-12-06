@@ -263,6 +263,24 @@
       return { top: k, floor: floor, prize: prizeText(prizeAt(t.prizes, k)), reached: points > floor, short: points > floor ? 0 : Math.max(1, Math.ceil(floor - points)) };
     });
   }
+  // The score to beat for each prize step, on its own block: lowest step first. Once Motion's tournament scores
+  // are in, the steps use those instead of today's Motion Scores.
+  function prizeBlock(t) {
+    if (!t.prizes || !t.prizes.length || !t.points) return '';
+    var live = t.livePoints && t.livePoints.top && t.livePoints.top.length ? t.livePoints.top : null, ph = phase(t).key;
+    var steps = tiersOf(live ? { prizes: t.prizes, points: live } : t, 0).reverse();
+    var note = live ? (ph === 'done' ? 'From Motion’s tournament leaderboard.' : 'From Motion’s tournament leaderboard so far. It keeps rising until the tournament ends.')
+      : 'Estimated from the ' + n(t.lineups) + ' lineups in, at today’s Motion Scores. ' +
+        (ph === 'running' ? 'Motion’s real tournament scores aren’t in yet.' : ph === 'done' ? '' : 'More lineups will come in and the tournament counts its own scores from ' + day(t.startsAt) + ', so expect these to move.');
+    return '<div class="card-cut lk-block lk-top lk-prizes">' +
+      '<div class="lk-bar"><div><h3>Score to win a prize</h3><p class="muted">' + esc(note) + '</p></div>' +
+        (ph === 'open' || ph === 'soon' ? '<a class="status-refresh" href="#build">Check your deck →</a>' : '') + '</div>' +
+      '<ol class="lk-steps">' + steps.map(function (x) {
+        return '<li' + (x.top <= 3 ? ' class="lk-step-top"' : '') + '><span class="lk-splace">' + (x.top <= 3 ? '#' : 'Top ') + x.top + '</span>' +
+          '<b>' + (x.floor > 0 ? n(x.floor) : 'Any') + '</b><small>' + (x.floor > 0 ? 'pts to beat' : 'score is enough') + '</small>' +
+          '<span class="lk-sprize">' + esc(x.prize) + '</span></li>';
+      }).join('') + '</ol></div>';
+  }
   function topBlock(t) {
     if (!t.top || !t.top.length) return '';
     var names = {};
@@ -323,7 +341,7 @@
     box.innerHTML = (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
       (t && phase(t).key === 'soon' && !t.lineups ? '<p class="lk-note">Nothing is locked yet. Once lineups open on ' + esc(when(t.opensAt)) + ', this page fills in by itself.</p>' : '') +
       (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      (t ? topBlock(t) : '') + holdersBlock() + table() + foot();
+      (t ? prizeBlock(t) + topBlock(t) : '') + holdersBlock() + table() + foot();
     st = box.querySelector('.lk-grid'); if (st) st.scrollLeft = scroll;
   }
 

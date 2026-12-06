@@ -1299,6 +1299,17 @@ body.memes-seen .nav-dot { display: none; }
 .lk-holders { padding: 16px 20px; margin-bottom: 14px; }
 /* top 50 lineups */
 .lk-top { padding: 16px 20px; margin-bottom: 14px; }
+.lk-prizes .status-refresh { margin: 0; text-decoration: none; white-space: nowrap; }
+.lk-steps { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.lk-steps li { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); border-top: 3px solid var(--cyan); }
+.lk-steps .lk-step-top { border-top-color: var(--warn); }
+.lk-splace { font: 700 14px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cyan); }
+.lk-step-top .lk-splace { color: var(--warn); }
+.lk-steps b { font: 400 28px/1 var(--f-head); color: var(--text); }
+.lk-steps small { font-size: 12px; color: var(--muted); }
+.lk-sprize { margin-top: 4px; font: 600 14px/1.25 var(--f-cond); color: #8BE38B; }
+@media (max-width: 900px) { .lk-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .lk-steps { gap: 6px; } .lk-steps li { padding: 10px 8px; } .lk-steps b { font-size: 24px; } }
 .lk-tlist { list-style: none; margin: 0; padding: 0; }
 .lk-titem { border-top: 1px solid var(--line); }
 .lk-titem:first-child { border-top: 0; }
