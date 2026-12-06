@@ -215,7 +215,8 @@
             position: gm.rank > 0 ? Math.round(Number(gm.rank)) : Math.round(Number(r.position)),
             delta: gm.rank > 0 && gm.delta != null && isFinite(Number(gm.delta)) ? Math.round(Number(gm.delta)) : Math.round(num(r.delta)),
             stars: pickNum(gm, ['stars'], 1, 8) || pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8),
-            score: pickNum(gm, ['score'], 0, 1e9) != null ? pickNum(gm, ['score'], 0, 1e9) : pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9) };
+            score: pickNum(gm, ['score'], 0, 1e9) != null ? pickNum(gm, ['score'], 0, 1e9) : pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9),
+            coverage: pickNum(gm, ['coverage'], 0, 1) }; // share of the creator's socials Motion reads (0.25 a platform)
         }).sort(function (a, b) { return a.position - b.position; });
         if (!rows.length) throw new Error('the leaderboard is empty');
         loadedAt.official = Date.now();
@@ -255,7 +256,7 @@
       return {
         key: r.key, id: r.id || null, name: r.name, handle: r.handle || (s && s.handle) || r.name, hasX: !!(r.handle || (s && s.handle)),
         avatar: MS.pfp(r.id) || null,
-        position: r.position, delta: r.delta,
+        position: r.position, delta: r.delta, coverage: r.coverage,
         stars: r.stars || mineStars(r.key) || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
         starsFrom: r.stars ? 'game' : mineStars(r.key) ? 'yours' : (s && s.stars != null) ? 'game' : null,
         // real scores when Motion publishes them (scaled so the top creator = 1,000), else value from rank
@@ -1002,7 +1003,7 @@
   // a creator's live rank, stars and Motion Score, for the pack cards on Insights (js/packs.js)
   MS.creatorById = function (id) {
     var c = state.board && state.board.list.filter(function (x) { return x.id === id; })[0];
-    return c ? { name: c.name, handle: c.hasX ? c.handle : null, position: c.position, stars: c.stars, score: c.score, weekChange: c.weekChange } : null;
+    return c ? { name: c.name, handle: c.hasX ? c.handle : null, position: c.position, stars: c.stars, score: c.score, delta: c.delta, coverage: c.coverage } : null;
   };
   function openDetail(key, keepScroll) {
     var c = state.board && state.board.list.filter(function (x) { return x.key === key; })[0];

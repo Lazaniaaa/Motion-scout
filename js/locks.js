@@ -232,7 +232,7 @@
   }
 
   /* ---------- top 50 lineups and prizes ---------- */
-  var topAll = false, TOP_SHORT = 10;
+  var topAll = false, TOP_SHORT = 10, topOpen = {}; // topOpen: lineups whose deck is shown, by wallet and cards
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   // what a place in the tournament wins, from Motion's prize table (null past the last paid place)
   function prizeAt(prizes, place) {
@@ -268,18 +268,26 @@
         return '<span class="lk-tcard" style="--rc:' + RAR_COLOR[c.rarity] + '" title="' + esc(tip) + '">' +
           (src ? '<img src="' + src + '" alt="' + esc(tip) + '" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') + '</span>';
       }).join('');
-      return '<li class="lk-trow' + (place <= 3 ? ' lk-podium' : '') + '">' +
+      var key = d.wallet + '|' + d.cards.map(function (c) { return c.id + c.rarity; }).join(','), open = !!topOpen[key], panel = 'lk-deck-' + i;
+      // the deck itself, card by card, drawn like the game's cards (js/packs.js)
+      var deck = open && MS.packs && MS.packs.card ? '<div class="pk-feed-cards lk-tdeck" id="' + panel + '">' + d.cards.map(function (c) {
+        return MS.packs.card({ id: c.id, rarity: RAR.indexOf(c.rarity) + 1, stars: c.stars, name: (names[c.id] || {}).name });
+      }).join('') + '</div>' : '';
+      return '<li class="lk-titem' + (open ? ' is-open' : '') + '"><div class="lk-trow' + (place <= 3 ? ' lk-podium' : '') + '">' +
+        '<button type="button" class="pk-feed-tog" data-lk-deck="' + esc(key) + '" aria-expanded="' + open + '" aria-controls="' + panel + '">' +
+          '<span class="sr-only">' + (open ? 'Hide' : 'Show') + ' the deck in place ' + place + '</span></button>' +
         '<span class="lk-tplace">#' + place + '</span>' +
         '<span class="lk-twho" title="' + esc(d.wallet) + '">' + esc(shortWallet(d.wallet)) + '</span>' +
         '<span class="lk-tcards">' + cards + '</span>' +
         '<span class="lk-tpts"><b>' + n(d.points) + '</b><small>pts</small></span>' +
-        '<span class="lk-tprize">' + (prize ? esc(prizeText(prize)) : '<span class="muted">no prize</span>') + '</span></li>';
+        '<span class="lk-tprize">' + (prize ? esc(prizeText(prize)) : '<span class="muted">no prize</span>') + '</span>' +
+        '<span class="pk-feed-arrow" aria-hidden="true">▾</span></div>' + deck + '</li>';
     }).join('');
     var few = paid && t.lineups <= paid ? ' With ' + n(t.lineups) + ' lineups in so far, every one of them is inside the top ' + paid + '.' : '';
     return '<div class="card-cut lk-block lk-top">' +
       '<div class="lk-bar"><div><h3>Top ' + Math.min(50, t.top.length) + ' lineups</h3>' +
         '<p class="muted">Ranked by points at today’s Motion Scores: each creator’s score × the card’s boost (1× common, 1.5× rare, 2× epic, 2.5× legendary). ' +
-        'The tournament itself scores ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + ', so the real order will differ.' +
+        'Click a lineup to see its deck. The tournament itself scores ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + ', so the real order will differ.' +
         (paid ? ' Prizes are Motion’s table for this tournament: the top ' + paid + ' get paid.' : '') + few + '</p></div></div>' +
       '<ol class="lk-tlist">' + rows + '</ol>' +
       (t.top.length > TOP_SHORT ? '<button type="button" class="link-btn lk-tmore" data-lk-top="">' + (topAll ? 'Show the top ' + TOP_SHORT : 'Show all ' + Math.min(50, t.top.length)) + '</button>' : '') +
@@ -314,9 +322,16 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top]');
+    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top],[data-lk-deck],[data-pk-id]');
     if (!t || !$('locks') || !$('locks').contains(t)) return;
     if (t.hasAttribute('data-lk-top')) { topAll = !topAll; render(); return; }
+    if (t.hasAttribute('data-pk-id')) { if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id')); return; } // a card in an open deck
+    if (t.hasAttribute('data-lk-deck')) {
+      var dk = t.getAttribute('data-lk-deck'), idx = [].indexOf.call($('locks').querySelectorAll('[data-lk-deck]'), t);
+      topOpen[dk] = !topOpen[dk]; render();
+      var again = $('locks').querySelectorAll('[data-lk-deck]')[idx]; if (again) again.focus({ preventScroll: true }); // the list was redrawn
+      return;
+    }
     if (t.hasAttribute('data-lk-rar')) { view.rarity = t.getAttribute('data-lk-rar'); saveView(); render(); }
     else if (t.hasAttribute('data-lk-mode')) { view.mode = t.getAttribute('data-lk-mode'); holdersShown = HOLDER_STEP; saveView(); render(); }
     else if (t.hasAttribute('data-lk-more')) { holdersShown += HOLDER_STEP; render(); }

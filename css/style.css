@@ -1276,8 +1276,11 @@ body.memes-seen .nav-dot { display: none; }
 /* top 50 lineups */
 .lk-top { padding: 16px 20px; margin-bottom: 14px; }
 .lk-tlist { list-style: none; margin: 0; padding: 0; }
-.lk-trow { display: grid; grid-template-columns: 44px minmax(100px, 0.9fr) auto minmax(80px, 0.6fr) minmax(150px, 1.2fr); align-items: center; gap: 12px; padding: 8px 6px; border-top: 1px solid var(--line); }
-.lk-trow:first-child { border-top: 0; }
+.lk-titem { border-top: 1px solid var(--line); }
+.lk-titem:first-child { border-top: 0; }
+.lk-trow { position: relative; display: grid; grid-template-columns: 44px minmax(100px, 0.9fr) auto minmax(80px, 0.6fr) minmax(150px, 1.2fr) 16px; align-items: center; gap: 12px; padding: 8px 6px; }
+.is-open > .lk-trow { background-color: rgba(122, 253, 253, 0.05); }
+.lk-tdeck { padding-left: 50px; }
 .lk-tplace { font: 400 22px/1 var(--f-head); color: var(--muted); }
 .lk-podium .lk-tplace { color: #FFC857; }
 .lk-twho { font: 600 14px/1.2 var(--f-cond); color: #D6E0F0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1291,7 +1294,9 @@ body.memes-seen .nav-dot { display: none; }
 .lk-tmore { margin-top: 10px; }
 @media (max-width: 720px) {
   .lk-top { padding: 14px; }
-  .lk-trow { grid-template-columns: 36px 1fr auto; gap: 6px 10px; }
+  .lk-trow { grid-template-columns: 36px 1fr auto 14px; gap: 6px 10px; }
+  .lk-trow .pk-feed-arrow { grid-row: 1; grid-column: 4; }
+  .lk-tdeck { padding-left: 4px; }
   .lk-tcards { grid-column: 2 / -1; grid-row: 2; }
   .lk-tprize { grid-column: 2 / -1; text-align: left; }
 }
@@ -1417,18 +1422,36 @@ body.memes-seen .nav-dot { display: none; }
 .pk-feed-best small { display: block; font: 700 11px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .pk-feed-best b { display: block; margin-top: 3px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a pack open's cards, opened under its row: the official card picture with live stats on its empty bottom panel */
-.pk-feed-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; padding: 14px 10px 18px 13px; }
-.pk-card { position: relative; display: block; width: 100%; max-width: 200px; aspect-ratio: 1000 / 1400; padding: 0; border: 0; background: none; cursor: pointer; container-type: inline-size; border-radius: 6%/4.3%; transition: transform 0.15s; }
+.pk-feed-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 14px; padding: 14px 10px 18px 13px; }
+.pk-card { position: relative; display: block; width: 100%; max-width: 210px; aspect-ratio: 1000 / 1400; padding: 0; border: 0; background: none; cursor: pointer; container-type: inline-size; border-radius: 6%/4.3%; transition: transform 0.15s; }
 .pk-card:hover, .pk-card:focus-visible { transform: translateY(-4px); }
 .pk-card-art, .pk-card-art img { display: block; width: 100%; height: 100%; }
 .pk-card-art img { object-fit: contain; }
 .pk-card.pk-r-epic .pk-card-art img { filter: drop-shadow(0 0 10px rgba(201, 163, 255, 0.55)); }
 .pk-card.pk-r-legendary .pk-card-art img { filter: drop-shadow(0 0 14px rgba(255, 200, 87, 0.75)); }
-/* the picture's bottom panel is empty (the game fills it with live numbers): 80–95% down, 5.5–94.8% across */
-.pk-card-stats { position: absolute; left: 6%; right: 6%; top: 81%; height: 13.4%; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; color: #fff; text-align: center; }
-.pk-card-stats b { display: block; font: 400 10cqw/1 var(--f-head); }
-.pk-card-stats small { display: block; margin-top: 1.5cqw; font: 700 5cqw/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.85; }
-.pk-card-n { position: absolute; top: 15%; right: 7%; padding: 1.5cqw 3cqw; font: 700 8cqw/1 var(--f-cond); color: var(--navy); background: #fff; border-radius: 2cqw; }
+/* The live numbers, placed where the game puts them on its card picture (1000×1400; 1cqw = 10 picture px across).
+   Colours are sampled from the pictures: each rarity has its own frame. */
+.pk-card.pk-r-common { --c-top: #53b001; --c-low: #275f00; }
+.pk-card.pk-r-rare { --c-top: #00b2e7; --c-low: #004bba; }
+.pk-card.pk-r-epic { --c-top: #b93ee3; --c-low: #610c98; }
+.pk-card.pk-r-legendary { --c-top: #f2911a; --c-low: #d25605; }
+/* top right: the game's mark (cut from the picture) and the card's points, on a wider badge over the picture's own */
+.pk-card-pts { position: absolute; left: 52%; right: 5.2%; top: 4.86%; height: 10.14%; display: flex; align-items: center; justify-content: center; gap: 2.5cqw; padding-left: 4cqw;
+  background: linear-gradient(180deg, var(--c-top), var(--c-low)); clip-path: polygon(0 0, 100% 0, 100% 100%, 9% 100%, 0 74%); }
+.pk-card-pts i { flex: none; width: 12cqw; height: 8.4cqw; background-repeat: no-repeat; background-size: 100cqw auto; background-position: -80.4cqw -9cqw; }
+.pk-card-pts b { font: italic 800 10.5cqw/1 var(--f-body); color: #fff; letter-spacing: -0.02em; }
+/* on the band under the picture: the stars, on a plate with pointed ends */
+.pk-card-stars { position: absolute; left: 50%; top: 64.3%; height: 6.1%; transform: translateX(-50%); display: flex; align-items: center; padding: 0 5cqw; white-space: nowrap;
+  font-size: 6.4cqw; line-height: 1; letter-spacing: 0.7cqw; color: #fff; background: linear-gradient(180deg, var(--c-top), var(--c-low));
+  clip-path: polygon(3.5cqw 0, calc(100% - 3.5cqw) 0, 100% 50%, calc(100% - 3.5cqw) 100%, 3.5cqw 100%, 0 50%); }
+/* the picture's empty bottom panel (80–95% down, 5.5–94.8% across): rank move, rank, socials read */
+.pk-card-stats { position: absolute; left: 5.5%; right: 5.2%; top: 80.2%; height: 14.8%; display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; color: #fff; text-align: center; }
+.pk-card-stats > span + span { border-left: 1px solid rgba(255, 255, 255, 0.3); }
+.pk-card-stats b { display: block; font: 500 10.5cqw/1 var(--f-body); white-space: nowrap; }
+.pk-card-stats small { display: block; margin-top: 2cqw; font: 600 5.2cqw/1 var(--f-body); letter-spacing: 0.04em; text-transform: uppercase; }
+.pk-card-stats .up b { color: #b6ffc6; } .pk-card-stats .down b { color: #ffc1d2; }
+.pk-card-n { position: absolute; top: 17%; left: 6%; padding: 1.5cqw 3cqw; font: 700 8cqw/1 var(--f-cond); color: var(--navy); background: #fff; border-radius: 2cqw; }
+.pk-card-noart .pk-card-pts i { display: none; }
 /* no picture: a plain card in the rarity colour */
 .pk-card-plain { display: none; }
 .pk-card-noart { border: 3px solid #93A6C4; background: linear-gradient(160deg, var(--navy-3), var(--navy-2)); }

@@ -221,20 +221,30 @@
       '</div></div>';
   }
 
-  // One card from a pack, big: the card's official picture (from its token metadata, via /api/card) with the creator's
-  // live rank, Motion Score and stars on its empty bottom panel. If the picture can't load, a plain card with the face.
+  // One card, big, laid out like the game's: the card's official picture (from its token metadata, via /api/card) with the
+  // live numbers the game puts on it. Top right: the card's points (Motion Score × boost) next to the game's mark, cut from
+  // the picture itself. On the band: the creator's stars. In the empty bottom panel: rank move, rank and socials read.
+  // If the picture can't load, a plain card with the face. c: { id, rarity 1-4, name?, stars?, n? }
+  var BOOST = [1, 1.5, 2, 2.5];
   function bigCard(c) {
     var r = RAR[c.rarity - 1], live = MS.creatorById ? MS.creatorById(c.id) : null;
-    var stars = live && live.stars || c.stars, src = CARD_URL + '?id=' + encodeURIComponent(c.id) + '&r=' + c.rarity + '&w=384';
+    var name = c.name || (live && live.name) || '', stars = live && live.stars || c.stars;
+    var src = CARD_URL + '?id=' + encodeURIComponent(c.id) + '&r=' + c.rarity + '&w=384';
+    var pts = live && live.score != null ? Math.round(live.score * BOOST[c.rarity - 1]) : null;
+    var move = live && live.delta != null ? (live.delta > 0 ? '▲' + live.delta : live.delta < 0 ? '▼' + -live.delta : '=') : '---';
+    var socials = live && live.coverage != null ? Math.round(live.coverage * 4) + '/4' : '---';
     var face = MS.pfp ? MS.pfp(c.id) : '';
-    var label = c.name + ', ' + r + ' card' + (stars ? ', ' + stars + ' stars' : '') + (live ? ', rank ' + live.position : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
-    var stat = function (v, k) { return '<span><b>' + v + '</b><small>' + k + '</small></span>'; };
+    var label = name + ', ' + r + ' card' + (pts != null ? ', ' + pts + ' points' : '') + (stars ? ', ' + stars + ' stars' : '') +
+      (live ? ', rank ' + live.position : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
+    var stat = function (v, k, cls) { return '<span class="' + (cls || '') + '"><b>' + v + '</b><small>' + k + '</small></span>'; };
     return '<button type="button" class="pk-card pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" aria-label="' + esc(label + '. Open the creator') + '">' +
       '<span class="pk-card-art"><img src="' + src + '" alt="" loading="lazy" width="1000" height="1400" onerror="this.parentNode.parentNode.classList.add(\'pk-card-noart\');this.remove()"></span>' +
       '<span class="pk-card-plain" aria-hidden="true">' + (face ? '<img src="' + face + '" alt="" loading="lazy" width="96" height="96" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
-        '<i>' + esc(r) + '</i><b>' + esc(c.name) + '</b></span>' +
+        '<i>' + esc(r) + '</i><b>' + esc(name) + '</b></span>' +
+      (pts != null ? '<span class="pk-card-pts" aria-hidden="true"><i style="background-image:url(\'' + src + '\')"></i><b>' + pts + '</b></span>' : '') +
+      (stars ? '<span class="pk-card-stars" aria-hidden="true">' + new Array(stars + 1).join('★') + '</span>' : '') +
       '<span class="pk-card-stats" aria-hidden="true">' +
-        stat(live ? '#' + live.position : '—', 'Rank') + stat(live && live.score != null ? n(live.score) : '—', 'Score') + stat(stars ? stars + '★' : '—', 'Stars') +
+        stat(move, 'Move', move.charAt(0) === '▲' ? 'up' : move.charAt(0) === '▼' ? 'down' : '') + stat(live ? live.position : '---', 'Rank') + stat(socials, 'Socials') +
       '</span>' +
       (c.n > 1 ? '<span class="pk-card-n" aria-hidden="true">×' + c.n + '</span>' : '') +
     '</button>';
@@ -425,6 +435,7 @@
     },
     // the docs' drop rates, for the pack-value line in Build a deck
     docs: { price: 100, cards: CARDS_PER_PACK, rarity: DOCS_RARITY, stars: DOCS_STARS },
+    card: bigCard, // one card drawn like the game's (the Top 50 decks on Locks use it too)
     _test: { streak: streak, popup: function (k) { popup(k && typeof k === 'object' ? [k] : (data.recent || []).slice(0, k || 1), false); } }
   };
 })();
