@@ -1,0 +1,20 @@
+{
+  "images": {
+    "sizes": [
+      256,
+      384,
+      640
+    ],
+    "formats": [
+      "image/webp"
+    ],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      {
+        "protocol": "https",
+        "hostname": "cdn.motion.game",
+        "pathname": "/cards/**"
+      }
+    ]
+  }
+}

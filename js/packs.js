@@ -6,6 +6,7 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
+  var CARD_URL = URL.replace(/packs$/, 'card'); // a card's official picture (api/card.js)
   var REFRESH = 60e3; // the server's answer is cached for a minute; new packs pop up at most about that late
   var LS_SEEN = 'motionScout.packs.seen.v1', LS_SEEN2 = 'motionScout.packs.seen.v2', LS_OFF = 'motionScout.packs.popup.off.v1';
   var FRESH = 30 * 60e3; // on a return visit, only packs opened in the last 30 minutes pop up
@@ -20,7 +21,7 @@
   var FEED = 8; // "Latest packs" rows before "Show all"
   var POP_LIST = 12; // the popup looks at this many of the latest opens
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false, feedAll = false;
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false, feedAll = false, feedOpen = {}; // feedOpen: pack opens whose cards are shown, by id
   var scrollTo = location.hash === '#packs'; // old #packs links (the stats had their own tab for a day) land on Insights here
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -220,6 +221,25 @@
       '</div></div>';
   }
 
+  // One card from a pack, big: the card's official picture (from its token metadata, via /api/card) with the creator's
+  // live rank, Motion Score and stars on its empty bottom panel. If the picture can't load, a plain card with the face.
+  function bigCard(c) {
+    var r = RAR[c.rarity - 1], live = MS.creatorById ? MS.creatorById(c.id) : null;
+    var stars = live && live.stars || c.stars, src = CARD_URL + '?id=' + encodeURIComponent(c.id) + '&r=' + c.rarity + '&w=384';
+    var face = MS.pfp ? MS.pfp(c.id) : '';
+    var label = c.name + ', ' + r + ' card' + (stars ? ', ' + stars + ' stars' : '') + (live ? ', rank ' + live.position : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
+    var stat = function (v, k) { return '<span><b>' + v + '</b><small>' + k + '</small></span>'; };
+    return '<button type="button" class="pk-card pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" aria-label="' + esc(label + '. Open the creator') + '">' +
+      '<span class="pk-card-art"><img src="' + src + '" alt="" loading="lazy" width="1000" height="1400" onerror="this.parentNode.parentNode.classList.add(\'pk-card-noart\');this.remove()"></span>' +
+      '<span class="pk-card-plain" aria-hidden="true">' + (face ? '<img src="' + face + '" alt="" loading="lazy" width="96" height="96" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
+        '<i>' + esc(r) + '</i><b>' + esc(c.name) + '</b></span>' +
+      '<span class="pk-card-stats" aria-hidden="true">' +
+        stat(live ? '#' + live.position : '—', 'Rank') + stat(live && live.score != null ? n(live.score) : '—', 'Score') + stat(stars ? stars + '★' : '—', 'Stars') +
+      '</span>' +
+      (c.n > 1 ? '<span class="pk-card-n" aria-hidden="true">×' + c.n + '</span>' : '') +
+    '</button>';
+  }
+
   // the latest pack opens, newest first: how each was got and every card that came out
   function latestBlock() {
     var list = data.recent || [];
@@ -236,15 +256,22 @@
           (src ? '<img src="' + src + '" alt="" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>') +
           (c.n > 1 ? '<em>×' + c.n + '</em>' : '') + '</button></li>';
       }).join('');
-      return '<li class="pk-feed-row pk-t-' + bestR + '">' +
+      var open = !!feedOpen[o.id], panel = 'pk-open-' + o.id;
+      return '<li class="pk-feed-item' + (open ? ' is-open' : '') + '"><div class="pk-feed-row pk-t-' + bestR + '">' +
+        // the whole row opens the cards; the faces on it stay their own buttons, above this one
+        '<button type="button" class="pk-feed-tog" data-pk-row="' + o.id + '" aria-expanded="' + open + '" aria-controls="' + panel + '">' +
+          '<span class="sr-only">' + (open ? 'Hide' : 'Show') + ' the cards from this pack open</span></button>' +
         '<span class="pk-feed-when"><b>' + esc(ago(o.at)) + '</b><small>' + esc(how) + (o.packs > 1 ? ' · ' + o.packs + ' packs' : '') + '</small></span>' +
         '<ul class="pk-chips">' + chips + '</ul>' +
         '<span class="pk-feed-best">' + (best && best.rarity > 1
           ? '<small style="color:' + RAR_COLOR[bestR] + '">' + bestR + '</small><b>' + esc(best.name) + '</b>'
-          : '<small>all commons</small>') + '</span></li>';
+          : '<small>all commons</small>') + '</span>' +
+        '<span class="pk-feed-arrow" aria-hidden="true">▾</span></div>' +
+        (open ? '<div class="pk-feed-cards" id="' + panel + '">' + cards.map(bigCard).join('') + '</div>' : '') +
+      '</li>';
     }).join('');
     return '<div class="card-cut pk-block">' +
-      '<div class="lk-bar"><div><h3>Latest packs</h3><p class="muted">The last ' + list.length + ' pack opens, newest first. A buy of several packs is one row. Ring colour is the card’s rarity; click a face to open the creator.</p></div></div>' +
+      '<div class="lk-bar"><div><h3>Latest packs</h3><p class="muted">The last ' + list.length + ' pack opens, newest first. A buy of several packs is one row. Ring colour is the card’s rarity. Click a row to see its cards, or a face to open the creator.</p></div></div>' +
       '<ul class="pk-feed">' + rows + '</ul>' +
       (list.length > FEED ? '<button type="button" class="link-btn pk-legmore" data-pk-feed="">' + (feedAll ? 'Show fewer' : 'Show all ' + list.length) + '</button>' : '') +
     '</div>';
@@ -363,7 +390,7 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-feed],[data-pk-close],[data-pk-off],[data-pk-expand]');
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-feed],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand]');
     var pop = $('pk-pop'), inPop = pop && pop.contains(t);
     if (!t || !(inPop || ($('packs') && $('packs').contains(t)))) return;
     if (t.hasAttribute('data-pk-expand')) togglePop();
@@ -371,6 +398,11 @@
     else if (t.hasAttribute('data-pk-off')) { lsSet(LS_OFF, '1'); closePop(); }
     else if (t.hasAttribute('data-pk-legs')) { legAll = !legAll; render(); }
     else if (t.hasAttribute('data-pk-feed')) { feedAll = !feedAll; render(); }
+    else if (t.hasAttribute('data-pk-row')) {
+      var rid = t.getAttribute('data-pk-row');
+      feedOpen[rid] = !feedOpen[rid]; render();
+      var again = document.querySelector('[data-pk-row="' + rid + '"]'); if (again) again.focus({ preventScroll: true }); // the list was redrawn
+    }
     else if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
     else if (MS.openCreatorById) { if (inPop) closePop(); MS.openCreatorById(t.getAttribute('data-pk-id')); }
   });

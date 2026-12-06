@@ -999,6 +999,11 @@
     openDetail(c.key);
     return true;
   };
+  // a creator's live rank, stars and Motion Score, for the pack cards on Insights (js/packs.js)
+  MS.creatorById = function (id) {
+    var c = state.board && state.board.list.filter(function (x) { return x.id === id; })[0];
+    return c ? { name: c.name, handle: c.hasX ? c.handle : null, position: c.position, stars: c.stars, score: c.score, weekChange: c.weekChange } : null;
+  };
   function openDetail(key, keepScroll) {
     var c = state.board && state.board.list.filter(function (x) { return x.key === key; })[0];
     if (!c) return;
