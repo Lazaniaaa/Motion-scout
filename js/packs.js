@@ -38,16 +38,22 @@
   function when(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' your time'; }
 
   /* ---------- data ---------- */
+  var staleTries = 0;
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
+    var stale = false;
     fetch(URL, { cache: 'no-store' }).then(function (r) {
+      stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
-      data = j; error = null; loadedAt = Date.now();
+      if (!data || !(j.block < data.block)) data = j; // never step back to an older count
+      error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render(); if (data) popupCheck();
+      staleTries = stale ? staleTries + 1 : 0;
+      if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
       if (scrollTo && data && document.body.getAttribute('data-tab') === 'insights') { scrollTo = false; $('packs').scrollIntoView(); }
     });
   }

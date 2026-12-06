@@ -32,19 +32,25 @@
   function rarTag(r) { return r ? '<span class="sl-rar" style="color:' + RAR_COLOR[r] + '">' + r + '</span>' : '<span class="sl-rar muted">unknown</span>'; }
 
   /* ---------- data ---------- */
+  var staleTries = 0;
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var prevErr = error;
+    var stale = false;
     fetch(URL, { cache: 'no-store' }).then(function (r) {
+      stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.sales)) throw new Error('unexpected answer');
+      if (data && j.asOf < data.asOf) { error = null; loadedAt = Date.now(); return; } // never step back to older prices
       var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '') + '|' + JSON.stringify((j.floors || []).map(function (f) { return f.token + ':' + f.price + '/' + f.listed; }));
       changed = sig !== lastSig; lastSig = sig;
       data = j; error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false;
+      staleTries = stale ? staleTries + 1 : 0;
+      if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
       if (changed || prevErr !== error) { changed = false; floorBy = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }

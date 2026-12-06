@@ -24,6 +24,7 @@ const CARDS = '0xbA02b13aEA8930af9F49d1dAD8c3aC2615FF6778'; // Cards, ERC-1155 (
 // (19-26 Nov 2026), all released, so nothing from then is still locked (checked 30 Nov 2026).
 const FROM_BLOCK = 22200000;
 const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
+const BEHIND = 5; // blocks, about a second each
 const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC, the game's launch
 const CARDS_FROM = 20802000; // the Cards contract's first event is at block 20802064
 const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official", sells the launch Starter Packs' cards on the Marketplace
@@ -226,7 +227,8 @@ async function build(opts) {
     getJson(API + '/tournaments/all'),
     talents()
   ]);
-  const latest = opts.to || parseInt(latestHex, 16);
+  // a few seconds behind the newest block: the RPC has several servers, and one that lags would return fewer events
+  const latest = opts.to || parseInt(latestHex, 16) - BEHIND;
   const [logs, head, burned, bal] = await Promise.all([lineupLogs(latest, opts.from), rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]),
     burnedSinceLaunch(latest).catch(() => null), balances(latest).catch(() => null)]);
 
@@ -284,7 +286,8 @@ async function build(opts) {
   const decks = {}; // tournament -> [{ wallet, points, cards }] for the top 50
   Object.keys(lineups).forEach((id) => {
     const L = lineups[id];
-    if (!L.submitted) return; // entries without their lineup event: cannot happen in one tx, ignore to be safe
+    // a lineup and its cards are written in one transaction; if only part of it was read, count neither, so lineups and locked cards always match
+    if (!L.submitted || L.entries.reduce((a, e) => a + e.amount, 0) !== L.cards) return;
     let T = tourById[L.tournament];
     if (!T) { // a tournament Motion's list no longer shows: count it only if it still holds cards
       if (L.end) return;

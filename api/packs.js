@@ -59,7 +59,7 @@ const arr = (w, slot) => { const o = w.num(slot) / 32, n = w.num(o), out = []; f
 
 async function build() {
   const [latestHex, board] = await Promise.all([rpc('eth_blockNumber', []), talents()]);
-  const latest = parseInt(latestHex, 16);
+  const latest = parseInt(latestHex, 16) - 5; // a few seconds behind the newest block, so a lagging RPC server can't return fewer events
   const ranges = [];
   for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
   const topics = [[TOPIC.requested, TOPIC.opened, TOPIC.exchange, TOPIC.refunded]];

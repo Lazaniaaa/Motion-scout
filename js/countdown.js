@@ -346,7 +346,7 @@
       if (!ph) { if (!d.open) show(); return; }
       var key = t.id + '|' + ph.key;
       if (key !== shown) { shown = key; fill(t, ph); hideKey = SS_HIDE_LIVE + '.' + t.id + '.' + ph.key; }
-      else if (d.open && ph.key !== 'soon') d.querySelector('.cd-local').textContent = TOUR_TEXT[ph.key].body(t);
+      else d.querySelector('.cd-local').textContent = TOUR_TEXT[ph.key].body(t);
       var c = split(ph.to - Date.now());
       mini.innerHTML = '<span class="cd-word">' + TOUR_TEXT[ph.key].mini + '</span>' + (c.d ? c.d + 'd ' : '') + pad(c.h) + ':' + pad(c.m) + ':' + pad(c.s);
       if (d.open) UNITS.forEach(function (u) {

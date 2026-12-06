@@ -11,7 +11,7 @@
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
   var LS_VIEW = 'motionScout.locks.v1';
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null, tick = null;
+  var data = null, error = null, loading = false, loadedAt = 0, tick = null, staleTries = 0;
   var view = { rarity: 'all', sort: 'pct', dir: -1, mode: 'creators', hsort: 'cards', hdir: -1 };
   try { var saved = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (saved && saved.sort) Object.keys(saved).forEach(function (k) { view[k] = saved[k]; }); } catch (e) {}
   var HOLDER_STEP = 50, holdersShown = HOLDER_STEP;
@@ -38,12 +38,19 @@
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
+    var stale = false;
     fetch(URL, { cache: 'no-store' }).then(function (r) {
+      stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.creators) || !Array.isArray(j.tournaments)) throw new Error('unexpected answer');
-      data = j; error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; render(); if (MS.onLocks) MS.onLocks(); });
+      if (!data || !(j.block < data.block)) data = j; // never step back to an older count
+      error = null; loadedAt = Date.now();
+    }).catch(function (e) { error = e.message || String(e); }).then(function () {
+      loading = false; render(); if (MS.onLocks) MS.onLocks();
+      staleTries = stale ? staleTries + 1 : 0;
+      if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
+    });
   }
 
   // the tournament to show: the next one that hasn't ended, else the latest
@@ -355,8 +362,10 @@
     if (MS.openCreatorById) MS.openCreatorById(e.target.getAttribute('data-lk-id'));
   });
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && document.body.getAttribute('data-tab') === 'locks') load();
+    if (!document.hidden && (data || document.body.getAttribute('data-tab') === 'locks')) load();
   });
+  // the lineup count also shows in the deck builder and the floating clock, so once loaded it refreshes on every tab
+  setInterval(function () { if (!document.hidden && (data || document.body.getAttribute('data-tab') === 'locks')) load(); }, REFRESH);
 
   MS.locks = {
     load: function () { load(); },
@@ -384,7 +393,6 @@
     },
     show: function () {
       render(); load();
-      if (!timer) timer = setInterval(function () { if (!document.hidden && document.body.getAttribute('data-tab') === 'locks') load(); }, REFRESH);
       if (!tick) tick = setInterval(function () { if (data && document.body.getAttribute('data-tab') === 'locks') render(); }, 30000);
     }
   };
