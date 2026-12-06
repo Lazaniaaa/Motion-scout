@@ -17,8 +17,10 @@
   var DOCS_STARS = [16.25, 15, 13.75, 12.5, 12.5, 11.25, 10, 8.75]; // 1★ … 8★, approximate, for the first card of a pack
   var CARDS_PER_PACK = 7;
   var TOP = 10;
+  var FEED = 8; // "Latest packs" rows before "Show all"
+  var POP_LIST = 12; // the popup looks at this many of the latest opens
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false;
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false, feedAll = false;
   var scrollTo = location.hash === '#packs'; // old #packs links (the stats had their own tab for a day) land on Insights here
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -218,6 +220,36 @@
       '</div></div>';
   }
 
+  // the latest pack opens, newest first: how each was got and every card that came out
+  function latestBlock() {
+    var list = data.recent || [];
+    if (!list.length) return '';
+    var shown = feedAll ? list : list.slice(0, FEED);
+    var rows = shown.map(function (o) {
+      var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
+      var best = cards[0], bestR = best ? RAR[best.rarity - 1] : 'common';
+      var how = o.kind === 'full' || o.kind === 'discount' ? (o.kind === 'discount' ? 'Promo · ' : 'Bought · ') + usd(o.paid) : o.kind === 'free' ? 'Free promo' : 'Trade-in';
+      var chips = cards.map(function (c) {
+        var r = RAR[c.rarity - 1], src = MS.pfp ? MS.pfp(c.id) : '';
+        var label = c.name + ', ' + r + (c.stars ? ', ' + c.stars + ' stars' : '') + (c.n > 1 ? ', ×' + c.n : '');
+        return '<li><button type="button" class="pk-chip pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" title="' + esc(label) + '" aria-label="' + esc(label) + '">' +
+          (src ? '<img src="' + src + '" alt="" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>') +
+          (c.n > 1 ? '<em>×' + c.n + '</em>' : '') + '</button></li>';
+      }).join('');
+      return '<li class="pk-feed-row pk-t-' + bestR + '">' +
+        '<span class="pk-feed-when"><b>' + esc(ago(o.at)) + '</b><small>' + esc(how) + (o.packs > 1 ? ' · ' + o.packs + ' packs' : '') + '</small></span>' +
+        '<ul class="pk-chips">' + chips + '</ul>' +
+        '<span class="pk-feed-best">' + (best && best.rarity > 1
+          ? '<small style="color:' + RAR_COLOR[bestR] + '">' + bestR + '</small><b>' + esc(best.name) + '</b>'
+          : '<small>all commons</small>') + '</span></li>';
+    }).join('');
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>Latest packs</h3><p class="muted">The last ' + list.length + ' pack opens, newest first. A buy of several packs is one row. Ring colour is the card’s rarity; click a face to open the creator.</p></div></div>' +
+      '<ul class="pk-feed">' + rows + '</ul>' +
+      (list.length > FEED ? '<button type="button" class="link-btn pk-legmore" data-pk-feed="">' + (feedAll ? 'Show fewer' : 'Show all ' + list.length) + '</button>' : '') +
+    '</div>';
+  }
+
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
       'Updated ' + esc(when(data.asOf)) + ', refreshes every minute. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
@@ -235,7 +267,7 @@
     }
     var days = allDays(), st = streak(days);
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+      latestBlock() + kindsBlock() + chart(days) + rarityBlock() + starsBlock() + creatorsBlock() + foot();
   }
 
   /* ---------- "a pack was just opened" popup ---------- */
@@ -249,7 +281,7 @@
   // First visit: the latest pack, however old. After that: packs opened since the last one seen here
   // (on a return visit only if they're fresh, so nobody gets a popup about last night).
   function popupCheck() {
-    var list = data.recent || [];
+    var list = (data.recent || []).slice(0, POP_LIST); // the API now lists 40; older ones would all count as "new" here
     if (!list.length) return;
     // the ids already shown here. Ids are purchase order, and packs open in randomness order, so an older
     // purchase can open after a newer one: compare ids one by one, not "higher than the last seen".
@@ -331,13 +363,14 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-close],[data-pk-off],[data-pk-expand]');
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-feed],[data-pk-close],[data-pk-off],[data-pk-expand]');
     var pop = $('pk-pop'), inPop = pop && pop.contains(t);
     if (!t || !(inPop || ($('packs') && $('packs').contains(t)))) return;
     if (t.hasAttribute('data-pk-expand')) togglePop();
     else if (t.hasAttribute('data-pk-close')) closePop(); // the stats link still follows its #packs href
     else if (t.hasAttribute('data-pk-off')) { lsSet(LS_OFF, '1'); closePop(); }
     else if (t.hasAttribute('data-pk-legs')) { legAll = !legAll; render(); }
+    else if (t.hasAttribute('data-pk-feed')) { feedAll = !feedAll; render(); }
     else if (t.hasAttribute('data-pk-retry')) { error = null; render(); load(true); }
     else if (MS.openCreatorById) { if (inPop) closePop(); MS.openCreatorById(t.getAttribute('data-pk-id')); }
   });

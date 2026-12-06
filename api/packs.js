@@ -19,6 +19,7 @@ const API = 'https://motion.game/api';
 const PACK_MINTER = '0x21737CC301f32F404e6EbCcA4454Ac55cBBa484A';
 const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC; earlier pack opens were Motion's tests
 const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
+const RECENT = 40; // pack opens listed under "Latest packs"
 const TOPIC = {
   requested: '0x5b5bdfa928257f1b960739bb02178e57fd66c6375979812823a8f60f4a5cbb26',
   opened: '0x6f69e5db1913880510f8f044b905ced8087333faf75a125cdeee63bb9fea8598',
@@ -99,7 +100,7 @@ async function build() {
     if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; }
     else d[kind] += r.qty;
     wallets[r.buyer] = 1;
-    const got = []; // this open's cards, for the "latest packs" popup
+    const got = []; // this open's cards, for "Latest packs" and the popup
     recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, cards: got });
     o.ids.forEach((tok, i) => {
       const n = o.amounts[i] || 0, c = cardOf[tok.toLowerCase()];
@@ -121,7 +122,7 @@ async function build() {
     days: Object.keys(days).sort().map((k) => days[k]),
     creators: Object.keys(byId).map((k) => byId[k]).map((c) => Object.assign(c, { n: c.pulled.reduce((a, b) => a + b, 0) })),
     legendary,
-    recent: recent.slice(-12).reverse() // newest first
+    recent: recent.slice(-RECENT).reverse() // newest first: the "Latest packs" list (the popup uses the first 12)
   };
 }
 
