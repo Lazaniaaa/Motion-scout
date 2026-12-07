@@ -460,22 +460,35 @@
     $('lineup-sub').textContent = 'Set a star cap and, if you like, how many dollars you’ll spend: the builder drafts the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit, with card boosts and the tournament’s rarity limits. A planning draft: submit your lineup in Motion’s Homebase.';
     // The controls are drawn once, so dragging the slider isn't interrupted by re-rendering.
     if (!$('cap-range')) {
-      $('lineup').innerHTML = '<div class="card-cut lineup-box"><div class="lineup-bar">' +
+      $('lineup').innerHTML = '<div class="card-cut lineup-box">' +
+        '<div class="wallet-box"><div class="wallet-head"><b id="wallet-title"></b><span class="muted" id="wallet-sub"></span></div>' +
+        '<form class="wallet-form" id="wallet-form"' + (MS.wallet ? '' : ' hidden') + '><input type="text" id="wallet-in" placeholder="Paste your wallet address, 0x…" aria-label="Your wallet address" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+          '<button type="submit" class="btn btn-pink" id="wallet-go"><span>Load my cards</span></button></form>' +
+        '<div class="wallet-acts"><button type="button" class="link-btn" id="btn-cards"></button><button type="button" class="link-btn" id="wallet-again">Load another wallet</button>' +
+          '<label class="only-mine" id="only-mine-box"><input type="checkbox" id="only-mine"> Only creators I own</label></div>' +
+        '<p class="wallet-status" id="wallet-status" aria-live="polite"></p></div>' +
+        '<div class="lineup-bar">' +
         '<label class="cap-ctl"><span>Star cap</span>' +
           '<input type="range" id="cap-range" min="' + CAP_MIN + '" max="' + CAP_MAX + '" step="1" aria-label="Star cap">' +
           '<input type="number" id="cap-num" min="' + CAP_MIN + '" max="' + CAP_MAX + '" step="1" inputmode="numeric" aria-label="Star cap, number"><b>★</b></label>' +
-        '<button type="button" class="btn btn-ghost" id="btn-cards"><span>My cards</span></button>' +
-        '<button type="button" class="btn btn-ghost" id="btn-config"><span>Boosts</span></button>' +
         '<label class="cap-ctl budget-ctl"><span>Budget</span><b>$</b><input type="number" id="budget-num" min="0" step="1" inputmode="decimal" placeholder="any" aria-label="Budget in dollars"></label>' +
         '<label class="cap-ctl hist-ctl" title="0 = today’s Motion Scores only. Further right = each creator’s usual level counts more."><span>History</span><input type="range" id="hist-range" min="0" max="100" step="25" aria-label="How much each creator’s history counts, percent"><b id="hist-out"></b></label>' +
-        '<label class="only-mine"><input type="checkbox" id="only-mine"> Only creators I own</label>' +
+        '<button type="button" class="btn btn-ghost" id="btn-config"><span>Boosts</span></button>' +
         '<span class="muted" id="lineup-mode"></span></div><div id="lineup-rules"></div><div id="lineup-body"></div></div>';
       if (budget) $('budget-num').value = budget;
     }
     $('lineup-rules').innerHTML = rulesHtml(rules, cfg.lineup.starCap);
     if (String($('cap-range').value) !== String(cfg.lineup.starCap)) $('cap-range').value = cfg.lineup.starCap;
     if (document.activeElement !== $('cap-num')) $('cap-num').value = cfg.lineup.starCap;
-    $('btn-cards').innerHTML = '<span>My cards' + (owned ? ' · ' + owned : '') + '</span>';
+    // the wallet row: a field until cards are in, then what's loaded
+    var showForm = !!MS.wallet && (!owned || state.walletAgain);
+    $('wallet-title').textContent = owned ? 'Your cards: ' + owned + ' creator' + (owned === 1 ? '' : 's') : 'Build from your own cards';
+    $('wallet-sub').textContent = showForm ? 'Just the public address: nothing to connect or sign. Your browser reads it from the blockchain, we don’t receive or save it.' : '';
+    $('wallet-form').hidden = !showForm;
+    $('btn-cards').textContent = owned ? 'Edit cards' : MS.wallet ? 'or add cards by hand' : 'Add cards by hand';
+    $('wallet-again').hidden = !owned || !MS.wallet;
+    $('wallet-again').textContent = state.walletAgain ? 'Keep these cards' : 'Load another wallet';
+    $('only-mine-box').hidden = !owned;
     if (Number($('hist-range').value) !== state.histWeight) $('hist-range').value = state.histWeight;
     $('hist-range').disabled = !histReady;
     $('hist-out').textContent = !histReady ? '…' : hw ? hw + '%' : 'Off';
@@ -484,7 +497,7 @@
     $('lineup-mode').textContent = budget
       ? 'Buying at today’s cheapest Marketplace listings' + (useCards ? ', plus the cards you own (free)' : '') + '. The builder picks which rarity to buy for each creator.' + (floorsReady ? '' : ' Loading prices…')
       : !useCards
-      ? 'No cards set: every creator counts with a Common 1× card. Add your cards to plan with your real boosts and stars.'
+      ? 'No cards loaded, so every creator counts with a Common 1× card.'
       : state.onlyMine ? 'Picking only from creators you have cards of, with each card’s Score Boost.'
       : 'Picking from everyone: your cards add their boosts, the rest count as Common 1×.';
     state.lastPicks = lu.error ? [] : lu.picks.map(function (p) { return p.c.key; });
@@ -520,7 +533,7 @@
       (!budget && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
       (budget ? packValueHtml() : '') +
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
-      (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show in <b>My cards</b>. ' : '') +
+      (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show with <b>Edit cards</b>. ' : '') +
       (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every minute; a listing can sell or change before you buy. ' : '') +
       'Rarity limits come from the tournament’s rules.</p>';
   }
@@ -616,11 +629,11 @@
         if (!m.r || RARITIES.indexOf(g.rarity) > RARITIES.indexOf(m.r)) m.r = g.rarity;
       });
       btn.disabled = false;
-      if (!total) { say('No Motion cards in this wallet. Use the address your Motion account shows. Your list below hasn’t changed.', true); return; }
-      myCards = next;
+      if (!total) { say('No Motion cards in this wallet. Use the address your Motion account shows.', true); return; }
+      myCards = next; state.walletAgain = false; inp.value = '';
       saveCards();
-      fillCards();
-      say('Loaded ' + total + ' card' + (total === 1 ? '' : 's') + ' of ' + Object.keys(next).length + ' creators. Press Done to see your deck.');
+      $('btn-cards').focus({ preventScroll: true }); // the field it was in is hidden now
+      say('Loaded ' + total + ' card' + (total === 1 ? '' : 's') + ' of ' + Object.keys(next).length + ' creators. ' + (state.budget ? 'They’re free in the deck below; your $' + fUsd(state.budget) + ' budget buys the rest.' : 'Your best deck is below.'));
     }).catch(function () { btn.disabled = false; say('Couldn’t read the blockchain right now. Please try again.', true); });
   }
   function fillCards() {
@@ -638,9 +651,7 @@
     var starOpts = '<option value="">★ ?</option>' + [1, 2, 3, 4, 5, 6, 7, 8].map(function (n) { return '<option value="' + n + '">' + n + '★</option>'; }).join('');
     var dlg = $('cards');
     dlg.innerHTML = '<div class="modal-head"><h2 id="cards-title">My cards</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
-      '<div class="modal-body">' + (MS.wallet ? '<form class="wallet-form" id="wallet-form"><label for="wallet-in">Load from your wallet</label><div><input type="text" id="wallet-in" class="cards-filter" placeholder="0x…" maxlength="60" autocomplete="off" spellcheck="false"><button type="submit" class="btn btn-pink" id="wallet-go"><span>Load cards</span></button></div>' +
-        '<p class="muted" id="wallet-status" aria-live="polite">Just the public address, no connecting or signing. Your browser reads it from the Fluent blockchain; we don’t receive or save it. Replaces the list below.</p></form>' : '') +
-      '<p class="muted">Or by hand: for each creator you own, pick your rarest card and the stars the game shows on it. The deck builder then uses only these creators, with their boosts and real stars. Saved in this browser only.</p>' +
+      '<div class="modal-body"><p class="muted">For each creator you own, pick your rarest card and the stars the game shows on it. The deck builder then uses only these creators, with their boosts and real stars. Saved in this browser only.</p>' +
       '<input type="search" id="cards-filter" class="cards-filter" placeholder="Search creators" aria-label="Search creators" autocomplete="off">' +
       '<p class="cards-empty muted" id="cards-empty" hidden>No creators match your search. <button type="button" class="status-refresh" id="cards-search-clear">Clear search</button></p>' +
       '<div class="cards-list">' + list.map(function (c) {
@@ -2355,12 +2366,17 @@
     if (e.target.id === 'hist-range') setHistWeight(e.target.value);
     if (e.target.id === 'budget-num') { clearTimeout(budgetTimer); var v = e.target.value; budgetTimer = setTimeout(function () { setBudget(v); }, 300); }
   });
+  $('lineup').addEventListener('click', function (e) {
+    if (!(e.target.closest && e.target.closest('#wallet-again'))) return;
+    state.walletAgain = !state.walletAgain; $('wallet-status').textContent = ''; renderLineup();
+    if (state.walletAgain) $('wallet-in').focus();
+  });
   $('lineup').addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('#cap-tour'); if (b) setStarCap(b.getAttribute('data-cap')); });
   $('lineup').addEventListener('change', function (e) {
     if (e.target.id === 'cap-num') setStarCap(e.target.value);
     if (e.target.id === 'only-mine') { state.onlyMine = e.target.checked; lsSet('motionScout.onlyMine.v1', state.onlyMine ? '1' : '0'); renderLineup(); }
   });
-  $('cards').addEventListener('submit', function (e) { if (e.target.id === 'wallet-form') { e.preventDefault(); importWallet(); } });
+  $('lineup').addEventListener('submit', function (e) { if (e.target.id === 'wallet-form') { e.preventDefault(); importWallet(); } });
   $('cards').addEventListener('change', function (e) {
     var d = e.target.dataset || {}, key = d.card || d.stars;
     if (!key) return;

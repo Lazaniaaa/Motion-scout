@@ -66,7 +66,7 @@
       return { error: budget
         ? 'Only ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' can go in a deck right now (cards you own, plus creators with a card listed on the Marketplace' + (opts.floors ? '' : ', which is still loading') + '). A deck needs ' + size + '.'
         : owned && onlyOwned
-        ? 'Your cards cover ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' in this data. A lineup needs ' + size + ' different creators: add more in My cards, or turn off “Only creators I own”.'
+        ? 'Your cards cover ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' in this data. A lineup needs ' + size + ' different creators: add more with Edit cards, or turn off “Only creators I own”.'
         : 'Need at least ' + size + ' creators for a lineup.' };
     }
 

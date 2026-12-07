@@ -182,6 +182,19 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .lineup-pick.r-epic { border-top-color: #C9A3FF; }
 .lineup-pick.r-legendary { border-top-color: #FFC857; }
 
+.wallet-box { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--cyan); background: var(--cyan-soft); }
+.wallet-head b { display: block; font: 400 22px/1.1 var(--f-head); letter-spacing: 0.02em; text-transform: uppercase; }
+.wallet-head .muted { display: block; margin-top: 4px; font-size: 14px; }
+.wallet-head .muted:empty, .wallet-status:empty { display: none; }
+.wallet-form { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.wallet-form[hidden], .wallet-acts [hidden] { display: none; }
+.wallet-form input { flex: 1 1 auto; min-width: 0; max-width: 520px; min-height: 46px; padding: 8px 12px; font: 600 16px/1 var(--f-cond); color: var(--text); background: rgba(1, 14, 31, 0.8); border: 1px solid var(--line); }
+.wallet-form input:focus { outline: none; border-color: var(--cyan); }
+.wallet-form .btn { flex: none; }
+.wallet-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 8px; }
+.wallet-status { margin: 8px 0 0; font-size: 14px; color: #8BE38B; }
+.wallet-status.err-text { color: var(--pink); }
+@media (max-width: 520px) { .wallet-form { flex-direction: column; align-items: stretch; } .wallet-form input { flex: none; } }
 .hist-ctl input[type=range] { width: 110px; }
 .hist-ctl b { min-width: 2.6em; margin-left: 0; font-size: 16px; }
 .hist-ctl:has(input:disabled) { opacity: 0.5; }
@@ -195,12 +208,6 @@ code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-siz
 .lineup-swaps em { font-style: normal; font-weight: 700; color: #5CF08A; }
 
 /* my cards dialog */
-.wallet-form { margin: 0 0 14px; padding: 12px; border: 1px solid var(--line); background: rgba(1, 14, 31, 0.5); }
-.wallet-form label { font: 700 14px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cyan); }
-.wallet-form div { display: flex; gap: 8px; align-items: center; }
-.wallet-form .cards-filter { flex: 1 1 auto; min-width: 0; }
-.wallet-form .btn { flex: none; }
-.wallet-form p { margin: 0; font-size: 13px; }
 .modal-narrow { width: min(560px, calc(100vw - 24px)); }
 .modal-share { width: min(780px, calc(100vw - 24px)); }
 .cards-filter, .cards-row select {
