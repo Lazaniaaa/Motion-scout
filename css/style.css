@@ -1583,3 +1583,35 @@ body.memes-seen .nav-dot { display: none; }
 .lineup-tiers li.is-in { border-color: rgba(139, 227, 139, 0.55); }
 .lineup-tiers li.is-in .lt-me { color: #8BE38B; }
 .lineup-pack b { color: var(--text); }
+
+/* ---------- leaderboard: Global / Tournament / Lineups ---------- */
+.board-switch { margin-bottom: 14px; }
+#board-tour .lk-bar { flex-wrap: nowrap; }
+.lk-bar .tb-when { flex: none; text-align: right; line-height: 1.5; }
+.tb-row {
+  width: 100%; display: grid; grid-template-columns: 44px minmax(180px, 2fr) minmax(220px, 2.2fr) 70px 80px; align-items: center; gap: 12px;
+  padding: 8px 6px; text-align: left; color: inherit; font: inherit; background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.tb-row:not(.tb-th):hover { background: var(--cyan-soft); }
+.tb-th { cursor: default; border-top: 0; color: var(--muted); font: 700 12px/1 var(--f-cond); letter-spacing: 0.12em; text-transform: uppercase; }
+.tb-top { color: #FFC857; }
+.tb-pts { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 10px; }
+.tb-pts b { font: 400 22px/1 var(--f-head); color: var(--cyan); }
+.tb-net { min-width: 0; }
+.tb-net .lk-track { display: flex; }
+.tb-net .lk-track i { position: static; height: 100%; flex: none; }
+.tb-net small { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 5px; font-size: 12px; line-height: 1.2; }
+.tb-find { width: 100%; max-width: 420px; margin: 0 0 10px; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
+@media (max-width: 720px) {
+  .board-switch .seg { display: flex; }
+  .board-switch .seg-btn { flex: 1; padding: 10px 6px; }
+  #board-tour .lk-bar { flex-wrap: wrap; }
+  .lk-bar .tb-when { text-align: left; }
+  .tb-th { display: none; }
+  .tb-row { grid-template-columns: 34px repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+  .tb-row .lk-c-name { grid-column: 2 / -1; }
+  .tb-row .tb-pts { grid-column: 2 / -1; }
+  .tb-c { font-size: 13px; }
+  .tb-c::before { content: attr(data-l) ' '; color: var(--muted); }
+  .tb-pts + .tb-c { grid-column: 2; }
+}

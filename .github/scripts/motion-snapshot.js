@@ -6,7 +6,7 @@
  * <out>/scores/YYYY-MM.csv      the global creator leaderboard (7-day score, stars), one block per asOf
  * <out>/stars/YYYY-MM.jsonl     every creator's stars (Motion updates them every 30 min), one line per asOf, ids cut to 8 characters
  * <out>/metrics/YYYY-MM-DD.json each creator's 3-day X / YouTube / Instagram / TikTok sums (daily at 00:00 UTC)
- * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard + entrant count, one line per asOf
+ * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard, lineup scores (by wallet) and entrant count, one line per asOf
  * <out>/market/sales.csv        every card sale on the Marketplace (via api/sales.js), each once
  * <out>/market/floors-YYYY-MM.csv each card's cheapest listing, at most every 2 hours
  * <out>/state.json              what was already saved
@@ -38,7 +38,7 @@ async function allPages(url) { // Motion's paged lists: { results, pagination: {
     const j = await getJson(url + (url.includes('?') ? '&' : '?') + 'limit=100&offset=' + offset);
     if (!first) first = j;
     (j.results || []).forEach((r) => rows.push(r));
-    offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+    offset = j.nextOffset != null ? j.nextOffset : j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
   }
   return { head: first || {}, rows };
 }
@@ -120,8 +120,11 @@ async function main() {
     const key = lb.head.asOf || 'entrants@' + new Date().toISOString().slice(0, 13); // before scoring starts: hourly entrant counts
     const seen = state.tournaments[t.tournamentId] = state.tournaments[t.tournamentId] || [];
     if (seen.includes(key)) continue;
+    const users = lb.head.asOf ? await allPages(API + '/tournaments/' + t.tournamentId + '/user-leaderboard') : { rows: [] };
+    const lineups = {};
+    users.rows.forEach((u) => { lineups[String(u.walletAddress).toLowerCase()] = u.lineupFinalScore; });
     const line = { savedAt: new Date().toISOString(), asOf: lb.head.asOf || null, status: lb.head.calculationStatus || null, mode: lb.head.calculationMode || null,
-      scoringVersion: lb.head.scoringVersion || null, analyticsVersion: lb.head.analyticsVersion || null, entrants, results: lb.rows };
+      scoringVersion: lb.head.scoringVersion || null, analyticsVersion: lb.head.analyticsVersion || null, entrants, results: lb.rows, lineups };
     fs.appendFileSync(file('tournaments', t.tournamentId.slice(0, 10) + '.jsonl'), JSON.stringify(line) + '\n');
     state.tournaments[t.tournamentId] = seen.concat(key).slice(-500);
     did.push('tournament ' + t.tournamentId.slice(0, 10) + ' ' + key + ' (' + lb.rows.length + ')');

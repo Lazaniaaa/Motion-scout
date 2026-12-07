@@ -283,6 +283,9 @@
   }
   function topBlock(t) {
     if (!t.top || !t.top.length) return '';
+    // once Motion scores the lineups, the estimate would only contradict the real order
+    if (t.livePoints) return '<div class="card-cut lk-block lk-top"><div class="lk-bar"><div><h3>Lineup leaderboard</h3><p class="muted">Every lineup with its real tournament score, deck and prize.</p></div>' +
+      '<button type="button" class="status-refresh" data-lk-live="">See all lineups →</button></div></div>';
     var names = {};
     (data.creators || []).forEach(function (c) { names[c.id] = c; });
     var paid = t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0;
@@ -347,8 +350,9 @@
 
   /* ---------- events ---------- */
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top],[data-lk-deck],[data-pk-id]');
+    var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top],[data-lk-live],[data-lk-deck],[data-pk-id]');
     if (!t || !$('locks') || !$('locks').contains(t)) return;
+    if (t.hasAttribute('data-lk-live')) { if (MS.tournament) MS.tournament.show('lineups'); location.hash = '#leaderboard'; return; }
     if (t.hasAttribute('data-lk-top')) { topAll = !topAll; render(); return; }
     if (t.hasAttribute('data-pk-id')) { if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id')); return; } // a card in an open deck
     if (t.hasAttribute('data-lk-deck')) {

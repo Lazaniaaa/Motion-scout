@@ -129,14 +129,10 @@ function prizesOf(t) {
   return rows.length ? rows : null;
 }
 
-// one row of Motion's tournament leaderboard -> its Lineup Score (the field name isn't documented yet)
+// one row of Motion's tournament leaderboard -> its Lineup Score
 function lineupScore(r) {
-  if (!r) return null;
-  for (const k of ['lineupScore', 'totalScore', 'score', 'points', 'totalPoints']) {
-    const v = r[k] != null && r[k] !== '' ? Number(r[k]) : NaN;
-    if (Number.isFinite(v)) return v;
-  }
-  return null;
+  const v = r && r.lineupFinalScore != null ? Number(r.lineupFinalScore) : NaN;
+  return Number.isFinite(v) ? v : null;
 }
 
 async function pool(items, size, fn) {
@@ -379,7 +375,8 @@ async function build(opts) {
         (j.results || []).forEach((r) => { const v = lineupScore(r); if (v != null) scores.push(v); });
         offset = j.nextOffset != null ? j.nextOffset : j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
       }
-      T.livePoints = scores.length ? Object.assign(spread(scores), { status: calc, asOf, top: scores.slice().sort((a, b) => b - a).slice(0, 200) }) : null;
+      // every score is 0 until Motion's first count, about 4 hours after the start
+      T.livePoints = scores.some((v) => v > 0) ? Object.assign(spread(scores), { status: calc, asOf, top: scores.slice().sort((a, b) => b - a).slice(0, 200) }) : null;
     } catch (e) { T.livePoints = null; }
   });
 
@@ -418,4 +415,4 @@ module.exports = async function (req, res) {
   }
 };
 module.exports._test = { keccak256, tokenIdFor, talentHash, uuidOf, build };
-module.exports.shared = { tokenIdFor, talentHash, talents, RARITY }; // used by api/sales.js
+module.exports.shared = { tokenIdFor, talentHash, talents, RARITY, getJson, prizesOf }; // used by api/sales.js and api/tournament.js

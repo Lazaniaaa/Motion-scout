@@ -227,16 +227,22 @@
   // the picture itself. On the band: the creator's stars. In the empty bottom panel: rank move, rank and socials read.
   // If the picture can't load, a plain card with the face. c: { id, rarity 1-4, name?, stars?, n? }
   var BOOST = [1, 1.5, 2, 2.5];
+  // c.live: the card's points, rank and move in a tournament, shown instead of the global ones
   function bigCard(c) {
     var r = RAR[c.rarity - 1], live = MS.creatorById ? MS.creatorById(c.id) : null;
     var name = c.name || (live && live.name) || '', stars = live && live.stars || c.stars;
     var src = CARD_URL + '?id=' + encodeURIComponent(c.id) + '&r=' + c.rarity + '&w=384';
     var pts = live && live.score != null ? Math.round(live.score * BOOST[c.rarity - 1]) : null;
     var move = live && live.delta != null ? (live.delta > 0 ? '▲' + live.delta : live.delta < 0 ? '▼' + -live.delta : '=') : '---';
+    var place = live ? live.position : null;
+    if (c.live) {
+      pts = Math.round(c.live.points || 0); place = c.live.rank;
+      move = c.live.delta == null ? '---' : c.live.delta > 0 ? '▲' + c.live.delta : c.live.delta < 0 ? '▼' + -c.live.delta : '=';
+    }
     var socials = live && live.coverage != null ? Math.round(live.coverage * 4) + '/4' : '---';
     var face = MS.pfp ? MS.pfp(c.id) : '';
     var label = name + ', ' + r + ' card' + (pts != null ? ', ' + pts + ' points' : '') + (stars ? ', ' + stars + ' stars' : '') +
-      (live ? ', rank ' + live.position : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
+      (place ? ', rank ' + place : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
     var stat = function (v, k, cls) { return '<span class="' + (cls || '') + '"><b>' + v + '</b><small>' + k + '</small></span>'; };
     return '<button type="button" class="pk-card pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" aria-label="' + esc(label + '. Open the creator') + '">' +
       '<span class="pk-card-art"><img src="' + src + '" alt="" loading="lazy" width="1000" height="1400" onerror="this.parentNode.parentNode.classList.add(\'pk-card-noart\');this.remove()"></span>' +
@@ -245,7 +251,7 @@
       (pts != null ? '<span class="pk-card-pts" aria-hidden="true"><i style="background-image:url(\'' + src + '\')"></i><b>' + pts + '</b></span>' : '') +
       (stars ? '<span class="pk-card-stars" aria-hidden="true">' + new Array(stars + 1).join('★') + '</span>' : '') +
       '<span class="pk-card-stats" aria-hidden="true">' +
-        stat(move, 'Move', move.charAt(0) === '▲' ? 'up' : move.charAt(0) === '▼' ? 'down' : '') + stat(live ? live.position : '---', 'Rank') + stat(socials, 'Socials') +
+        stat(move, 'Move', move.charAt(0) === '▲' ? 'up' : move.charAt(0) === '▼' ? 'down' : '') + stat(place || '---', 'Rank') + stat(socials, 'Socials') +
       '</span>' +
       (c.n > 1 ? '<span class="pk-card-n" aria-hidden="true">×' + c.n + '</span>' : '') +
     '</button>';

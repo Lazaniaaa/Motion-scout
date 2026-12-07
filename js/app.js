@@ -354,7 +354,7 @@
       ? '<div class="err">Couldn’t load Motion’s official leaderboard (' + esc(state.officialError) + '). Try again in a minute.</div>' : '';
     var has = !!state.board;
     ['lineup-section', 'ranking-section'].forEach(function (id) { $(id).hidden = !has && !!state.officialError; });
-    if (has) { renderLineup(); renderMyLineup(); renderMovers(); renderRanking(); }
+    if (has) { renderLineup(); renderMyLineup(); renderMovers(); renderRanking(); if (MS.tournament) MS.tournament.redraw(); }
     if (document.body.getAttribute('data-tab') === 'insights') renderInsights();
     if (document.body.getAttribute('data-tab') === 'map') renderMap();
     if (has && detailKey && $('detail').open) { // stats or history arrived
@@ -1801,6 +1801,7 @@
     if (tab === 'insights') { loadMemes(); renderInsights(); if (MS.packs) MS.packs.show(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
+    if (tab === 'leaderboard' && MS.tournament) MS.tournament.show();
   }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
