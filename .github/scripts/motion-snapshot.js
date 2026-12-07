@@ -1,13 +1,14 @@
 /* Saves Motion's public creator analytics so we keep a history (Motion's API only shows "now").
- * Run by .github/workflows/motion-snapshot.yml every 2 hours; writes into the motion-log branch.
+ * Run by .github/workflows/motion-snapshot.yml twice an hour (GitHub skips many runs); writes into the motion-log branch.
  *
  *   node .github/scripts/motion-snapshot.js <out dir>
  *
  * <out>/scores/YYYY-MM.csv      the global creator leaderboard (7-day score, stars), one block per asOf
+ * <out>/stars/YYYY-MM.jsonl     every creator's stars (Motion updates them every 30 min), one line per asOf, ids cut to 8 characters
  * <out>/metrics/YYYY-MM-DD.json each creator's 3-day X / YouTube / Instagram / TikTok sums (daily at 00:00 UTC)
  * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard + entrant count, one line per asOf
  * <out>/market/sales.csv        every card sale on the Marketplace (via api/sales.js), each once
- * <out>/market/floors-YYYY-MM.csv each card's cheapest listing at every run
+ * <out>/market/floors-YYYY-MM.csv each card's cheapest listing, at most every 2 hours
  * <out>/state.json              what was already saved
  * All sources are public and need no key: https://motion.game/api
  */
@@ -67,6 +68,18 @@ async function main() {
     did.push('scores ' + asOf + ' (' + glob.rows.length + ')');
   }
 
+  // 1b. stars: recalculated every 30 minutes, apart from the scores
+  try {
+    const s = await require('../../api/_stars.js').read(glob.rows.map((r) => r.talentId).filter(Boolean));
+    if (s.asOf && s.asOf !== state.starsAsOf) {
+      const by = {};
+      Object.keys(s.by).forEach((id) => { by[id.slice(0, 8)] = s.by[id]; });
+      fs.appendFileSync(file('stars', s.asOf.slice(0, 7) + '.jsonl'), JSON.stringify({ asOf: s.asOf, stars: by }) + '\n');
+      state.starsAsOf = s.asOf;
+      did.push('stars ' + s.asOf + ' (' + Object.keys(by).length + ')');
+    }
+  } catch (e) { console.error('stars skipped:', e.message || e); }
+
   // 2. per-creator platform metrics (3-day rolling sums, updated once a day)
   const ids = glob.rows.map((r) => r.talentId).filter(Boolean);
   if (ids.length) {
@@ -115,7 +128,7 @@ async function main() {
   }
 
   // 4. Marketplace: every card sale (kept once, by activity id) and each card's floor at this run
-  try {
+  if (!(Date.now() - Date.parse(state.marketAt) < 115 * 60e3)) try {
     const market = await require('../../api/sales.js')._test.build();
     const salesFile = file('market', 'sales.csv');
     const have = new Set();
@@ -133,6 +146,7 @@ async function main() {
       fs.appendFileSync(f, head + market.floors.map((x) => [at, x.token, x.id, x.name, x.rarity, x.version, x.price, x.listed, x.official].map(csv).join(',')).join('\n') + '\n');
       did.push('floors ' + market.floors.length);
     }
+    state.marketAt = new Date().toISOString();
   } catch (e) { console.error('marketplace skipped:', e.message || e); } // the creator data above still gets saved
 
   state.lastRun = new Date().toISOString();

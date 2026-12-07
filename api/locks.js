@@ -216,6 +216,7 @@ async function talents() { // Motion's global creator leaderboard: ids, names, s
     (j.results || []).forEach((r) => rows.push(r));
     offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
   }
+  await require('./_stars.js').freshen(rows); // the list's own stars can be 4 hours old
   return rows;
 }
 

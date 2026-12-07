@@ -1,9 +1,9 @@
-# Saves Motion's public creator analytics every 2 hours into the motion-log branch
+# Saves Motion's public creator analytics twice an hour into the motion-log branch
 # (Motion's API only shows the latest numbers, so this keeps the history for forecasts).
 name: Motion snapshot
 on:
   schedule:
-    - cron: '20 */2 * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 permissions:
   contents: write

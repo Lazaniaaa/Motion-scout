@@ -25,10 +25,11 @@ module.exports = async function (req, res) {
       offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
     }
     if (!rows.length) throw new Error('empty');
+    const starsAsOf = await require('./_stars.js').freshen(rows); // the list's own stars can be 4 hours old
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json({
-      asOf: first.asOf || null, windowSize: first.windowSize || null,
+      asOf: first.asOf || null, starsAsOf: starsAsOf || first.asOf || null, windowSize: first.windowSize || null,
       rows: rows.map((r) => ({ id: r.talentId, name: r.talentName, rank: r.rank, delta: r.rankDelta, score: r.score, stars: r.starScore, coverage: r.coverageScore }))
     });
   } catch (e) {
