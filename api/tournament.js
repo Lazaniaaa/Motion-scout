@@ -72,7 +72,7 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=600, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');

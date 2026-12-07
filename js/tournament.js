@@ -6,13 +6,13 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/tournament' : 'https://motion-scout.vercel.app/api/tournament';
-  var REFRESH = 120000, STEP = 50, LS = 'motionScout.board.v1';
+  var REFRESH = 60000, STEP = 50, LS = 'motionScout.board.v1';
   var BOARDS = [['global', 'Global'], ['tournament', 'Tournament'], ['lineups', 'Lineups']];
   var RAR = ['common', 'rare', 'epic', 'legendary'], RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857'];
   var NETS = [['X', '#D6E0F0'], ['YT', '#FF6B6B'], ['IG', '#C9A3FF'], ['TT', '#7AFDFD']]; // the order of a creator's `by`
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
-  var data = null, error = null, loading = false, loadedAt = 0, shown = STEP, open = {}, find = '';
+  var data = null, error = null, loading = false, loadedAt = 0, staleTries = 0, shown = STEP, open = {}, find = '';
   var asked = (location.search.match(/[?&]board=([a-z]+)/) || [])[1], board = 'global';
   try { board = localStorage.getItem(LS) || board; } catch (e) {}
   if (asked) board = asked;
@@ -35,14 +35,20 @@
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
+    var stale = false;
     fetch(URL, { cache: 'no-store' }).then(function (r) {
+      stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.creators) || !Array.isArray(j.lineups)) throw new Error('unexpected answer');
       // never step back to an older count of the same tournament
       if (!(data && data.tournament && j.tournament && data.tournament.id === j.tournament.id && (j.asOf || '') < (data.asOf || ''))) data = j;
       error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () { loading = false; draw(); });
+    }).catch(function (e) { error = e.message || String(e); }).then(function () {
+      loading = false; draw();
+      staleTries = stale ? staleTries + 1 : 0;
+      if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 4000); // fetch the new copy instead of waiting for the next refresh
+    });
   }
 
   function drawSwitch() {
