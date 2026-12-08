@@ -1615,3 +1615,18 @@ body.memes-seen .nav-dot { display: none; }
   .tb-c::before { content: attr(data-l) ' '; color: var(--muted); }
   .tb-pts + .tb-c { grid-column: 2; }
 }
+
+/* place changes and the top 10 chart on the tournament boards */
+.tb-move { display: block; margin-top: 4px; font: 700 13px/1 var(--f-cond); }
+.tb-since { margin: 0 0 6px; font-size: 13px; }
+.tb-race { margin: 4px 0 18px; }
+.tb-race h4 { margin: 0 0 8px; font: 700 15px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.tb-line .ch-line { stroke-width: 2; opacity: 0.6; }
+.tb-line text { fill: var(--text); font: 600 15px var(--f-cond); }
+.tb-lead .ch-line { stroke: var(--cyan); stroke-width: 3; opacity: 1; }
+.tb-lead .ch-dot { stroke: var(--cyan); }
+.tb-line:hover .ch-line { stroke: var(--pink); stroke-width: 4; opacity: 1; }
+.tb-line:hover .ch-dot { stroke: var(--pink); }
+@media (max-width: 720px) { .tb-race .ch-ax, .tb-line text { font-size: 20px; } }
+.tb-move.pos { color: #5CF08A; }
+.tb-move.neg { color: var(--pink); }

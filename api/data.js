@@ -1,4 +1,4 @@
-/* Vercel function: a cached copy of the Apps Script data (GET /api/data?mode=scores|history).
+/* Vercel function: a cached copy of the Apps Script data (GET /api/data?mode=scores|history|tournament).
  * The Apps Script Web App answers slowly (1–2 s) and only a few requests at a time, so Vercel's CDN keeps the
  * answer for a few minutes and every visitor gets that copy. Google sees about one request per mode every few minutes.
  * Only reads go through here; feedback, memes and likes still go straight to Apps Script.
@@ -6,7 +6,7 @@
 'use strict';
 
 const UPSTREAM = 'https://script.google.com/macros/s/AKfycbx8DoQw-yWY3wmGXbXNDd0NSfNaZLTVdoqDrvbF3dJ--ydsfumsfH1MyJ4W6h6pXiki_g/exec';
-const FRESH = { scores: 300, history: 300 }; // seconds the CDN serves a copy before asking Google again
+const FRESH = { scores: 300, history: 300, tournament: 60 }; // seconds the CDN serves a copy before asking Google again
 
 module.exports = async function (req, res) {
   const mode = String((req.query && req.query.mode) || '');

@@ -1,4 +1,5 @@
 /* Leaderboard tab: the Global / Tournament / Lineups switch and the two tournament boards (data: /api/tournament).
+ * Place changes and the top 10 chart come from the updates saved so far (/api/data?mode=tournament); without them the boards still work.
  * The global board itself is drawn by js/app.js. ?board=tournament or ?board=lineups opens on that board.
  */
 (function () {
@@ -6,12 +7,14 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/tournament' : 'https://motion-scout.vercel.app/api/tournament';
+  var HISTORY = URL.replace('/api/tournament', '/api/data?mode=tournament');
   var REFRESH = 60000, STEP = 50, LS = 'motionScout.board.v1';
   var BOARDS = [['global', 'Global'], ['tournament', 'Tournament'], ['lineups', 'Lineups']];
   var RAR = ['common', 'rare', 'epic', 'legendary'], RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857'];
   var NETS = [['X', '#D6E0F0'], ['YT', '#FF6B6B'], ['IG', '#C9A3FF'], ['TT', '#7AFDFD']]; // the order of a creator's `by`
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
+  var hist = null, histFor = '', histAt = 0, histBusy = false; // the saved updates, and the scores they were asked for
   var data = null, error = null, loading = false, loadedAt = 0, staleTries = 0, shown = STEP, open = {}, find = '';
   var asked = (location.search.match(/[?&]board=([a-z]+)/) || [])[1], board = 'global';
   try { board = localStorage.getItem(LS) || board; } catch (e) {}
@@ -45,10 +48,41 @@
       if (!(data && data.tournament && j.tournament && data.tournament.id === j.tournament.id && (j.asOf || '') < (data.asOf || ''))) data = j;
       error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
-      loading = false; draw();
+      loading = false; draw(); loadHistory();
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 4000); // fetch the new copy instead of waiting for the next refresh
     });
+  }
+
+  // asked again when Motion publishes new scores, and every 5 minutes while the update before them is missing
+  function loadHistory() {
+    if (!data || !data.scored || histBusy || (histFor === data.asOf && (before() || Date.now() - histAt < 290000)) || Date.now() - histAt < 50000) return;
+    histBusy = true; histAt = Date.now();
+    var asked = data.asOf;
+    fetch(HISTORY, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json().then(function (j) {
+      if (!j || !Array.isArray(j.updates)) throw new Error('unexpected answer');
+      // an old CDN copy can miss the latest updates: keep what we have and ask again on the next refresh
+      if (!hist || hist.tournament !== j.tournament || j.updates.length >= hist.updates.length) hist = j;
+      if (r.headers.get('x-vercel-cache') !== 'STALE') histFor = asked;
+      draw();
+    }); }).catch(function () { histFor = asked; }).then(function () { histBusy = false; });
+  }
+  // the saved updates of this tournament from before the scores on screen
+  function past() { return hist && data && data.tournament && data.tournament.id.slice(0, 10) === hist.tournament ? hist.updates.filter(function (u) { return u.asOf < data.asOf; }) : []; }
+  function before() { var p = past(); return p.length ? p[p.length - 1] : null; }
+  // places by score. Creators: a tie skips places (1, 1, 3). Lineups (dense): Motion counts a tie as one place (1, 1, 2)
+  function placesOf(scores, dense) {
+    var out = {}, place = 0, last = null;
+    Object.keys(scores).sort(function (a, b) { return scores[b] - scores[a]; }).forEach(function (k, i) {
+      if (scores[k] !== last) { place = dense ? place + 1 : i + 1; last = scores[k]; }
+      out[k] = place;
+    });
+    return out;
+  }
+  function move(was, now) {
+    if (!was || !now) return '<span class="tb-move muted">—</span>';
+    var d = was - now;
+    return d ? '<span class="tb-move ' + (d > 0 ? 'pos' : 'neg') + '">' + (d > 0 ? '▲' : '▼') + Math.abs(d) + '<span class="sr-only"> since the last update, was #' + was + '</span></span>' : '<span class="tb-move muted" title="Same place as before">=</span>';
   }
 
   function drawSwitch() {
@@ -82,6 +116,37 @@
       '<small>' + (NETS.map(function (x, i) { return by[i] >= 0.5 ? '<span style="color:' + x[1] + '">' + x[0] + ' ' + n(by[i]) + '</span>' : ''; }).join('') || '<span class="muted">no points yet</span>') + '</small></span>';
   }
 
+  /* ---------- the top 10, update by update ---------- */
+  function raceChart(list) {
+    var ups = past(), TOP = 10;
+    if (!ups.length || !MS.chartWrap) return '';
+    var cols = ups.map(function (u) { return { t: u.asOf, at: placesOf(u.creators) }; }), now = {};
+    list.forEach(function (c) { now[c.id.slice(0, 8)] = c.rank; });
+    cols.push({ t: data.asOf, at: now });
+    var narrow = window.innerWidth < 700, W = narrow ? 560 : 1100, H = narrow ? 430 : 360, L = narrow ? 50 : 44, R = narrow ? 190 : 190, T = 20, B = 34;
+    var t0 = Date.parse(cols[0].t), t1 = Date.parse(data.asOf);
+    var X = function (t) { return +(L + (Date.parse(t) - t0) / (t1 - t0) * (W - L - R)).toFixed(1); };
+    var Y = function (p) { return +(T + (Math.min(p, TOP + 1) - 1) / TOP * (H - T - B)).toFixed(1); }; // everyone lower sits on the bottom line
+    var top = list.filter(function (c) { return c.rank <= TOP; }).slice(0, TOP), grid = '';
+    for (var p = 1; p <= TOP + 1; p++) grid += '<line class="ch-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(p) + '" y2="' + Y(p) + '"/><text class="ch-ax" x="' + (L - 10) + '" y="' + (Y(p) + 5) + '" text-anchor="end">' + (p > TOP ? TOP + 1 + '+' : p) + '</text>';
+    var lines = top.map(function (c) {
+      var k = c.id.slice(0, 8), seen = cols.filter(function (u) { return u.at[k]; });
+      return '<g class="tb-line' + (c.rank <= 3 ? ' tb-lead' : '') + '"><path class="ch-line" d="' + seen.map(function (u, i) { return (i && Math.min(u.at[k], seen[i - 1].at[k]) <= TOP ? 'L' : 'M') + X(u.t) + ' ' + Y(u.at[k]); }).join(' ') + '"/>' +
+        seen.filter(function (u) { return u.at[k] <= TOP; }).map(function (u) { return '<circle class="ch-dot" cx="' + X(u.t) + '" cy="' + Y(u.at[k]) + '" r="4"/>'; }).join('') +
+        '<text x="' + (W - R + 14) + '" y="' + (Y(c.rank) + 5) + '">' + esc(nameOf(c)) + '</text></g>';
+    }).join('');
+    var names = {};
+    list.forEach(function (c) { names[c.id.slice(0, 8)] = nameOf(c); });
+    var tips = cols.map(function (u) {
+      var first = Object.keys(u.at).filter(function (k) { return u.at[k] <= TOP; }).sort(function (a, b) { return u.at[a] - u.at[b]; }).slice(0, TOP);
+      return [X(u.t), T, '<small>' + esc(when(u.t)) + '</small>' + first.map(function (k) { return '<span>' + u.at[k] + ' · ' + esc(names[k] || '?') + '</span>'; }).join('')];
+    });
+    return '<div class="tb-race"><h4>How the top 10 got here</h4>' + MS.chartWrap(tips, W,
+      '<svg class="rank-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Places of the current top 10 creators over ' + cols.length + ' score updates">' + grid +
+      '<line class="ch-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '"/>' + lines +
+      '<text class="ch-ax" x="' + L + '" y="' + (H - 8) + '">' + esc(when(cols[0].t)) + '</text><text class="ch-ax" x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end">' + esc(when(data.asOf)) + '</text></svg>') + '</div>';
+  }
+
   /* ---------- creators by tournament points ---------- */
   // a network that has given points to almost nobody: Motion's early counts can miss one
   function thinNote(list) {
@@ -90,12 +155,13 @@
   }
   function creatorsBoard() {
     var list = data.creators.filter(function (c) { return c.rank; }).sort(function (a, b) { return a.rank - b.rank; });
-    var best = list.length ? list[0].score : 0, total = data.lineups.length;
-    return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000. The bar shows which network the points come from.') + (running() ? thinNote(list) : '') +
+    var best = list.length ? list[0].score : 0, total = data.lineups.length, prev = before(), was = prev ? placesOf(prev.creators) : {};
+    return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000. The bar shows which network the points come from.') + (running() ? thinNote(list) : '') + raceChart(list) +
+      (prev ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') +
       '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
       list.map(function (c) {
         var g = MS.creatorById ? MS.creatorById(c.id) : null;
-        return '<button type="button" class="tb-row" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + '</span>' +
+        return '<button type="button" class="tb-row" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
           '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b>' + (g && g.stars ? '<span class="lk-stars">' + g.stars + '★</span>' : '') + '</span></span>' +
           '<span class="tb-pts"><b>' + pts(c.score) + '</b>' + netBar(c, best) + '</span>' +
           '<span class="tb-c" data-l="Global">' + (g ? '#' + g.position : '—') + '</span>' +
@@ -108,12 +174,12 @@
     var p = (data.prizes || []).filter(function (x) { return place >= x.from && place <= x.to; })[0];
     return p ? [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ') : '';
   }
-  function lineupRow(l) {
+  function lineupRow(l, was) {
     var isOpen = !!open[l.wallet], panel = 'tb-deck-' + l.wallet, prize = prizeText(l.place);
     var cards = l.cards.slice().sort(function (a, b) { return b[2] - a[2]; });
     return '<li class="lk-titem' + (isOpen ? ' is-open' : '') + '"><div class="lk-trow' + (l.rank <= 3 ? ' lk-podium' : '') + '">' +
       '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(l.wallet) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + l.rank + '</span></button>' +
-      '<span class="lk-tplace">#' + l.rank + '</span>' +
+      '<span class="lk-tplace">#' + l.rank + (was ? move(was[l.wallet.slice(0, 10)], l.rank) : '') + '</span>' +
       '<span class="lk-twho" title="' + esc(l.wallet) + '">' + esc(shortWallet(l.wallet)) + '</span>' +
       '<span class="lk-tcards">' + cards.map(function (c) {
         var who = data.creators[c[0]];
@@ -128,9 +194,9 @@
       }).join('') + '</div>' : '') + '</li>';
   }
   function lineupsList() {
-    var q = find.trim().toLowerCase();
+    var q = find.trim().toLowerCase(), prev = before(), was = prev && Object.keys(prev.lineups || {}).length ? placesOf(prev.lineups, true) : null;
     var list = q ? data.lineups.filter(function (l) { return l.wallet.indexOf(q) >= 0; }) : data.lineups;
-    return (list.length ? '<ol class="lk-tlist">' + list.slice(0, shown).map(lineupRow).join('') + '</ol>' : '<p class="empty">No lineup from this wallet in the tournament.</p>') +
+    return (was ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') + (list.length ? '<ol class="lk-tlist">' + list.slice(0, shown).map(function (l) { return lineupRow(l, was); }).join('') + '</ol>' : '<p class="empty">No lineup from this wallet in the tournament.</p>') +
       (list.length > shown ? '<button type="button" class="link-btn lk-tmore" data-tb-more="">Show ' + Math.min(STEP, list.length - shown) + ' more of ' + n(list.length) + '</button>' : '');
   }
   function lineupsBoard() {
@@ -174,6 +240,8 @@
   });
   function live() { if (!document.hidden && visible()) load(); }
   setInterval(live, REFRESH);
+  var small = window.innerWidth < 700;
+  window.addEventListener('resize', function () { if (window.innerWidth < 700 !== small) { small = !small; if (data) draw(); } }); // the chart has a phone size
   document.addEventListener('visibilitychange', live);
 
   MS.tournament = {
