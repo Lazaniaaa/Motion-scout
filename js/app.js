@@ -509,6 +509,9 @@
       return;
     }
     if (lu.error) { $('lineup-body').innerHTML = '<div class="empty">' + esc(lu.error) + '</div>'; return; }
+    // the same deck at each creator's average score (see usualLevels), shown once every pick has one
+    var avg = lu.picks.every(function (p) { return p.c.usual != null; }) ? lu.picks.reduce(function (a, p) { return a + p.c.usual * (p.boost || 1); }, 0) : null;
+    var avgDiff = avg != null && lu.score > 0 ? Math.round((avg / lu.score - 1) * 100) : 0;
     $('lineup-body').innerHTML = (hw ? '<p class="lineup-warn lineup-hist"><span aria-hidden="true">ⓘ</span> ' + (hw === 100 ? 'Creators count at their <b>usual</b> score' : 'Creators count ' + (100 - hw) + '% by today’s score and ' + hw + '% by their <b>usual</b> one') + ', the average over the last ' + histDays() + ' days. ' +
       '<b>Risk</b> is marked from ' + RISK_FROM + ' points up: <b class="rk-low">low</b> = today’s score is their normal level, <b class="rk-mid">mid</b> = they reach it sometimes, <b class="rk-high">high</b> = a rare high for them. ' +
       'On ranks from 18 Nov to 6 Dec, low-risk creators lost 15% or more within a week about 1 time in 10, mid and high about 1 in 2. A short history, so a hint, not a forecast.</p>' :
@@ -522,12 +525,14 @@
           '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' +
             (p.rarity && (budget || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
           (budget ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
-          (hw && p.c.usual != null ? '<span class="lp-hist">' + (p.c.risk ? '<i class="rk rk-' + p.c.risk + '" title="At this level or higher ' + Math.round(p.c.share * 100) + '% of the last ' + histDays() + ' days">' + p.c.risk + ' risk</i>' : '') +
-            '<span>now ' + fInt(p.c.points) + ' · usual ' + fInt(p.c.usual) + '</span></span>' : '') +
+          (p.c.usual != null ? '<span class="lp-hist">' + (hw && p.c.risk ? '<i class="rk rk-' + p.c.risk + '" title="At this level or higher ' + Math.round(p.c.share * 100) + '% of the last ' + histDays() + ' days">' + p.c.risk + ' risk</i>' : '') +
+            '<span>now ' + fInt(p.c.points) + ' · avg ' + fInt(p.c.usual) + '</span></span>' : '') +
         '</button>';
       }).join('') + '</div>' +
       '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
-        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value' + (hw ? ' today' : '') + ' <b>' + fInt(lu.score) + '</b></span>' + (hw ? '<span>With history <b>' + fInt(lu.valued) + '</b></span>' : '') +
+        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value' + (avg != null ? ' now' : '') + ' <b>' + fInt(lu.score) + '</b></span>' +
+        (avg != null ? '<span title="The same deck at each creator’s average over the last ' + histDays() + ' days: every past rank counts as what that rank scores today">' + histDays() + '-day average <b>' + fInt(avg) + '</b>' + (avgDiff ? ' <small class="muted">' + (avgDiff > 0 ? '+' : '−') + Math.abs(avgDiff) + '%</small>' : '') + '</span>' : '') +
+        (hw && hw < 100 ? '<span>With history <b>' + fInt(lu.valued) + '</b></span>' : '') +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
       standingHtml(lu.score) +
       (!budget && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
@@ -535,6 +540,7 @@
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show with <b>Edit cards</b>. ' : '') +
       (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every minute; a listing can sell or change before you buy. ' : '') +
+      (avg != null ? 'The average is an estimate from saved ranks: every rank a creator held in the last ' + histDays() + ' days counts as what that rank scores today. If it’s well below the value now, the deck is riding a hot streak. ' : '') +
       'Rarity limits come from the tournament’s rules.</p>';
   }
 
