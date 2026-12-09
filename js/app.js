@@ -209,11 +209,12 @@
         }
         ((both[1] && both[1].rows) || []).forEach(function (r) { if (r && r.id) game[r.id] = r; });
         if (g !== gen.official) return;
-        var rows = (j && Array.isArray(j.rows) ? j.rows : []).filter(function (r) { return r && Number(r.position) > 0 && r.name; }).map(function (r) {
+        var place = function (r) { return Number(r.position || r.rank); }; // the leaderboard site said `position` until 9 Dec 2026, `rank` since
+        var rows = (j && Array.isArray(j.rows) ? j.rows : []).filter(function (r) { return r && place(r) > 0 && r.name; }).map(function (r) {
           var name = String(r.name), c = byName[name.toLowerCase()], gm = game[r.id] || {};
           var key = (c && (c.x || c.name) || name).toLowerCase();
           return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: c && c.x ? c.x : null,
-            position: gm.rank > 0 ? Math.round(Number(gm.rank)) : Math.round(Number(r.position)),
+            position: gm.rank > 0 ? Math.round(Number(gm.rank)) : Math.round(place(r)),
             delta: gm.rank > 0 && gm.delta != null && isFinite(Number(gm.delta)) ? Math.round(Number(gm.delta)) : Math.round(num(r.delta)),
             stars: pickNum(gm, ['stars'], 1, 8) || pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8),
             score: pickNum(gm, ['score'], 0, 1e9) != null ? pickNum(gm, ['score'], 0, 1e9) : pickNum(r, ['score', 'points', 'pts', 'fantasyPoints'], 0, 1e9),
