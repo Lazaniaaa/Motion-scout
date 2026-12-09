@@ -171,15 +171,16 @@
   function group(stars) { return stars >= 7 ? 2 : stars >= 4 ? 1 : 0; }
   function worthTables(until) { // the sales up to a moment ('' = all of them)
     if (worthCache[until]) return worthCache[until];
-    var last = {}, byGroup = {}, byRar = {};
+    var last = {}, byGroup = {}, byRar = {}, stars = {};
     (data.sales || []).forEach(function (s) { // newest first
-      if (!s.id || !s.rarity || s.official || !(s.price >= MIN[s.rarity]) || (until && s.t > until)) return;
+      if (s.id && s.stars && !stars[s.id]) stars[s.id] = s.stars; // the creator's latest stars, for when the leaderboard hasn't loaded
+      if (!s.id || !s.rarity || !(s.price >= MIN[s.rarity]) || (until && s.t > until)) return;
       var k = s.id + '|' + s.rarity;
       if (!last[k]) last[k] = s;
       if (s.stars) { var g = s.rarity + group(s.stars); (byGroup[g] = byGroup[g] || []).push(s.price); }
       (byRar[s.rarity] = byRar[s.rarity] || []).push(s.price);
     });
-    return (worthCache[until] = { last: last, byGroup: byGroup, byRar: byRar });
+    return (worthCache[until] = { last: last, byGroup: byGroup, byRar: byRar, stars: stars });
   }
   function estimate(t, rarity, stars) {
     var g = group(stars), own = t.byGroup[rarity + g] || [], all = t.byRar[rarity] || [];
@@ -195,7 +196,7 @@
     var listed = then ? then.floors[k] : (floorsOf(id)[rarity] || {}).price;
     if (listed > 0) return { price: listed, how: 'listing' };
     if (t.last[k]) return { price: t.last[k].price, how: 'sale', at: t.last[k].t };
-    var e = estimate(t, rarity, stars);
+    var e = estimate(t, rarity, stars || worthTables('').stars[id]);
     return e == null ? null : { price: e, how: 'estimate' };
   }
 
