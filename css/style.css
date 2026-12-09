@@ -1683,3 +1683,20 @@ body.memes-seen .nav-dot { display: none; }
   .tb-best-cards { grid-column: 1 / -1; grid-row: 2; }
   .tb-stars small { display: inline; margin-left: 4px; }
 }
+
+/* creator search with the site's own suggestion list */
+.cs { position: relative; max-width: 420px; margin: 0 0 12px; }
+.cs-input { width: 100%; padding: 10px 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
+.cs-input:focus { outline: none; border-color: var(--cyan); }
+.cs-input::placeholder { color: var(--muted); }
+.cs-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 330px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--navy-2); border: 1px solid var(--cyan); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55); }
+.cs-opt { display: flex; align-items: center; gap: 10px; padding: 7px 8px; cursor: pointer; }
+.cs-opt:hover, .cs-opt.active { background: var(--cyan-soft); }
+.cs-opt .ava { flex: none; }
+.cs-who { min-width: 0; }
+.cs-who b { display: block; font: 600 15px/1.2 var(--f-cond); color: #D6E0F0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-who small { display: block; font-size: 12px; color: var(--muted); }
+.cs-rank { margin-left: auto; font: 400 18px/1 var(--f-head); color: var(--muted); }
+.cs-opt.active .cs-rank { color: var(--cyan); }
+.cs-none { padding: 8px; font-size: 13px; color: var(--muted); }
+.tb-since .tb-stars small { display: inline; }

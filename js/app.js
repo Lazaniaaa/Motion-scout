@@ -1058,6 +1058,7 @@
     var list = state.board.list;
     var max = {};
     STAT_COLS.forEach(function (s) { max[s.key] = Math.max.apply(null, list.map(function (c) { return s.get(c) || 0; }).concat([0])); });
+    if (state.find) { var hit = {}; findCreators(state.find).forEach(function (c) { hit[c.key] = 1; }); list = list.filter(function (c) { return hit[c.key]; }); }
     var sorted = list.slice().sort(function (a, b) {
       var va = sortVal(a, state.sort.key), vb = sortVal(b, state.sort.key);
       if (va == null || vb == null) return (va == null) - (vb == null) || a.position - b.position;
@@ -1065,6 +1066,7 @@
       return d * state.sort.dir || a.position - b.position;
     });
     var noStats = state.metricsError ? 'Social stats unavailable right now' : 'Loading social stats…';
+    if (state.find && !sorted.length) { $('ranking').innerHTML = '<p class="empty">No creator matches “' + esc(state.find) + '”.</p>'; return; }
     $('ranking').innerHTML = sorted.map(function (c) {
       var subs = STAT_COLS.map(function (s) {
         var v = s.get(c), w = v != null && max[s.key] > 0 ? v / max[s.key] * 100 : 0;
@@ -1106,6 +1108,81 @@
       '<div class="card-cut how-card"><h3>Locks, packs and <em>prices</em></h3><p><b>Locks</b> and <b>Starter Pack</b> stats are read from the Fluent blockchain: the lineups players lock each week, and every pack opened since launch with the cards that came out. Floors and sales come from Motion’s Marketplace. All of it refreshes about once a minute.</p></div>' +
       '<div class="card-cut how-card how-wide"><h3>Game <em>rules</em></h3><p>From <a href="https://docs.motion.game" target="_blank" rel="noopener">docs.motion.game</a>: Motion scores creators on X, Instagram, TikTok and YouTube during each Monday-to-Friday tournament; the top creator gets 1,000 pts; stars (1–8) reflect each creator’s performance relative to others over the past 14 days and count toward each tournament’s star cap; Lineup Score = sum of each creator’s Motion Score × card boost; submitted lineups are ranked on the Tournament Leaderboard in Arena. Motion Scout is a community planning tool, not the game’s score.</p></div>';
   }
+
+  /* ---------- creator search: name or @handle, with the site's own suggestion list ---------- */
+  // boxes: <div class="cs" data-cs="name"><input class="cs-input"><ul class="cs-list"></ul></div>; MS.creatorSearch.on[name] = { query(q), pick(c) }
+  function normQ(s) { return String(s || '').toLowerCase().replace(/^\s*@+/, '').replace(/\s+/g, ' ').trim(); }
+  function findCreators(q) {
+    q = normQ(q);
+    if (!q || !state.board) return [];
+    var nq = q.replace(/ /g, '');
+    return state.board.list.map(function (c) {
+      var name = c.name.toLowerCase(), h = (c.handle || '').toLowerCase(), flat = name.replace(/\s+/g, '');
+      var s = name.indexOf(q) === 0 || h.indexOf(nq) === 0 ? 0 : name.split(/\s+/).some(function (w) { return w.indexOf(q) === 0; }) ? 1 : flat.indexOf(nq) >= 0 || h.indexOf(nq) >= 0 ? 2 : -1;
+      return { c: c, s: s };
+    }).filter(function (x) { return x.s >= 0; }).sort(function (a, b) { return a.s - b.s || a.c.position - b.c.position; }).map(function (x) { return x.c; });
+  }
+  var cs = MS.creatorSearch = MS.creatorSearch || { on: {} }; // js/tournament.js adds its board before this file loads
+  cs.ids = function (q) { return findCreators(q).map(function (c) { return c.id; }); };
+  cs.on.global = { query: function (q) { state.find = normQ(q); if (state.board) renderRanking(); } };
+  function csBox(input) { var w = input.closest('.cs'); return { wrap: w, list: w.querySelector('.cs-list'), on: cs.on[w.getAttribute('data-cs')] || {} }; }
+  function csClose(input) { var b = csBox(input); b.list.hidden = true; b.list.innerHTML = ''; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); }
+  function csShow(input) {
+    var b = csBox(input), q = normQ(input.value), hits = findCreators(q).slice(0, 6);
+    b.list.innerHTML = hits.map(function (c, i) {
+      return '<li role="option" id="' + b.list.id + '-' + i + '" class="cs-opt" data-cs-key="' + esc(c.key) + '" aria-selected="false">' + avatarHtml(c, 28) +
+        '<span class="cs-who"><b>' + esc(c.name) + '</b>' + (c.hasX ? '<small>@' + esc(c.handle) + '</small>' : '') + '</span><span class="cs-rank">' + esc(b.on.rank ? b.on.rank(c) : '#' + c.position) + '</span></li>';
+    }).join('') || (q ? '<li class="cs-none">No creator matches “' + esc(input.value.trim()) + '”</li>' : '');
+    b.list.hidden = !b.list.innerHTML;
+    input.setAttribute('aria-expanded', String(!b.list.hidden));
+    input.removeAttribute('aria-activedescendant');
+  }
+  function csMove(input, step) {
+    var opts = csBox(input).list.querySelectorAll('.cs-opt');
+    if (!opts.length) return;
+    var at = -1;
+    Array.prototype.forEach.call(opts, function (o, i) { if (o.classList.contains('active')) at = i; });
+    at = (at + step + opts.length) % opts.length;
+    Array.prototype.forEach.call(opts, function (o, i) { o.classList.toggle('active', i === at); o.setAttribute('aria-selected', String(i === at)); });
+    input.setAttribute('aria-activedescendant', opts[at].id);
+    opts[at].scrollIntoView({ block: 'nearest' });
+  }
+  function csPick(input, key) {
+    var c = state.board && state.board.list.filter(function (x) { return x.key === key; })[0], b = csBox(input);
+    if (!c) return;
+    input.value = c.name;
+    csClose(input);
+    if (b.on.query) b.on.query(c.name);
+    if (b.on.pick) b.on.pick(c); else openDetail(c.key);
+  }
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains('cs-input')) return;
+    var b = csBox(t);
+    if (b.on.query) b.on.query(t.value);
+    csShow(t);
+  });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains('cs-input')) return;
+    var b = csBox(t);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (b.list.hidden) csShow(t); csMove(t, e.key === 'ArrowDown' ? 1 : -1); }
+    else if (e.key === 'Enter') {
+      var o = b.list.querySelector('.cs-opt.active') || (!b.list.hidden && b.list.querySelectorAll('.cs-opt').length === 1 ? b.list.querySelector('.cs-opt') : null);
+      if (o) { e.preventDefault(); csPick(t, o.getAttribute('data-cs-key')); }
+    } else if (e.key === 'Escape') {
+      if (!b.list.hidden) { e.preventDefault(); e.stopPropagation(); csClose(t); }
+      else if (t.value) { e.preventDefault(); t.value = ''; if (b.on.query) b.on.query(''); }
+    }
+  });
+  document.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('.cs-list')) e.preventDefault(); }); // keep the focus in the box
+  document.addEventListener('click', function (e) {
+    var o = e.target.closest && e.target.closest('.cs-opt');
+    if (o) { csPick(o.closest('.cs').querySelector('.cs-input'), o.getAttribute('data-cs-key')); return; }
+    Array.prototype.forEach.call(document.querySelectorAll('.cs-input[aria-expanded="true"]'), function (i) { if (!i.closest('.cs').contains(e.target)) csClose(i); });
+  });
+  document.addEventListener('focusout', function (e) { var t = e.target; if (t.classList && t.classList.contains('cs-input')) setTimeout(function () { if (document.activeElement !== t) csClose(t); }, 150); });
+  document.addEventListener('focusin', function (e) { var t = e.target; if (t.classList && t.classList.contains('cs-input') && t.value) csShow(t); });
 
   /* ---------- detail modal ---------- */
   var detailKey = null;

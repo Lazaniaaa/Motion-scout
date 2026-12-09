@@ -14,6 +14,7 @@
   var NETS = [['X', '#D6E0F0'], ['YT', '#FF6B6B'], ['IG', '#C9A3FF'], ['TT', '#7AFDFD']]; // the order of a creator's `by`
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
+  var cfind = ''; // the creator search on the Creators board
   var pre = null, preFor = '', preAt = 0; // the listings saved just before this tournament's lock (/api/prelock)
   var hist = null, histFor = '', histAt = 0, histBusy = false; // the saved updates, and the scores they were asked for
   var SORTS = [['place', 'Place'], ['cheap', 'Cheapest'], ['value', 'Points per $'], ['dear', 'Most expensive']], sortBy = 'place', paidOnly = true; // paidOnly: the cost sorts start with the prize places only
@@ -169,9 +170,19 @@
     var best = list.length ? list[0].score : 0, total = data.lineups.length, prev = before(), was = prev ? placesOf(prev.creators) : {};
     return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000. The bar shows which network the points come from.') + (running() ? thinNote(list) : '') + raceChart(list) +
       bestDeck(list) +
-      (prev ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') +
-      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">Stars</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
-      list.map(function (c) {
+      '<div class="cs" data-cs="tour"><input type="text" class="cs-input" id="tb-cfind" placeholder="Find a creator: name or @handle" aria-label="Find a creator by name or X handle" autocomplete="off" spellcheck="false" maxlength="40" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tb-cfind-list" value="' + esc(cfind) + '"><ul class="cs-list" id="tb-cfind-list" role="listbox" aria-label="Matching creators" hidden></ul></div>' +
+      (pre && pre.stars ? '<p class="muted tb-since"><b>Stars at lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
+      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars at lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
+      '<div id="tb-crows">' + creatorRows(list, best, total, prev, was) + '</div></div>';
+  }
+  function creatorRows(list, best, total, prev, was) {
+    if (cfind) {
+      var hit = {}, q = cfind.toLowerCase().replace(/^@+/, '');
+      (MS.creatorSearch ? MS.creatorSearch.ids(cfind) : []).forEach(function (id) { hit[id] = 1; });
+      list = list.filter(function (c) { return hit[c.id] || nameOf(c).toLowerCase().indexOf(q) >= 0; });
+      if (!list.length) return '<p class="empty">No creator matches “' + esc(cfind) + '”.</p>';
+    }
+    return list.map(function (c) {
         var g = MS.creatorById ? MS.creatorById(c.id) : null;
         return '<button type="button" class="tb-row" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
           '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b></span></span>' +
@@ -179,8 +190,19 @@
           '<span class="tb-c tb-stars" data-l="Stars">' + starsCell(c, g) + '</span>' +
           '<span class="tb-c" data-l="Global">' + (g ? '#' + g.position : '—') + '</span>' +
           '<span class="tb-c" data-l="Picked by">' + (total ? Math.round(c.picks / total * 100) + '%' : '—') + '</span></button>';
-      }).join('') + '</div>';
+      }).join('');
   }
+
+  function creatorsUpdate() { // redraw only the rows of the Creators board
+    var list = data.creators.filter(function (c) { return c.rank; }).sort(function (a, b) { return a.rank - b.rank; });
+    var prev = before();
+    $('tb-crows').innerHTML = creatorRows(list, list.length ? list[0].score : 0, data.lineups.length, prev, prev ? placesOf(prev.creators) : {});
+    return true;
+  }
+  MS.creatorSearch = MS.creatorSearch || { on: {} }; // filled in by js/app.js, which loads later
+  MS.creatorSearch.on.tour = {
+    rank: function (c) { var x = data && data.creators.filter(function (t) { return t.id === c.id; })[0]; return x && x.rank ? '#' + x.rank : '—'; }, // their place in the tournament
+    query: function (q) { cfind = q.trim(); if (data && data.scored && $('tb-crows')) creatorsUpdate(); } };
 
   /* ---------- stars before the lock, and the best deck they allowed ---------- */
   var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }; // docs.motion.game
@@ -311,6 +333,7 @@
     drawSwitch();
     if (!visible()) return;
     var el = $('board-tour'), typing = document.activeElement && document.activeElement.id === 'tb-find';
+    if (document.activeElement && document.activeElement.id === 'tb-cfind' && data && data.scored && $('tb-crows')) { var ul = creatorsUpdate(); if (ul) return; } // keep the search box while it's in use
     if (typing && data && data.scored && $('tb-list')) { $('tb-list').innerHTML = lineupsList(); return; } // keep the field while it's in use
     if (!data) {
       el.innerHTML = error ? '<div class="err">Couldn’t load the tournament (' + esc(error) + '). <button type="button" class="link-btn" data-tb-retry="">Try again</button></div>' : '<div class="empty">Loading the tournament…</div>';
