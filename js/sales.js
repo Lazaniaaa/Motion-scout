@@ -51,7 +51,7 @@
       loading = false;
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
-      if (changed || prevErr !== error) { changed = false; floorBy = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
+      if (changed || prevErr !== error) { changed = false; floorBy = null; worthCache = null; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
 
@@ -158,7 +158,46 @@
 
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
 
+  /* What one card is worth, for pricing whole decks (js/tournament.js). In order:
+   *   sales     the median of its last 5 sales in the last 14 days
+   *   listing   no recent sale: its cheapest listing
+   *   estimate  neither: the median sale of cards of that rarity whose creators have about as many stars (1-3, 4-6, 7-8);
+   *             with under 3 such sales, every sale of that rarity scaled by how that star group's commons sell
+   * Sales under MIN don't count: near-zero "sales" are mostly cards moved between a player's own wallets. */
+  var MIN = { common: 4, rare: 8, epic: 30, legendary: 100 }, WINDOW = 14 * 864e5, LEG_X_EPIC = 3;
+  var worthCache = null;
+  function median(a) { a = a.slice().sort(function (x, y) { return x - y; }); var m = a.length >> 1; return a.length ? (a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2) : null; }
+  function group(stars) { return stars >= 7 ? 2 : stars >= 4 ? 1 : 0; }
+  function worthTables() {
+    if (worthCache) return worthCache;
+    var real = (data.sales || []).filter(function (s) { return s.id && s.rarity && !s.official && s.price >= MIN[s.rarity]; }); // newest first
+    var byCard = {}, byGroup = {}, byRar = {}, from = Date.now() - WINDOW;
+    real.forEach(function (s) {
+      if (Date.parse(s.t) >= from) { var k = s.id + '|' + s.rarity; (byCard[k] = byCard[k] || []).push(s.price); }
+      if (s.stars) { var g = s.rarity + group(s.stars); (byGroup[g] = byGroup[g] || []).push(s.price); }
+      (byRar[s.rarity] = byRar[s.rarity] || []).push(s.price);
+    });
+    return (worthCache = { byCard: byCard, byGroup: byGroup, byRar: byRar });
+  }
+  function estimate(rarity, stars) {
+    var t = worthCache, g = group(stars), own = t.byGroup[rarity + g] || [], all = t.byRar[rarity] || [];
+    if (own.length >= 3) return median(own);
+    if (!all.length) { var e = rarity === 'legendary' ? estimate('epic', stars) : null; return e == null ? null : e * LEG_X_EPIC; }
+    var commons = t.byGroup['common' + g] || [], allCommons = t.byRar.common || [];
+    return median(all) * (commons.length >= 3 && allCommons.length ? median(commons) / median(allCommons) : 1);
+  }
+  function worth(id, rarity, stars) {
+    if (!data) return null;
+    var t = worthTables(), s = t.byCard[id + '|' + rarity];
+    if (s && s.length) return { price: median(s.slice(0, 5)), how: 'sales', n: Math.min(5, s.length) };
+    var f = floorsOf(id)[rarity];
+    if (f && f.price > 0) return { price: f.price, how: 'listing' };
+    var e = estimate(rarity, stars);
+    return e == null ? null : { price: e, how: 'estimate' };
+  }
+
   MS.sales = {
+    worth: worth, // { price, how: 'sales' | 'listing' | 'estimate' } for one card, null before the prices load
     ready: function () { return !!(data && data.floors); },
     failed: function () { return !!error && !(data && data.floors); },
     floors: function (id) { return floorsOf(id); }, // { rarity: { price, listed, official } } for one creator

@@ -1630,3 +1630,16 @@ body.memes-seen .nav-dot { display: none; }
 @media (max-width: 720px) { .tb-race .ch-ax, .tb-line text { font-size: 20px; } }
 .tb-move.pos { color: #5CF08A; }
 .tb-move.neg { color: var(--pink); }
+
+/* lineups board: sort by deck cost */
+.tb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 10px; }
+.tb-tools .tb-find { margin: 0; flex: 1 1 260px; }
+.tb-cost { display: block; margin-top: 3px; font: 600 13px/1.2 var(--f-cond); color: var(--muted); white-space: nowrap; }
+.tb-cost b { color: var(--text); }
+@media (max-width: 720px) { .tb-tools .seg { display: flex; width: 100%; } .tb-tools .seg-btn { flex: 1; padding: 9px 4px; } }
+
+.pk-per { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pk-per b span { font: 700 13px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; }
+.pk-per-note { margin: -4px 0 10px; font-size: 13px; }
+@media (max-width: 720px) { .pk-per { grid-template-columns: 1fr; } }
+.lk-tpts .tb-cost b { font: inherit; color: var(--text); }

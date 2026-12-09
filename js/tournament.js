@@ -15,6 +15,7 @@
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
   var hist = null, histFor = '', histAt = 0, histBusy = false; // the saved updates, and the scores they were asked for
+  var SORTS = [['place', 'Place'], ['cheap', 'Cheapest'], ['value', 'Points per $'], ['dear', 'Most expensive']], sortBy = 'place', paidOnly = true; // paidOnly: the cost sorts start with the prize places only
   var data = null, error = null, loading = false, loadedAt = 0, staleTries = 0, shown = STEP, open = {}, find = '';
   var asked = (location.search.match(/[?&]board=([a-z]+)/) || [])[1], board = 'global';
   try { board = localStorage.getItem(LS) || board; } catch (e) {}
@@ -174,6 +175,27 @@
     var p = (data.prizes || []).filter(function (x) { return place >= x.from && place <= x.to; })[0];
     return p ? [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ') : '';
   }
+  /* ---------- what each deck would cost today ---------- */
+  // every card at MS.sales.worth (recent sales, else the cheapest listing, else an estimate); null until prices load
+  function deckCost(l) {
+    if (!MS.sales || !MS.sales.ready || !MS.sales.ready()) return null;
+    var total = 0, guessed = 0;
+    for (var i = 0; i < l.cards.length; i++) {
+      var c = l.cards[i], who = data.creators[c[0]], g = MS.creatorById ? MS.creatorById(who.id) : null;
+      var w = MS.sales.worth(who.id, RAR[c[1] - 1] || 'common', g && g.stars);
+      if (!w) return null;
+      total += w.price; if (w.how === 'estimate') guessed++;
+    }
+    return { usd: total, guessed: guessed };
+  }
+  function money(v) { return '$' + n(v); }
+  function costCell(l) {
+    var c = l.cost;
+    if (!c) return '';
+    return '<span class="tb-cost" title="' + esc(c.guessed ? c.guessed + ' of the cards have no recent sale or listing, so their price is estimated' : 'Each card at its recent sales or cheapest listing') + '">' + (c.guessed ? '≈' : '') + money(c.usd) +
+      (sortBy === 'value' && c.usd > 0 ? ' · <b>' + n(l.score / c.usd) + '</b> pts/$' : '') + '</span>';
+  }
+
   function lineupRow(l, was) {
     var isOpen = !!open[l.wallet], panel = 'tb-deck-' + l.wallet, prize = prizeText(l.place);
     var cards = l.cards.slice().sort(function (a, b) { return b[2] - a[2]; });
@@ -185,7 +207,7 @@
         var who = data.creators[c[0]];
         return '<span class="lk-tcard" style="--rc:' + (RAR_COLOR[c[1] - 1] || RAR_COLOR[0]) + '" title="' + esc(nameOf(who) + ' · ' + (RAR[c[1] - 1] || 'card') + ' · ' + pts(c[2]) + ' pts') + '">' + face(who.id, 30) + '</span>';
       }).join('') + '</span>' +
-      '<span class="lk-tpts"><b>' + pts(l.score) + '</b><small>pts</small></span>' +
+      '<span class="lk-tpts"><b>' + pts(l.score) + '</b><small>pts</small>' + costCell(l) + '</span>' +
       '<span class="lk-tprize">' + (prize ? esc(prize) : '<span class="muted">no prize</span>') + '</span>' +
       '<span class="pk-feed-arrow" aria-hidden="true">▾</span></div>' +
       (isOpen && MS.packs && MS.packs.card ? '<div class="pk-feed-cards lk-tdeck" id="' + panel + '">' + cards.map(function (c) {
@@ -196,6 +218,14 @@
   function lineupsList() {
     var q = find.trim().toLowerCase(), prev = before(), was = prev && Object.keys(prev.lineups || {}).length ? placesOf(prev.lineups, true) : null;
     var list = q ? data.lineups.filter(function (l) { return l.wallet.indexOf(q) >= 0; }) : data.lineups;
+    data.lineups.forEach(function (l) { l.cost = deckCost(l); });
+    if (sortBy !== 'place') {
+      if (!data.lineups[0] || !data.lineups[0].cost) return '<p class="empty">Loading Marketplace prices…</p>';
+      var key = { cheap: function (l) { return l.cost.usd; }, dear: function (l) { return -l.cost.usd; }, value: function (l) { return l.cost.usd > 0 ? -l.score / l.cost.usd : 0; } }[sortBy];
+      var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0;
+      if (paidOnly && paid) list = list.filter(function (l) { return l.place <= paid; });
+      list = list.slice().sort(function (a, b) { return key(a) - key(b) || a.place - b.place; });
+    }
     return (was ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') + (list.length ? '<ol class="lk-tlist">' + list.slice(0, shown).map(function (l) { return lineupRow(l, was); }).join('') + '</ol>' : '<p class="empty">No lineup from this wallet in the tournament.</p>') +
       (list.length > shown ? '<button type="button" class="link-btn lk-tmore" data-tb-more="">Show ' + Math.min(STEP, list.length - shown) + ' more of ' + n(list.length) + '</button>' : '');
   }
@@ -203,7 +233,10 @@
     var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0, cut = paid && data.lineups[paid - 1];
     return '<div class="card-cut lk-top">' + head(n(data.lineups.length) + ' lineups', 'Each creator’s tournament points × the card’s boost. ' +
         (cut ? 'Top ' + paid + ' get paid: right now that takes <b>' + pts(cut.score) + ' pts</b>. ' : '') + 'Click a lineup to see its deck.') +
+      '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + SORTS.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<input type="search" class="tb-find" id="tb-find" placeholder="Find a wallet, 0x…" aria-label="Find a wallet" autocomplete="off" spellcheck="false" maxlength="42" value="' + esc(find) + '">' +
+      (sortBy !== 'place' && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
+      (sortBy !== 'place' ? '<p class="muted tb-since">What each deck would cost to buy today: every card at its recent Marketplace sales, or its cheapest listing if it hasn’t sold lately. ≈ means some cards have neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
       '<div id="tb-list">' + lineupsList() + '</div></div>';
   }
 
@@ -221,10 +254,11 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-board],[data-tb-id],[data-tb-deck],[data-tb-more],[data-tb-retry],[data-pk-id]');
+    var t = e.target.closest && e.target.closest('[data-board],[data-tb-id],[data-tb-deck],[data-tb-more],[data-tb-retry],[data-tb-sort],[data-pk-id]');
     if (!t || !$('ranking-section') || !$('ranking-section').contains(t)) return;
     if (t.hasAttribute('data-board')) { MS.tournament.show(t.getAttribute('data-board')); var b = $('board-switch').querySelector('.active'); if (b) b.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-tb-more')) { shown += STEP; draw(); return; }
+    if (t.hasAttribute('data-tb-sort')) { sortBy = t.getAttribute('data-tb-sort'); shown = STEP; draw(); var s = document.querySelector('[data-tb-sort="' + sortBy + '"]'); if (s) s.focus({ preventScroll: true }); waitPrices(); return; }
     if (t.hasAttribute('data-tb-retry')) { error = null; draw(); load(true); return; }
     if (t.hasAttribute('data-tb-deck')) {
       var w = t.getAttribute('data-tb-deck');
@@ -235,9 +269,15 @@
     if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-tb-id') || t.getAttribute('data-pk-id'));
   });
   document.addEventListener('input', function (e) {
+    if (e.target.id === 'tb-paid') { paidOnly = e.target.checked; shown = STEP; $('tb-list').innerHTML = lineupsList(); return; }
     if (e.target.id !== 'tb-find') return;
     find = e.target.value; shown = STEP; $('tb-list').innerHTML = lineupsList();
   });
+  function waitPrices() { // the sorted list fills in once the Marketplace prices arrive
+    if (sortBy === 'place' || !visible() || board !== 'lineups') return;
+    if (MS.sales && MS.sales.ready && MS.sales.ready()) { if ($('tb-list') && $('tb-list').querySelector('.empty')) $('tb-list').innerHTML = lineupsList(); return; }
+    setTimeout(waitPrices, 1500);
+  }
   function live() { if (!document.hidden && visible()) load(); }
   setInterval(live, REFRESH);
   var small = window.innerWidth < 700;

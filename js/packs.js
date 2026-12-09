@@ -115,8 +115,22 @@
         '<div><b>' + n(T.wallets) + '</b><small>players</small></div>' +
         '<div><b>' + n(data.legendary.length) + '</b><small>legendaries pulled</small></div>' +
       '</div>' +
+      perPack(total) +
       '<p class="pk-rar-line"><b>' + (off ? 'Rarity differs from the docs' : 'Drops match Motion’s docs') + ':</b> ' + rar + '</p>' +
     '</div>';
+  }
+
+  // how many rares, epics and legendaries a pack holds on average (pulled so far, and by the docs' rates), as "1 pack in N" when under one
+  function perPack(total) {
+    var packs = total / CARDS_PER_PACK;
+    if (!(packs > 0)) return '';
+    var each = function (v) { return v >= 1 ? v.toFixed(2).replace(/0$/, '') : v.toFixed(2); };
+    var often = function (v) { return v >= 1 ? 'more than one a pack' : 'about 1 pack in ' + Math.round(1 / v); };
+    var plural = { rare: 'rares', epic: 'epics', legendary: 'legendaries' };
+    return '<h4 class="pk-sub">Per pack, on average</h4><div class="pk-sum-nums pk-per">' + RAR.slice(1).map(function (r, k) {
+      var i = k + 1, got = data.rarity[i] / packs, docs = CARDS_PER_PACK * DOCS_RARITY[i] / 100;
+      return '<div><b style="color:' + RAR_COLOR[r] + '">' + each(got) + ' <span>' + plural[r] + '</span></b><small>' + often(got) + '. Docs: ' + each(docs) + (docs >= 1 ? '' : ' (1 in ' + Math.round(1 / docs) + ')') + '.</small></div>';
+    }).join('') + '</div><p class="muted pk-per-note">' + n(packs) + ' packs of ' + CARDS_PER_PACK + ' cards. An average, so one pack can hold two epics and the next none.</p>';
   }
 
   function kindsBlock() {
