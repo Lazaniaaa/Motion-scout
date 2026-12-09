@@ -7,13 +7,14 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/tournament' : 'https://motion-scout.vercel.app/api/tournament';
-  var HISTORY = URL.replace('/api/tournament', '/api/data?mode=tournament');
+  var HISTORY = URL.replace('/api/tournament', '/api/data?mode=tournament'), PRELOCK = URL.replace('/api/tournament', '/api/prelock?t=');
   var REFRESH = 60000, STEP = 50, LS = 'motionScout.board.v1';
   var BOARDS = [['global', 'Global'], ['tournament', 'Tournament'], ['lineups', 'Lineups']];
   var RAR = ['common', 'rare', 'epic', 'legendary'], RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857'];
   var NETS = [['X', '#D6E0F0'], ['YT', '#FF6B6B'], ['IG', '#C9A3FF'], ['TT', '#7AFDFD']]; // the order of a creator's `by`
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
+  var pre = null, preFor = '', preAt = 0; // the listings saved just before this tournament's lock (/api/prelock)
   var hist = null, histFor = '', histAt = 0, histBusy = false; // the saved updates, and the scores they were asked for
   var SORTS = [['place', 'Place'], ['cheap', 'Cheapest'], ['value', 'Points per $'], ['dear', 'Most expensive']], sortBy = 'place', paidOnly = true; // paidOnly: the cost sorts start with the prize places only
   var data = null, error = null, loading = false, loadedAt = 0, staleTries = 0, shown = STEP, open = {}, find = '';
@@ -49,12 +50,20 @@
       if (!(data && data.tournament && j.tournament && data.tournament.id === j.tournament.id && (j.asOf || '') < (data.asOf || ''))) data = j;
       error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
-      loading = false; draw(); loadHistory();
+      loading = false; draw(); loadHistory(); loadPrelock();
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 4000); // fetch the new copy instead of waiting for the next refresh
     });
   }
 
+  function loadPrelock() {
+    var id = data && data.tournament && data.tournament.id;
+    if (!id || preFor === id || Date.now() - preAt < 300000) return;
+    preAt = Date.now();
+    fetch(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && j.tournament === id) { pre = j.at ? j : null; preFor = id; if (visible() && board === 'lineups' && $('tb-list')) $('tb-list').innerHTML = lineupsList(); }
+    }).catch(function () { /* asked again in 5 minutes */ });
+  }
   // asked again when Motion publishes new scores, and every 5 minutes while the update before them is missing
   function loadHistory() {
     if (!data || !data.scored || histBusy || (histFor === data.asOf && (before() || Date.now() - histAt < 290000)) || Date.now() - histAt < 50000) return;
@@ -175,26 +184,32 @@
     var p = (data.prizes || []).filter(function (x) { return place >= x.from && place <= x.to; })[0];
     return p ? [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ') : '';
   }
-  /* ---------- what each deck would cost today ---------- */
-  // every card at MS.sales.worth (recent sales, else the cheapest listing, else an estimate); null until prices load
-  function deckCost(l) {
-    if (!MS.sales || !MS.sales.ready || !MS.sales.ready()) return null;
+  /* ---------- what each deck cost: just before the lock, and today ---------- */
+  // every card at MS.sales.worth: its cheapest listing then, else its last sale up to then, else an estimate (≈)
+  function priceDeck(l, then) {
     var total = 0, guessed = 0;
     for (var i = 0; i < l.cards.length; i++) {
       var c = l.cards[i], who = data.creators[c[0]], g = MS.creatorById ? MS.creatorById(who.id) : null;
-      var w = MS.sales.worth(who.id, RAR[c[1] - 1] || 'common', g && g.stars);
+      var w = MS.sales.worth(who.id, RAR[c[1] - 1] || 'common', g && g.stars, then);
       if (!w) return null;
       total += w.price; if (w.how === 'estimate') guessed++;
     }
     return { usd: total, guessed: guessed };
   }
-  function money(v) { return '$' + n(v); }
+  function deckCost(l) {
+    if (!MS.sales || !MS.sales.ready || !MS.sales.ready()) return null;
+    var now = priceDeck(l, null), then = pre ? priceDeck(l, pre) : null;
+    return now ? { now: now, then: then, base: then || now } : null; // base: what the sorts use
+  }
+  function money(c) { return (c.guessed ? '≈' : '') + '$' + n(c.usd); }
   function costCell(l) {
     var c = l.cost;
     if (!c) return '';
-    return '<span class="tb-cost" title="' + esc(c.guessed ? c.guessed + ' of the cards have no recent sale or listing, so their price is estimated' : 'Each card at its recent sales or cheapest listing') + '">' + (c.guessed ? '≈' : '') + money(c.usd) +
-      (sortBy === 'value' && c.usd > 0 ? ' · <b>' + n(l.score / c.usd) + '</b> pts/$' : '') + '</span>';
+    return '<span class="tb-cost" title="' + esc('Cheapest listing of each card, else its last sale' + (c.base.guessed ? '; ≈ = some cards had neither, so their price is estimated' : '')) + '">' +
+      (c.then ? esc(shortDay(pre.locksAt)) + ' ' + money(c.then) + ' · now ' : '') + money(c.now) +
+      (sortBy === 'value' && c.base.usd > 0 ? ' · <b>' + n(l.score / c.base.usd) + '</b> pts/$' : '') + '</span>';
   }
+  function shortDay(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
 
   function lineupRow(l, was) {
     var isOpen = !!open[l.wallet], panel = 'tb-deck-' + l.wallet, prize = prizeText(l.place);
@@ -221,7 +236,7 @@
     data.lineups.forEach(function (l) { l.cost = deckCost(l); });
     if (sortBy !== 'place') {
       if (!data.lineups[0] || !data.lineups[0].cost) return '<p class="empty">Loading Marketplace prices…</p>';
-      var key = { cheap: function (l) { return l.cost.usd; }, dear: function (l) { return -l.cost.usd; }, value: function (l) { return l.cost.usd > 0 ? -l.score / l.cost.usd : 0; } }[sortBy];
+      var key = { cheap: function (l) { return l.cost.base.usd; }, dear: function (l) { return -l.cost.base.usd; }, value: function (l) { return l.cost.base.usd > 0 ? -l.score / l.cost.base.usd : 0; } }[sortBy];
       var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0;
       if (paidOnly && paid) list = list.filter(function (l) { return l.place <= paid; });
       list = list.slice().sort(function (a, b) { return key(a) - key(b) || a.place - b.place; });
@@ -236,7 +251,7 @@
       '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + SORTS.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<input type="search" class="tb-find" id="tb-find" placeholder="Find a wallet, 0x…" aria-label="Find a wallet" autocomplete="off" spellcheck="false" maxlength="42" value="' + esc(find) + '">' +
       (sortBy !== 'place' && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
-      (sortBy !== 'place' ? '<p class="muted tb-since">What each deck would cost to buy today: every card at its recent Marketplace sales, or its cheapest listing if it hasn’t sold lately. ≈ means some cards have neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
+      (sortBy !== 'place' ? '<p class="muted tb-since">' + (pre ? 'What each deck cost to buy just before lineups locked (Marketplace listings saved ' + esc(when(pre.at)) + '), and what it costs now. Sorted by the price before the lock. ' : 'What each deck costs to buy now. ') + 'Each card at its cheapest listing; a card nobody listed counts at its last sale. ≈ means some cards had neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
       '<div id="tb-list">' + lineupsList() + '</div></div>';
   }
 
