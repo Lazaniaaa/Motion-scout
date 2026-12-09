@@ -207,8 +207,8 @@
     var c = l.cost;
     if (!c) return '';
     return '<span class="tb-cost" title="' + esc('Cheapest listing of each card, else its last sale' + (c.base.guessed ? '; ≈ = some cards had neither, so their price is estimated' : '')) + '">' +
-      (c.then ? esc(shortDay(pre.locksAt)) + ' ' + money(c.then) + ' · now ' : '') + money(c.now) +
-      (sortBy === 'value' && c.base.usd > 0 ? ' · <b>' + n(l.score / c.base.usd) + '</b> pts/$' : '') + '</span>';
+      (c.then ? '<span><small>' + esc(shortDay(pre.locksAt)) + '</small> <b>' + money(c.then) + '</b></span>' : '') + '<span><small>now</small> <b>' + money(c.now) + '</b></span>' +
+      (sortBy === 'value' && c.base.usd > 0 ? '<i>' + n(l.score / c.base.usd) + ' pts/$</i>' : '') + '</span>';
   }
   function shortDay(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
 
