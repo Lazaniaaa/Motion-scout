@@ -13,7 +13,7 @@
     '3743c6dd-f7da-5daa-aec0-6ad5b37fd125', 'a86b292c-9a9c-5efc-b039-f4307b110415'];
   MS.pfp = function (id) {
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) return '';
-    return OWN_PFP.indexOf(id) >= 0 ? 'img/pfp/' + id + '.jpg' : 'https://leaderboard.motion.game/pfp/' + encodeURIComponent(id) + '.jpg';
+    return OWN_PFP.indexOf(id) >= 0 ? 'img/pfp/' + id + '.jpg' : 'https://leaderboard.motion.game/portraits/' + encodeURIComponent(id) + '.jpg';
   };
 
   MS.PUBLIC_CONFIG = {
