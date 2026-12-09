@@ -1148,12 +1148,13 @@
     detailKey = key;
     var b = state.board, x = c.x, yt = c.yt;
     var since = b.sinceLock ? 'Since Monday’s lock' : 'Since tracking started';
+    var tr = MS.tournament && MS.tournament.creator && c.id ? MS.tournament.creator(c.id) : null; // their place in the running tournament
     var head = '<div class="dh">' + avatarHtml(c, 72) +
       '<div class="dh-who"><h2 id="detail-title">' + esc(c.name) + '</h2>' +
         (c.hasX ? '<a class="dh-handle" href="https://x.com/' + encodeURIComponent(c.handle) + '" target="_blank" rel="noopener">@' + esc(c.handle) + '</a>' : '<span class="dh-handle muted">No X account tracked</span>') +
         '<button type="button" class="link-btn dh-copy" data-copy-link="' + esc(pageId(c)) + '">Copy link to this page</button>' +
         '<div class="chips">' + chipsFor(c) + (c.starsFrom === 'yours' ? '<span class="chip">your card</span>' : '') + '</div>' + headMix(c) + '</div>' +
-      '<div class="dh-rank"><b>#' + c.position + '</b><small>of ' + b.N + '</small></div>' +
+      '<div class="dh-ranks">' + (tr && tr.place ? '<div class="dh-rank dh-trank"><b>#' + tr.place + '</b><small>tournament</small></div>' : '') + '<div class="dh-rank"><b>#' + c.position + '</b><small>' + (tr && tr.place ? 'global' : 'of ' + b.N) + '</small></div></div>' +
       '<button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>';
     var tiles = '<div class="dtiles">' +
       tile('Official rank', '#' + c.position, 'as of ' + esc(shortTime(state.official.asOf))) +
@@ -1163,7 +1164,7 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
+    var body = tournamentHtml(tr) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
       contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
@@ -1191,6 +1192,23 @@
     if (!keepScroll) dlg.scrollTop = 0;
     // a link to this creator's page: #c/<handle>
     if (location.hash !== '#c/' + encodeURIComponent(pageId(c))) history.replaceState(null, '', '#c/' + encodeURIComponent(pageId(c)));
+  }
+  // the creator in the running tournament: its own points race, separate from the global leaderboard above
+  function tournamentHtml(tr) {
+    if (!tr) return '';
+    var day = function (iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }; // as on the tournament board
+    var title = '<h3>' + (tr.live ? 'This tournament' : 'Last tournament') + ' <span class="muted">' + esc(day(tr.from)) + '–' + esc(day(tr.to)) + ' · scores from ' + esc(shortTime(tr.asOf)) + '</span></h3>';
+    if (!tr.place) return '<section class="dsec">' + title + '<p class="muted">Not in the tournament’s top ' + tr.of + ' right now, so no points yet.</p></section>';
+    var d = tr.was ? tr.was - tr.place : 0, best = Math.min.apply(null, tr.path);
+    return '<section class="dsec">' + title + '<div class="dtiles">' +
+      tile('Tournament place', '#' + tr.place, 'of ' + tr.of + (tr.was ? ' · ' + (d ? (d > 0 ? '▲' : '▼') + Math.abs(d) + ' since the last update' : 'same as the last update') : ''), 'hot') +
+      tile('Points', fInt(tr.score), 'the top creator has 1,000') +
+      tile('Picked by', Math.round(tr.picked * 100) + '%', 'of the lineups') +
+      (tr.path.length > 1 ? tile('Best place', '#' + best, 'started at #' + tr.path[0]) : '') +
+    '</div>' +
+      (tr.by ? '<p class="dt-nets">' + tr.by.map(function (x) { return '<span><i style="background:' + x.color + '"></i>' + x.net + ' <b>' + fInt(x.pts) + '</b></span>'; }).join('') + '</p>' : '') +
+      (tr.path.length > 1 ? '<p class="muted ch-note">Place after each update: ' + tr.path.map(function (p) { return '#' + p; }).join(' → ') + '</p>' : '') +
+      '<p class="muted ch-note">Only posts made during the tournament count here, so this place can differ a lot from the global rank (last 7 days).</p></section>';
   }
   function pageId(c) { return c.hasX ? c.handle : c.key; }
   function creatorLink(id) {

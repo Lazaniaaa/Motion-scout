@@ -51,6 +51,7 @@
       error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; draw(); loadHistory(); loadPrelock();
+      if (MS.refreshDetail) MS.refreshDetail(); // an open creator page shows their tournament place
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 4000); // fetch the new copy instead of waiting for the next refresh
     });
@@ -74,7 +75,7 @@
       // an old CDN copy can miss the latest updates: keep what we have and ask again on the next refresh
       if (!hist || hist.tournament !== j.tournament || j.updates.length >= hist.updates.length) hist = j;
       if (r.headers.get('x-vercel-cache') !== 'STALE') histFor = asked;
-      draw();
+      draw(); if (MS.refreshDetail) MS.refreshDetail();
     }); }).catch(function () { histFor = asked; }).then(function () { histBusy = false; });
   }
   // the saved updates of this tournament from before the scores on screen
@@ -306,6 +307,22 @@
       draw();
       if (visible()) load();
     },
-    redraw: function () { if (data && visible()) draw(); } // global ranks and names arrived (js/app.js)
+    redraw: function () { if (data && visible()) draw(); }, // global ranks and names arrived (js/app.js)
+    // one creator in the running tournament, for their page (js/app.js); null until the board loads (asking loads it)
+    creator: function (id) {
+      if (!data) { if (!error) load(); return null; }
+      if (!data.tournament || !data.scored) return null;
+      var ranked = data.creators.filter(function (c) { return c.rank; }), c = data.creators.filter(function (x) { return x.id === id; })[0];
+      var k = id.slice(0, 8), path = past().map(function (u) { return placesOf(u.creators)[k] || null; });
+      if (c && c.rank) path.push(c.rank);
+      path = path.filter(function (p, i) { return p && p !== path[i - 1]; });
+      var prev = before(), was = prev ? placesOf(prev.creators)[k] || null : null;
+      return {
+        from: data.tournament.startsAt, to: data.tournament.endsAt, asOf: data.asOf, live: running(), of: ranked.length,
+        place: c ? c.rank : null, score: c ? c.score : null, was: was, path: path,
+        by: c && c.by ? NETS.map(function (x, i) { return { net: x[0], color: x[1], pts: c.by[i] || 0 }; }) : null,
+        picked: c && data.lineups.length ? c.picks / data.lineups.length : 0
+      };
+    }
   };
 })();
