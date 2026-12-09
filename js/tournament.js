@@ -62,7 +62,7 @@
     if (!id || preFor === id || Date.now() - preAt < 300000) return;
     preAt = Date.now();
     fetch(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (j && j.tournament === id) { pre = j.at ? j : null; preFor = id; if (visible() && board === 'lineups' && $('tb-list')) $('tb-list').innerHTML = lineupsList(); }
+      if (j && j.tournament === id) { pre = j.at || j.starsAt ? j : null; preFor = id; if (visible()) draw(); }
     }).catch(function () { /* asked again in 5 minutes */ });
   }
   // asked again when Motion publishes new scores, and every 5 minutes while the update before them is missing
@@ -168,16 +168,66 @@
     var list = data.creators.filter(function (c) { return c.rank; }).sort(function (a, b) { return a.rank - b.rank; });
     var best = list.length ? list[0].score : 0, total = data.lineups.length, prev = before(), was = prev ? placesOf(prev.creators) : {};
     return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000. The bar shows which network the points come from.') + (running() ? thinNote(list) : '') + raceChart(list) +
+      bestDeck(list) +
       (prev ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') +
-      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
+      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">Stars</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
       list.map(function (c) {
         var g = MS.creatorById ? MS.creatorById(c.id) : null;
         return '<button type="button" class="tb-row" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
-          '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b>' + (g && g.stars ? '<span class="lk-stars">' + g.stars + '★</span>' : '') + '</span></span>' +
+          '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b></span></span>' +
           '<span class="tb-pts"><b>' + pts(c.score) + '</b>' + netBar(c, best) + '</span>' +
+          '<span class="tb-c tb-stars" data-l="Stars">' + starsCell(c, g) + '</span>' +
           '<span class="tb-c" data-l="Global">' + (g ? '#' + g.position : '—') + '</span>' +
           '<span class="tb-c" data-l="Picked by">' + (total ? Math.round(c.picks / total * 100) + '%' : '—') + '</span></button>';
       }).join('') + '</div>';
+  }
+
+  /* ---------- stars before the lock, and the best deck they allowed ---------- */
+  var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }; // docs.motion.game
+  function starsThen(c) { return pre && pre.stars ? pre.stars[c.id.slice(0, 8)] || null : null; }
+  function starsCell(c, g) {
+    var then = starsThen(c), now = g && g.stars;
+    if (!then) return now ? now + '★' : '—';
+    return then + '★' + (now && now !== then ? '<small>now ' + now + '★</small>' : '');
+  }
+  // the five creators with the most points whose stars before the lock fit the cap, each card at `slots` boosts (best first)
+  function bestFive(list, cap, slots) {
+    var items = list.filter(function (c) { return starsThen(c) && c.score > 0; }).sort(function (a, b) { return b.score - a.score; });
+    var dp = [[{ v: 0, k: [] }]]; // dp[n][stars] = best { v, k } with n creators using exactly that many stars
+    items.forEach(function (c) {
+      var s = starsThen(c);
+      for (var n = Math.min(4, dp.length - 1); n >= 0; n--) {
+        (dp[n] || []).forEach(function (x, used) {
+          if (!x || used + s > cap) return;
+          var row = dp[n + 1] = dp[n + 1] || [], v = x.v + c.score * slots[n]; // creators come best first, so the n-th pick gets the n-th boost
+          if (!row[used + s] || row[used + s].v < v) row[used + s] = { v: v, k: x.k.concat([c]) };
+        });
+      }
+    });
+    var top = null;
+    (dp[5] || []).forEach(function (x) { if (x && (!top || x.v > top.v)) top = x; });
+    return top;
+  }
+  function bestDeck(list) {
+    if (!pre || !pre.stars || !data.scored) return '';
+    var k = (data.tournament && data.tournament.constraints) || {}, cap = k.starCap || 32, slots = [];
+    [['legendary', k.legendaryCardCap], ['epic', k.epicCardCap], ['rare', k.rareCardCap]].forEach(function (r) { for (var i = 0; i < (r[1] == null ? 5 : r[1]); i++) slots.push(BOOST[r[0]]); });
+    while (slots.length < 5) slots.push(1);
+    slots = slots.slice(0, 5);
+    var rarest = bestFive(list, cap, slots), plain = bestFive(list, cap, [1, 1, 1, 1, 1]);
+    if (!rarest || !plain) return '';
+    var name = { 2.5: 'legendary', 2: 'epic', 1.5: 'rare', 1: 'common' };
+    var deck = function (label, d, boosts) {
+      return '<div class="tb-best-row"><span class="tb-best-what">' + label + '</span><span class="tb-best-cards">' + d.k.map(function (c, i) {
+        return '<span class="tb-best-card" title="' + esc(nameOf(c) + ' · ' + starsThen(c) + '★ then · ' + pts(c.score) + ' pts' + (boosts ? ' × ' + boosts[i] + ' (' + name[boosts[i]] + ')' : '')) + '">' + face(c.id, 30) +
+          '<span><b>' + esc(nameOf(c)) + '</b><small>' + starsThen(c) + '★' + (boosts ? ' · ' + name[boosts[i]] : '') + '</small></span></span>';
+      }).join('') + '</span><span class="tb-best-pts"><b>' + pts(d.v) + '</b><small>pts</small></span></div>';
+    };
+    var lead = data.lineups[0];
+    return '<div class="tb-best"><h4>Best possible deck <span class="muted">· in hindsight</span></h4>' +
+      deck('Rarest cards allowed', rarest, slots) + deck('All commons', plain, null) +
+      '<p class="muted tb-since">The five creators with the most points so far whose stars on ' + esc(when(pre.starsAt)) + (pre.locksAt ? ', ' + Math.round((Date.parse(pre.locksAt) - Date.parse(pre.starsAt)) / 36e5) + ' hours before lineups locked,' : '') + ' fit the ' + cap + '★ cap' +
+      (lead && lead.score ? '. The #1 lineup has ' + pts(lead.score) + ' pts' : '') + '. It changes with every update until the tournament ends.</p></div>';
   }
 
   /* ---------- lineups by Lineup Score ---------- */
@@ -199,7 +249,7 @@
   }
   function deckCost(l) {
     if (!MS.sales || !MS.sales.ready || !MS.sales.ready()) return null;
-    var now = priceDeck(l, null), then = pre ? priceDeck(l, pre) : null;
+    var now = priceDeck(l, null), then = pre && pre.at ? priceDeck(l, pre) : null;
     return now ? { now: now, then: then, base: then || now } : null; // base: what the sorts use
   }
   function money(c) { return (c.guessed ? '≈' : '') + '$' + n(c.usd); }
@@ -252,7 +302,7 @@
       '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + SORTS.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<input type="search" class="tb-find" id="tb-find" placeholder="Find a wallet, 0x…" aria-label="Find a wallet" autocomplete="off" spellcheck="false" maxlength="42" value="' + esc(find) + '">' +
       (sortBy !== 'place' && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
-      (sortBy !== 'place' ? '<p class="muted tb-since">' + (pre ? 'What each deck cost to buy just before lineups locked (Marketplace listings saved ' + esc(when(pre.at)) + '), and what it costs now. Sorted by the price before the lock. ' : 'What each deck costs to buy now. ') + 'Each card at its cheapest listing; a card nobody listed counts at its last sale. ≈ means some cards had neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
+      (sortBy !== 'place' ? '<p class="muted tb-since">' + (pre && pre.at ? 'What each deck cost to buy just before lineups locked (Marketplace listings saved ' + esc(when(pre.at)) + '), and what it costs now. Sorted by the price before the lock. ' : 'What each deck costs to buy now. ') + 'Each card at its cheapest listing; a card nobody listed counts at its last sale. ≈ means some cards had neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
       '<div id="tb-list">' + lineupsList() + '</div></div>';
   }
 

@@ -1,14 +1,18 @@
 /* Vercel function: what each card cost just before a tournament's lineups locked (GET /api/prelock?t=<tournament id>).
  * The site's snapshot job (.github/scripts/motion-snapshot.js) saves every card's cheapest Marketplace listing a few
  * times a day into the public motion-log branch; this picks the last save before the lock.
- * Answer: { tournament, locksAt, at, floors: { "<creator id>|<rarity>": price } }, at = null when no save is close enough.
+ * Answer: { tournament, locksAt, at, floors: { "<creator id>|<rarity>": price }, starsAt, stars: { "<first 8 of creator id>": 1-8 } },
+ * at = null when no save is close enough. Stars are the last ones saved at least STARS_BEFORE ahead of the lock (the stars
+ * players saw while making their decks), from the leaderboard saves (scores/) and the star saves (stars/).
  * Once the lock has passed the answer never changes, so the CDN keeps it for a day.
  */
 'use strict';
 
 const API = 'https://motion.game/api';
-const LOG = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/motion-log/market/';
+const ROOT = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/motion-log/';
+const LOG = ROOT + 'market/';
 const MAX_AGE = 24 * 36e5; // a save older than this before the lock says too little
+const STARS_BEFORE = 5 * 36e5;
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 
 async function get(url, json) {
@@ -35,7 +39,7 @@ async function build(id) {
   const t = (Array.isArray(all) ? all : []).find((x) => x && x.tournamentId === id);
   if (!t) return null;
   const lock = Date.parse(t.lineupLocksAt);
-  const months = [new Date(lock - MAX_AGE), new Date(lock)].map((d) => d.toISOString().slice(0, 7)).filter((m, i, a) => a.indexOf(m) === i);
+  const months = [new Date(lock - 3 * MAX_AGE), new Date(lock)].map((d) => d.toISOString().slice(0, 7)).filter((m, i, a) => a.indexOf(m) === i);
   const rows = [];
   for (const m of months) {
     const text = await get(LOG + 'floors-' + m + '.csv', false);
@@ -49,7 +53,18 @@ async function build(id) {
     const k = r.id + '|' + r.rarity;
     if (!(floors[k] <= r.price)) floors[k] = r.price;
   });
-  return { tournament: t.tournamentId, locksAt: t.lineupLocksAt, at: before, floors, locked: Date.now() >= lock };
+  // stars: every save up to STARS_BEFORE ahead of the lock, the latest wins
+  const until = lock - STARS_BEFORE, snaps = {};
+  for (const m of months) {
+    const csv = (await get(ROOT + 'scores/' + m + '.csv', false)).split('\n').filter(Boolean), head = cells(csv[0] || '');
+    const iAt = head.indexOf('asOf'), iId = head.indexOf('talentId'), iSt = head.indexOf('stars');
+    csv.slice(1).forEach((l) => { const c = cells(l), n = Number(c[iSt]); if (c[iId] && n >= 1 && n <= 8) (snaps[c[iAt]] = snaps[c[iAt]] || {})[c[iId].slice(0, 8)] = n; });
+    (await get(ROOT + 'stars/' + m + '.jsonl', false)).split('\n').filter(Boolean).forEach((l) => {
+      try { const j = JSON.parse(l); if (j && j.asOf && j.stars) snaps[j.asOf] = Object.assign(snaps[j.asOf] || {}, j.stars); } catch (e) { /* a broken line */ }
+    });
+  }
+  const starsAt = Object.keys(snaps).filter((at) => Date.parse(at) <= until && Date.parse(at) > lock - 3 * MAX_AGE).sort().pop() || null;
+  return { tournament: t.tournamentId, locksAt: t.lineupLocksAt, at: before, floors, starsAt, stars: starsAt ? snaps[starsAt] : null, locked: Date.now() >= lock };
 }
 
 module.exports = async function (req, res) {

@@ -1589,7 +1589,7 @@ body.memes-seen .nav-dot { display: none; }
 #board-tour .lk-bar { flex-wrap: nowrap; }
 .lk-bar .tb-when { flex: none; text-align: right; line-height: 1.5; }
 .tb-row {
-  width: 100%; display: grid; grid-template-columns: 44px minmax(180px, 2fr) minmax(220px, 2.2fr) 70px 80px; align-items: center; gap: 12px;
+  width: 100%; display: grid; grid-template-columns: 44px minmax(180px, 2fr) minmax(220px, 2.2fr) 70px 70px 80px; align-items: center; gap: 12px;
   padding: 8px 6px; text-align: left; color: inherit; font: inherit; background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums;
 }
 .tb-row:not(.tb-th):hover { background: var(--cyan-soft); }
@@ -1660,3 +1660,26 @@ body.memes-seen .nav-dot { display: none; }
   .dh-ranks .dh-rank b { font-size: 28px; }
 }
 @media (max-width: 720px) { .tb-cost { max-width: 120px; margin-left: auto; } }
+
+/* tournament board: stars before the lock and the best deck they allowed */
+.tb-stars { color: var(--warn); font-weight: 700; }
+.tb-stars small { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+.tb-best { margin: 4px 0 14px; padding: 12px 14px; background: rgba(1, 14, 31, 0.55); border: 1px solid var(--line); }
+.tb-best h4 { margin: 0 0 8px; font: 400 18px/1.1 var(--f-head); text-transform: uppercase; }
+.tb-best h4 .muted { font: 600 13px/1 var(--f-cond); text-transform: none; }
+.tb-best-row { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tb-best-what { font: 700 12px/1.2 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.tb-best-cards { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.tb-best-card { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tb-best-card img, .tb-best-card .lk-noav { width: 30px; height: 30px; border-radius: 50%; flex: none; }
+.tb-best-card b { display: block; font: 600 13px/1.15 var(--f-cond); }
+.tb-best-card small { display: block; font: 600 11px/1.2 var(--f-cond); color: var(--muted); }
+.tb-best-pts { text-align: right; white-space: nowrap; }
+.tb-best-pts b { font: 400 22px/1 var(--f-head); color: var(--cyan); }
+.tb-best-pts small { margin-left: 4px; font-size: 12px; color: var(--muted); }
+.tb-best .tb-since { margin: 8px 0 0; }
+@media (max-width: 720px) {
+  .tb-best-row { grid-template-columns: 1fr auto; }
+  .tb-best-cards { grid-column: 1 / -1; grid-row: 2; }
+  .tb-stars small { display: inline; margin-left: 4px; }
+}

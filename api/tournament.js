@@ -60,7 +60,7 @@ async function build() {
   })).sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || b.score - a.score || a.wallet.localeCompare(b.wallet));
   lineups.forEach((l, i) => { l.place = i && l.score === lineups[i - 1].score ? lineups[i - 1].place : i + 1; }); // Motion's rank counts a tie as one place (49, 49, 50), so prizes go by this
   return {
-    tournament: { id: t.tournamentId, startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null },
+    tournament: { id: t.tournamentId, startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
     asOf: talents.head.asOf || null, status: users.head.calculationStatus || null,
     scored: !!talents.head.asOf && lineups.some((l) => l.score > 0), // false until Motion's first count
     prizes: full ? L.prizesOf(full) : null, creators, lineups
