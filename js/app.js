@@ -2550,6 +2550,18 @@
   renderAll();
   (function () {
     pendingCreator = creatorFromHash();
+    // #build/0x…: the bot's "build a deck from your cards" link. The address stays in this browser (a # part never reaches a server)
+    var wm = (location.hash || '').match(/^#build\/(0x[0-9a-fA-F]{40})$/);
+    if (wm) {
+      history.replaceState(null, '', '#build');
+      var tries = 0, wt = setInterval(function () { // once the leaderboard and the wallet form are there
+        if (++tries > 120) { clearInterval(wt); return; }
+        if (!state.board || !$('wallet-in') || !$('wallet-go')) return;
+        clearInterval(wt);
+        $('wallet-in').value = wm[1];
+        importWallet();
+      }, 500);
+    }
     var tab = pendingCreator ? 'leaderboard' : tabFromHash() || lsGet(LS_TAB) || 'play';
     if (TABS.indexOf(tab) < 0) tab = 'play';
     if (!pendingCreator && location.hash.replace(/^#/, '') !== tab) history.replaceState(null, '', '#' + tab);
