@@ -1726,6 +1726,15 @@ body.memes-seen .nav-dot { display: none; }
 .mk-price b { color: #F2F6FC; font: 400 18px/1.1 var(--f-head); }
 .mk-price b i { font-style: normal; color: var(--muted); font-size: 13px; }
 .mk-price small { color: var(--muted); font-size: 12px; }
-.mk-more { margin-top: 8px; }
+.mk-all { margin-top: 12px; width: 100%; justify-content: center; }
+.mk-dlg-head { flex-wrap: wrap; }
+.mk-dlg-tools { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mk-dlg-tools .muted { font-size: 13px; margin-left: auto; }
+.mk-dlg .modal-body { padding-top: 6px; }
+.mk-dlg .mk-list li:first-child { border-top: 0; }
 .mk-foot { margin: 14px 0 0; font-size: 13px; }
 @media (max-width: 860px) { .mk-cols { grid-template-columns: 1fr; } }
+.fb-confirm { width: min(440px, calc(100vw - 32px)); border-color: var(--cyan); }
+.fb-confirm h3 { margin: 0 0 8px; font: 400 26px/1.1 var(--f-head); text-transform: uppercase; }
+.fb-confirm p { margin: 0 0 18px; }
+.fb-confirm .cfg-actions { padding: 0; border: 0; }

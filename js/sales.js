@@ -202,8 +202,8 @@
 
   /* ---------- Insights: the whole Marketplace (latest sales, cheapest listings) ---------- */
   // cards and prices only: the feed's buyer and seller wallets never reach the page
-  var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }, STEP = 12;
-  var mk = { r: 'all', sort: 'price', sales: STEP, list: STEP };
+  var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }, STEP = 10;
+  var mk = { r: 'all', sort: 'price' };
   function who(id) { return MS.creatorById ? MS.creatorById(id) : null; }
   function face(id) {
     var src = id && MS.pfp ? MS.pfp(id) : '';
@@ -236,11 +236,32 @@
       return mk.sort === 'value' ? (b.ppd || 0) - (a.ppd || 0) || a.price - b.price : a.price - b.price || (b.ppd || 0) - (a.ppd || 0);
     });
   }
-  function moreBtn(key, shown, total) {
-    if (total <= STEP) return '';
-    return '<button type="button" class="link-btn mk-more" data-mk-more="' + key + '">' + (shown < total ? 'Show more (' + n(total - shown) + ' left)' : 'Show fewer') + '</button>';
+  function saleRow(s) {
+    var c = who(s.id);
+    return mkRow(s.id, s.name || (c && c.name), s.rarity, s.stars,
+      '<b>' + usd(s.price) + (s.qty > 1 ? ' <i>×' + s.qty + '</i>' : '') + '</b><small>' + esc(ago(s.t)) + '</small>',
+      s.official || s.bid ? '<em class="mk-tag">' + (s.official ? 'Motion Official' : 'accepted bid') + '</em>' : '');
+  }
+  function listRow(l) {
+    return mkRow(l.id, l.name, l.rarity, l.stars,
+      '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
+      l.official ? '<em class="mk-tag">Motion Official</em>' : '');
+  }
+  function rarBtns() {
+    return '<div class="seg mk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
+      return '<button type="button" class="seg-btn' + (mk.r === r ? ' active' : '') + '" data-mk-r="' + r + '" aria-pressed="' + (mk.r === r) + '">' + (r === 'all' ? 'All' : r) + '</button>';
+    }).join('') + '</div>';
+  }
+  function sortBtns() {
+    return '<div class="seg mk-sort" role="group" aria-label="Sort listings">' + [['price', 'Cheapest'], ['value', 'Points per $']].map(function (s) {
+      return '<button type="button" class="seg-btn' + (mk.sort === s[0] ? ' active' : '') + '" data-mk-sort="' + s[0] + '" aria-pressed="' + (mk.sort === s[0]) + '">' + s[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function allBtn(key, total) {
+    return total > STEP ? '<button type="button" class="btn btn-ghost mk-all" data-mk-all="' + key + '"><span>See all ' + n(total) + (key === 'sales' ? ' sales' : ' listings') + '</span></button>' : '';
   }
   function renderMarket() {
+    renderAll();
     var box = document.getElementById('mkt');
     if (!box || document.body.getAttribute('data-tab') !== 'insights') return;
     if (!data || !data.floors) {
@@ -252,51 +273,64 @@
     var day = Date.now() - 864e5, s24 = sales.filter(function (s) { return Date.parse(s.t) > day; });
     var vol = s24.reduce(function (a, s) { return a + s.price * (s.qty || 1); }, 0);
     var nListed = list.reduce(function (a, l) { return a + l.listed; }, 0);
-    var rBtns = ['all'].concat(RAR).map(function (r) {
-      return '<button type="button" class="seg-btn' + (mk.r === r ? ' active' : '') + '" data-mk-r="' + r + '" aria-pressed="' + (mk.r === r) + '">' + (r === 'all' ? 'All' : r) + '</button>';
-    }).join('');
-    var sBtns = [['price', 'Cheapest'], ['value', 'Points per $']].map(function (s) {
-      return '<button type="button" class="seg-btn' + (mk.sort === s[0] ? ' active' : '') + '" data-mk-sort="' + s[0] + '" aria-pressed="' + (mk.sort === s[0]) + '">' + s[1] + '</button>';
-    }).join('');
-    var saleRows = sales.slice(0, mk.sales).map(function (s) {
-      var c = who(s.id);
-      return mkRow(s.id, s.name || (c && c.name), s.rarity, s.stars,
-        '<b>' + usd(s.price) + (s.qty > 1 ? ' <i>×' + s.qty + '</i>' : '') + '</b><small>' + esc(ago(s.t)) + '</small>',
-        s.official || s.bid ? '<em class="mk-tag">' + (s.official ? 'Motion Official' : 'accepted bid') + '</em>' : '');
-    }).join('');
-    var listRows = list.slice(0, mk.list).map(function (l) {
-      return mkRow(l.id, l.name, l.rarity, l.stars,
-        '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
-        l.official ? '<em class="mk-tag">Motion Official</em>' : '');
-    }).join('');
     var mood = mk.r === 'all' ? '' : ' ' + mk.r;
     box.innerHTML = '<div class="ins-card card-cut mk">' +
       '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every minute. Cards and prices only. Click a card to open the creator.</p></div>' +
-        '<div class="seg mk-seg" role="group" aria-label="Rarity">' + rBtns + '</div></div>' +
+        rarBtns() + '</div>' +
       '<div class="mk-stats"><span><b>' + n(s24.length) + '</b> sale' + (s24.length === 1 ? '' : 's') + ' in 24h</span><span><b>' + usd(vol) + '</b> traded in 24h</span><span><b>' + n(nListed) + '</b> card' + (nListed === 1 ? '' : 's') + ' listed</span></div>' +
       '<div class="mk-cols">' +
-        '<div class="mk-col"><div class="mk-col-h"><h4>Latest sales</h4></div>' + (saleRows ? '<ul class="mk-list">' + saleRows + '</ul>' + moreBtn('sales', mk.sales, sales.length) : '<p class="muted">No' + mood + ' sales yet.</p>') + '</div>' +
-        '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4><div class="seg mk-sort" role="group" aria-label="Sort listings">' + sBtns + '</div></div>' +
-          (listRows ? '<ul class="mk-list">' + listRows + '</ul>' + moreBtn('list', mk.list, list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
+        '<div class="mk-col"><div class="mk-col-h"><h4>Latest sales</h4></div>' + (sales.length ? '<ul class="mk-list">' + sales.slice(0, STEP).map(saleRow).join('') + '</ul>' + allBtn('sales', sales.length) : '<p class="muted">No' + mood + ' sales yet.</p>') + '</div>' +
+        '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4>' + sortBtns() + '</div>' +
+          (list.length ? '<ul class="mk-list">' + list.slice(0, STEP).map(listRow).join('') + '</ul>' + allBtn('list', list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
       '</div>' +
       '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Points per $ = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5) for each dollar; past points don’t promise future ones. ' +
         'Sales under $4 (common), $8 (rare), $30 (epic) or $100 (legendary) are left out: they’re mostly cards moved between a player’s own wallets.' +
         (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales are read.' : '') + ' Not financial advice.</p>' +
     '</div>';
   }
-  document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-mk-id],[data-mk-r],[data-mk-sort],[data-mk-more]');
-    if (!t || !document.getElementById('mkt') || !document.getElementById('mkt').contains(t)) return;
-    if (t.hasAttribute('data-mk-id')) { if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-mk-id')); return; }
-    var sel;
-    if (t.hasAttribute('data-mk-r')) { mk.r = t.getAttribute('data-mk-r'); mk.sales = mk.list = STEP; sel = '[data-mk-r="' + mk.r + '"]'; }
-    else if (t.hasAttribute('data-mk-sort')) { mk.sort = t.getAttribute('data-mk-sort'); mk.list = STEP; sel = '[data-mk-sort="' + mk.sort + '"]'; }
-    else {
-      var k = t.getAttribute('data-mk-more'), total = k === 'sales' ? marketSales().length : marketListings().length;
-      mk[k] = mk[k] < total ? mk[k] + STEP * 3 : STEP; sel = '[data-mk-more="' + k + '"]';
+
+  // "See all": the whole list in its own window that scrolls; the block on the page stays short
+  var allOf = null; // 'sales' | 'list' while the window is open
+  function dlgEl() {
+    var d = document.getElementById('mkt-dlg');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'mkt-dlg'; d.className = 'modal modal-narrow mk-dlg'; d.setAttribute('aria-labelledby', 'mkt-dlg-title');
+      d.addEventListener('close', function () { allOf = null; });
+      document.body.appendChild(d);
     }
+    return d;
+  }
+  function renderAll(fresh) {
+    var d = document.getElementById('mkt-dlg');
+    if (!allOf || !d || !data || !data.floors) return;
+    var top = fresh ? 0 : d.scrollTop; // the window itself scrolls (its head stays on top)
+    var rows = allOf === 'sales' ? marketSales() : marketListings(), mood = mk.r === 'all' ? '' : ' ' + mk.r;
+    d.innerHTML = '<div class="modal-head mk-dlg-head"><h2 id="mkt-dlg-title">' + (allOf === 'sales' ? 'All' + mood + ' sales' : 'All' + mood + ' listings') + '</h2>' +
+        '<button type="button" class="modal-x" data-close aria-label="Close">✕</button>' +
+        '<div class="mk-dlg-tools">' + rarBtns() + (allOf === 'list' ? sortBtns() : '') + '<span class="muted">' + n(rows.length) + (allOf === 'sales' ? ' sale' : ' card') + (rows.length === 1 ? '' : 's') + '</span></div></div>' +
+      '<div class="modal-body">' + (rows.length ? '<ul class="mk-list">' + rows.map(allOf === 'sales' ? saleRow : listRow).join('') + '</ul>'
+        : '<p class="muted">' + (allOf === 'sales' ? 'No' + mood + ' sales yet.' : 'Nothing' + mood + ' is listed right now.') + '</p>') + '</div>';
+    d.scrollTop = top;
+  }
+  function openAll(key) {
+    var d = dlgEl();
+    allOf = key;
+    renderAll(true);
+    if (!d.open) d.showModal();
+    var x = d.querySelector('.modal-x'); if (x) x.focus();
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-mk-id],[data-mk-r],[data-mk-sort],[data-mk-all]');
+    var box = document.getElementById('mkt'), d = document.getElementById('mkt-dlg');
+    var inDlg = !!(t && d && d.contains(t));
+    if (!t || !(inDlg || (box && box.contains(t)))) return;
+    if (t.hasAttribute('data-mk-id')) { if (inDlg) d.close(); if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-mk-id')); return; }
+    if (t.hasAttribute('data-mk-all')) { openAll(t.getAttribute('data-mk-all')); return; }
+    var sel = t.hasAttribute('data-mk-r') ? '[data-mk-r="' + (mk.r = t.getAttribute('data-mk-r')) + '"]' : '[data-mk-sort="' + (mk.sort = t.getAttribute('data-mk-sort')) + '"]';
     renderMarket();
-    var again = document.querySelector('#mkt ' + sel); if (again) again.focus({ preventScroll: true }); // the block was redrawn
+    if (inDlg) d.scrollTop = 0;
+    var again = (inDlg ? d : box).querySelector(sel); if (again) again.focus({ preventScroll: true }); // the list was redrawn
   });
 
   MS.sales = {

@@ -2337,6 +2337,25 @@
       '<button type="submit" class="btn btn-pink" id="fb-send"><span>Send</span></button></div></form>';
     dlg.showModal();
     $('fb-message').focus();
+    var noEmailOk = false;
+    // no email: ask first, since then there's no way to reply once the problem is fixed
+    function askNoEmail() {
+      var c = $('fb-confirm');
+      if (!c) { c = document.createElement('dialog'); c.id = 'fb-confirm'; c.className = 'modal fb-confirm'; c.setAttribute('aria-labelledby', 'fb-confirm-title'); document.body.appendChild(c); }
+      c.innerHTML = '<div class="modal-body"><h3 id="fb-confirm-title">Send without an email?</h3>' +
+        '<p class="muted">Without an email I can’t reply to you or tell you when the problem is fixed.</p>' +
+        '<div class="cfg-actions"><button type="button" class="btn btn-ghost" data-fbc="add"><span>No, add email</span></button>' +
+        '<button type="button" class="btn btn-pink" data-fbc="send"><span>Yes, send</span></button></div></div>';
+      c.onclick = function (ev) {
+        var b = ev.target.closest('[data-fbc]');
+        if (ev.target === c || b) c.close();
+        if (!b) return;
+        if (b.getAttribute('data-fbc') === 'send') { noEmailOk = true; $('fb-form').requestSubmit ? $('fb-form').requestSubmit() : $('fb-form').dispatchEvent(new Event('submit', { cancelable: true })); }
+        else $('fb-contact').focus();
+      };
+      c.showModal();
+      c.querySelector('[data-fbc="add"]').focus();
+    }
     $('fb-form').addEventListener('submit', function (e) {
       e.preventDefault();
       var msg = $('fb-message').value.trim(), st = $('fb-status');
@@ -2345,6 +2364,7 @@
       if (contact && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)) {
         st.className = 'fb-status err-text'; st.textContent = 'That email doesn’t look right. Leave it empty if you don’t need a reply.'; $('fb-contact').focus(); return;
       }
+      if (!contact && !noEmailOk) { askNoEmail(); return; }
       var checked = dlg.querySelector('input[name="fb-type"]:checked');
       $('fb-send').disabled = true;
       st.className = 'fb-status'; st.textContent = 'Sending…';
