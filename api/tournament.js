@@ -43,13 +43,13 @@ async function build() {
   const t = pick(await L.getJson(API + '/tournaments/all'), Date.now());
   if (!t) return { tournament: null, scored: false, creators: [], lineups: [] };
   const [talents, users, full] = await Promise.all([
-    allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard'),
+    allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public'), // Motion's public copy (11 Dec 2026): totals only, no split by network
     allPages(API + '/tournaments/' + t.tournamentId + '/user-leaderboard'),
     L.getJson(API + '/tournaments/' + t.tournamentId).catch(() => null)
   ]);
   const at = {}; // talent id -> its place in `creators`
   const creators = talents.rows.map((r, i) => { at[r.talentId] = i; return { id: r.talentId, name: r.talentName || null, rank: r.rank || null, score: r1(r.talentBaseScore),
-    by: [r.xScore, r.youtubeScore, r.instagramScore, r.tiktokScore].map(r1), picks: 0 }; }); // by: points from X, YouTube, Instagram, TikTok
+    by: r.xScore == null ? null : [r.xScore, r.youtubeScore, r.instagramScore, r.tiktokScore].map(r1), picks: 0 }; }); // by: points from X, YouTube, Instagram, TikTok (no longer public)
   const lineups = users.rows.map((u) => ({
     wallet: String(u.walletAddress || '').toLowerCase(), rank: u.lineupTournamentRank || null, score: r1(u.lineupFinalScore),
     cards: (u.lineup || []).map((c) => {

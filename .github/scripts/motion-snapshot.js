@@ -115,7 +115,7 @@ async function main() {
   const now = Date.now();
   for (const t of tours) {
     if (!t || !t.tournamentId || Date.parse(t.lineupOpensAt || t.startsAt) > now || Date.parse(t.endsAt) < now - 3 * 864e5) continue;
-    const lb = await allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard');
+    const lb = await allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public');
     const entrants = await getJson(API + '/tournaments/' + t.tournamentId + '/entrant-count').catch(() => null);
     const key = lb.head.asOf || 'entrants@' + new Date().toISOString().slice(0, 13); // before scoring starts: hourly entrant counts
     const seen = state.tournaments[t.tournamentId] = state.tournaments[t.tournamentId] || [];

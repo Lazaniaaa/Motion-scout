@@ -123,7 +123,9 @@
   function nameOf(c) { var g = MS.creatorById ? MS.creatorById(c.id) : null; return c.name || (g && g.name) || 'Unknown creator'; }
   // where a creator's points come from: a bar split by network, and the numbers under it
   function netBar(c, best) {
-    var by = c.by || [];
+    // since 11 Dec 2026 Motion's public tournament list gives only the total, not the split by network
+    if (!c.by) return '<span class="tb-net"><span class="lk-track">' + (c.score > 0 && best > 0 ? '<i style="width:' + (c.score / best * 100).toFixed(2) + '%;background:var(--cyan)"></i>' : '') + '</span></span>';
+    var by = c.by;
     return '<span class="tb-net"><span class="lk-track">' + NETS.map(function (x, i) { return by[i] > 0 && best > 0 ? '<i style="width:' + (by[i] / best * 100).toFixed(2) + '%;background:' + x[1] + '"></i>' : ''; }).join('') + '</span>' +
       '<small>' + (NETS.map(function (x, i) { return by[i] >= 0.5 ? '<span style="color:' + x[1] + '">' + x[0] + ' ' + n(by[i]) + '</span>' : ''; }).join('') || '<span class="muted">no points yet</span>') + '</small></span>';
   }
@@ -168,7 +170,8 @@
   function creatorsBoard() {
     var list = data.creators.filter(function (c) { return c.rank; }).sort(function (a, b) { return a.rank - b.rank; });
     var best = list.length ? list[0].score : 0, total = data.lineups.length, prev = before(), was = prev ? placesOf(prev.creators) : {};
-    return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000. The bar shows which network the points come from.') + (running() ? thinNote(list) : '') + raceChart(list) +
+    var split = list.some(function (c) { return c.by; });
+    return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000.' + (split ? ' The bar shows which network the points come from.' : '')) + (running() && split ? thinNote(list) : '') + raceChart(list) +
       bestDeck(list) +
       '<div class="cs" data-cs="tour"><input type="text" class="cs-input" id="tb-cfind" placeholder="Find a creator: name or @handle" aria-label="Find a creator by name or X handle" autocomplete="off" spellcheck="false" maxlength="40" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tb-cfind-list" value="' + esc(cfind) + '"><ul class="cs-list" id="tb-cfind-list" role="listbox" aria-label="Matching creators" hidden></ul></div>' +
       (pre && pre.stars ? '<p class="muted tb-since"><b>Stars at lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
