@@ -1700,3 +1700,32 @@ body.memes-seen .nav-dot { display: none; }
 .cs-opt.active .cs-rank { color: var(--cyan); }
 .cs-none { padding: 8px; font-size: 13px; color: var(--muted); }
 .tb-since .tb-stars small { display: inline; }
+
+/* Insights: Marketplace (js/sales.js) */
+.mk-stats { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; font-size: 14px; color: var(--muted); }
+.mk-stats b { color: var(--text); font: 700 18px/1 var(--f-cond); margin-right: 4px; }
+.mk-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 28px; }
+.mk-col { min-width: 0; }
+.mk-col-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; margin-bottom: 6px; }
+.mk-col-h h4 { margin: 0; font: 700 15px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase; color: var(--cyan); }
+.mk-sort .seg-btn, .mk-seg .seg-btn { padding: 6px 11px; font-size: 12px; }
+.mk-list { list-style: none; margin: 0; padding: 0; }
+.mk-list li { border-top: 1px solid var(--line); }
+.mk-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 7px 6px 7px 8px; background: none; border: 0; border-left: 3px solid transparent; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.mk-row:hover { background: rgba(122, 253, 253, 0.05); }
+.mk-row:focus-visible { outline-offset: -2px; }
+.mk-row img, .mk-noimg { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: var(--navy-3); display: block; }
+.mk-t-rare { border-left-color: #7AB8FF; }
+.mk-t-epic { border-left-color: #C9A3FF; }
+.mk-t-legendary { border-left-color: #FFC857; }
+.mk-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.mk-name b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.mk-name small { font: 700 12px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; }
+.mk-tag { font-style: normal; font-size: 11px; color: var(--muted); border: 1px solid var(--line); padding: 1px 6px; white-space: nowrap; }
+.mk-price { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; white-space: nowrap; }
+.mk-price b { color: #F2F6FC; font: 400 18px/1.1 var(--f-head); }
+.mk-price b i { font-style: normal; color: var(--muted); font-size: 13px; }
+.mk-price small { color: var(--muted); font-size: 12px; }
+.mk-more { margin-top: 8px; }
+.mk-foot { margin: 14px 0 0; font-size: 13px; }
+@media (max-width: 860px) { .mk-cols { grid-template-columns: 1fr; } }

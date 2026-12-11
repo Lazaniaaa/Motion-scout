@@ -1811,6 +1811,7 @@
   });
   function renderInsights() {
     if (!$('wk')) return;
+    if (MS.sales && MS.sales.showMarket) MS.sales.showMarket(); // its points per $ need the board, so it redraws with it
     if (!state.board) { $('wk').innerHTML = '<div class="empty">' + (state.officialError ? 'Couldn’t load Motion’s official leaderboard.' : 'Loading the official leaderboard…') + '</div>'; $('stab').innerHTML = $('xr').innerHTML = $('act').innerHTML = $('eff').innerHTML = ''; return; }
     renderWeek(); renderAct(); renderEff(); renderStab(); renderXr();
   }

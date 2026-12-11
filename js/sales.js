@@ -51,7 +51,7 @@
       loading = false;
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
-      if (changed || prevErr !== error) { changed = false; floorBy = null; worthCache = {}; if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
+      if (changed || prevErr !== error) { changed = false; floorBy = null; worthCache = {}; renderMarket(); if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
 
@@ -200,7 +200,107 @@
     return e == null ? null : { price: e, how: 'estimate' };
   }
 
+  /* ---------- Insights: the whole Marketplace (latest sales, cheapest listings) ---------- */
+  // cards and prices only: the feed's buyer and seller wallets never reach the page
+  var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }, STEP = 12;
+  var mk = { r: 'all', sort: 'price', sales: STEP, list: STEP };
+  function who(id) { return MS.creatorById ? MS.creatorById(id) : null; }
+  function face(id) {
+    var src = id && MS.pfp ? MS.pfp(id) : '';
+    return src ? '<img src="' + src + '" alt="" loading="lazy" width="32" height="32" onerror="this.style.visibility=\'hidden\'">' : '<span class="mk-noimg"></span>';
+  }
+  function mkRow(id, name, rarity, stars, right, extra) {
+    var tag = (rarity || 'card') + (stars ? ' · ' + stars + '★' : '');
+    return '<li><button type="button" class="mk-row mk-t-' + esc(rarity || 'x') + '" data-mk-id="' + esc(id || '') + '">' + face(id) +
+      '<span class="mk-name"><b>' + esc(name || 'Unknown card') + '</b><small style="color:' + (RAR_COLOR[rarity] || '') + '">' + esc(tag) + '</small>' + (extra || '') + '</span>' +
+      '<span class="mk-price">' + right + '</span></button></li>';
+  }
+  function marketSales() {
+    return data.sales.filter(function (s) { return s.price >= (MIN[s.rarity] || 0) && (mk.r === 'all' || s.rarity === mk.r); })
+      .sort(function (a, b) { return Date.parse(b.t) - Date.parse(a.t); });
+  }
+  function marketListings() {
+    var by = {};
+    data.floors.forEach(function (f) {
+      if (mk.r !== 'all' && f.rarity !== mk.r) return;
+      var k = (f.id || f.token) + '|' + f.rarity, cur = by[k];
+      if (!cur) by[k] = { id: f.id, name: f.name, rarity: f.rarity, stars: f.stars, price: f.price, listed: f.listed, official: f.official, since: f.since };
+      else { cur.listed += f.listed; if (f.price < cur.price) { cur.price = f.price; cur.official = f.official; cur.since = f.since; } }
+    });
+    return Object.keys(by).map(function (k) {
+      var l = by[k], c = who(l.id);
+      if (c && c.stars != null) l.stars = c.stars;
+      l.ppd = c && c.score && l.price > 0 ? c.score * (BOOST[l.rarity] || 1) / l.price : null;
+      return l;
+    }).sort(function (a, b) {
+      return mk.sort === 'value' ? (b.ppd || 0) - (a.ppd || 0) || a.price - b.price : a.price - b.price || (b.ppd || 0) - (a.ppd || 0);
+    });
+  }
+  function moreBtn(key, shown, total) {
+    if (total <= STEP) return '';
+    return '<button type="button" class="link-btn mk-more" data-mk-more="' + key + '">' + (shown < total ? 'Show more (' + n(total - shown) + ' left)' : 'Show fewer') + '</button>';
+  }
+  function renderMarket() {
+    var box = document.getElementById('mkt');
+    if (!box || document.body.getAttribute('data-tab') !== 'insights') return;
+    if (!data || !data.floors) {
+      if (!error && !loading) load();
+      box.innerHTML = '<div class="ins-card card-cut"><div class="ins-head"><div><h3>Marketplace</h3></div></div><p class="muted">' + (error ? 'The Marketplace is unavailable right now.' : 'Loading the Marketplace…') + '</p></div>';
+      return;
+    }
+    var sales = marketSales(), list = marketListings();
+    var day = Date.now() - 864e5, s24 = sales.filter(function (s) { return Date.parse(s.t) > day; });
+    var vol = s24.reduce(function (a, s) { return a + s.price * (s.qty || 1); }, 0);
+    var nListed = list.reduce(function (a, l) { return a + l.listed; }, 0);
+    var rBtns = ['all'].concat(RAR).map(function (r) {
+      return '<button type="button" class="seg-btn' + (mk.r === r ? ' active' : '') + '" data-mk-r="' + r + '" aria-pressed="' + (mk.r === r) + '">' + (r === 'all' ? 'All' : r) + '</button>';
+    }).join('');
+    var sBtns = [['price', 'Cheapest'], ['value', 'Points per $']].map(function (s) {
+      return '<button type="button" class="seg-btn' + (mk.sort === s[0] ? ' active' : '') + '" data-mk-sort="' + s[0] + '" aria-pressed="' + (mk.sort === s[0]) + '">' + s[1] + '</button>';
+    }).join('');
+    var saleRows = sales.slice(0, mk.sales).map(function (s) {
+      var c = who(s.id);
+      return mkRow(s.id, s.name || (c && c.name), s.rarity, s.stars,
+        '<b>' + usd(s.price) + (s.qty > 1 ? ' <i>×' + s.qty + '</i>' : '') + '</b><small>' + esc(ago(s.t)) + '</small>',
+        s.official || s.bid ? '<em class="mk-tag">' + (s.official ? 'Motion Official' : 'accepted bid') + '</em>' : '');
+    }).join('');
+    var listRows = list.slice(0, mk.list).map(function (l) {
+      return mkRow(l.id, l.name, l.rarity, l.stars,
+        '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
+        l.official ? '<em class="mk-tag">Motion Official</em>' : '');
+    }).join('');
+    var mood = mk.r === 'all' ? '' : ' ' + mk.r;
+    box.innerHTML = '<div class="ins-card card-cut mk">' +
+      '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every minute. Cards and prices only. Click a card to open the creator.</p></div>' +
+        '<div class="seg mk-seg" role="group" aria-label="Rarity">' + rBtns + '</div></div>' +
+      '<div class="mk-stats"><span><b>' + n(s24.length) + '</b> sale' + (s24.length === 1 ? '' : 's') + ' in 24h</span><span><b>' + usd(vol) + '</b> traded in 24h</span><span><b>' + n(nListed) + '</b> card' + (nListed === 1 ? '' : 's') + ' listed</span></div>' +
+      '<div class="mk-cols">' +
+        '<div class="mk-col"><div class="mk-col-h"><h4>Latest sales</h4></div>' + (saleRows ? '<ul class="mk-list">' + saleRows + '</ul>' + moreBtn('sales', mk.sales, sales.length) : '<p class="muted">No' + mood + ' sales yet.</p>') + '</div>' +
+        '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4><div class="seg mk-sort" role="group" aria-label="Sort listings">' + sBtns + '</div></div>' +
+          (listRows ? '<ul class="mk-list">' + listRows + '</ul>' + moreBtn('list', mk.list, list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
+      '</div>' +
+      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Points per $ = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5) for each dollar; past points don’t promise future ones. ' +
+        'Sales under $4 (common), $8 (rare), $30 (epic) or $100 (legendary) are left out: they’re mostly cards moved between a player’s own wallets.' +
+        (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales are read.' : '') + ' Not financial advice.</p>' +
+    '</div>';
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-mk-id],[data-mk-r],[data-mk-sort],[data-mk-more]');
+    if (!t || !document.getElementById('mkt') || !document.getElementById('mkt').contains(t)) return;
+    if (t.hasAttribute('data-mk-id')) { if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-mk-id')); return; }
+    var sel;
+    if (t.hasAttribute('data-mk-r')) { mk.r = t.getAttribute('data-mk-r'); mk.sales = mk.list = STEP; sel = '[data-mk-r="' + mk.r + '"]'; }
+    else if (t.hasAttribute('data-mk-sort')) { mk.sort = t.getAttribute('data-mk-sort'); mk.list = STEP; sel = '[data-mk-sort="' + mk.sort + '"]'; }
+    else {
+      var k = t.getAttribute('data-mk-more'), total = k === 'sales' ? marketSales().length : marketListings().length;
+      mk[k] = mk[k] < total ? mk[k] + STEP * 3 : STEP; sel = '[data-mk-more="' + k + '"]';
+    }
+    renderMarket();
+    var again = document.querySelector('#mkt ' + sel); if (again) again.focus({ preventScroll: true }); // the block was redrawn
+  });
+
   MS.sales = {
+    showMarket: renderMarket, // the Marketplace block on Insights
     worth: worth, // { price, how: 'listing' | 'sale' | 'estimate' } for one card, now or at a past moment; null before the prices load
     ready: function () { return !!(data && data.floors); },
     failed: function () { return !!error && !(data && data.floors); },
