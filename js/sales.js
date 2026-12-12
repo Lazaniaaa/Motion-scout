@@ -230,7 +230,8 @@
     return Object.keys(by).map(function (k) {
       var l = by[k], c = who(l.id);
       if (c && c.stars != null) l.stars = c.stars;
-      l.ppd = c && c.score && l.price > 0 ? c.score * (BOOST[l.rarity] || 1) / l.price : null;
+      l.pts = c && c.score ? c.score * (BOOST[l.rarity] || 1) : null; // the card's points at this week's Motion Score
+      l.ppd = l.pts && l.price > 0 ? l.pts / l.price : null;
       return l;
     }).sort(function (a, b) {
       return mk.sort === 'value' ? (b.ppd || 0) - (a.ppd || 0) || a.price - b.price : a.price - b.price || (b.ppd || 0) - (a.ppd || 0);
@@ -244,7 +245,7 @@
   }
   function listRow(l) {
     return mkRow(l.id, l.name, l.rarity, l.stars,
-      '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
+      '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.pts ? ' · ' + n(Math.round(l.pts)) + ' pts' : '') + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
       l.official ? '<em class="mk-tag">Motion Official</em>' : '');
   }
   function rarBtns() {
@@ -283,7 +284,7 @@
         '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4>' + sortBtns() + '</div>' +
           (list.length ? '<ul class="mk-list">' + list.slice(0, STEP).map(listRow).join('') + '</ul>' + allBtn('list', list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
       '</div>' +
-      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Points per $ = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5) for each dollar; past points don’t promise future ones. ' +
+      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Pts = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5); points per $ = pts for each dollar of the price; past points don’t promise future ones. ' +
         'Sales under $4 (common), $8 (rare), $30 (epic) or $100 (legendary) are left out: they’re mostly cards moved between a player’s own wallets.' +
         (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales are read.' : '') + ' Not financial advice.</p>' +
     '</div>';
