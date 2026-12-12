@@ -1,10 +1,13 @@
-# Saves Motion's public creator analytics twice an hour into the motion-log branch
+# Saves Motion's public creator analytics into the motion-log branch
 # (Motion's API only shows the latest numbers, so this keeps the history for forecasts).
+# Started every 30 minutes by cron-job.org through the API (POST .../actions/workflows/motion-snapshot.yml/dispatches,
+# fine-grained token with Actions: write on this repo only): GitHub's own schedule drops most runs, so it is only
+# an hourly fallback here. A run with nothing new commits nothing, so extra runs are harmless.
 name: Motion snapshot
 on:
-  schedule:
-    - cron: '7,37 * * * *'
   workflow_dispatch:
+  schedule:
+    - cron: '52 * * * *'
 permissions:
   contents: write
 concurrency:
