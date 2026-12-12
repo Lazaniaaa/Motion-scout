@@ -96,9 +96,9 @@ async function build() {
     if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
     const kind = exchange[o.id] ? 'exchange' : r.paid === 0 ? 'free' : r.paid / r.qty < 100 ? 'discount' : 'full';
     const at = timeOf(r.block), date = new Date(at).toISOString().slice(0, 10);
-    const d = days[date] = days[date] || { date, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0 };
+    const d = days[date] = days[date] || { date, packs: 0, paid: 0, promo: 0, usd: 0, free: 0, exchange: 0 };
     d.packs += r.qty; total.packs += r.qty; total[kind] += r.qty;
-    if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; }
+    if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; if (kind === 'discount') d.promo += r.qty; } // paid includes promo
     else d[kind] += r.qty;
     wallets[r.buyer] = 1;
     const got = []; // this open's cards, for "Latest packs" and the popup

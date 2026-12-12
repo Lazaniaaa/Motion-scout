@@ -65,7 +65,7 @@
     var start = Date.parse(data.since.slice(0, 10) + 'T00:00:00Z'), end = Date.parse(data.asOf.slice(0, 10) + 'T00:00:00Z');
     for (var t = start; t <= end; t += 864e5) {
       var k = new Date(t).toISOString().slice(0, 10);
-      out.push(by[k] || { date: k, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0 });
+      out.push(by[k] || { date: k, packs: 0, paid: 0, promo: 0, usd: 0, free: 0, exchange: 0 });
     }
     if (out.length) { out[0].first = true; out[out.length - 1].today = true; }
     return out;
@@ -156,18 +156,19 @@
     var cols = days.map(function (d, i) {
       var prev = i ? days[i - 1].packs : null, diff = prev == null ? null : d.packs - prev;
       var seg = function (v, cls, label) { return v ? '<i class="' + cls + '" style="height:' + (v / max * 100).toFixed(2) + '%" title="' + esc(label + ': ' + v) + '"></i>' : ''; };
-      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
+      var promo = d.promo || 0;
+      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + (promo ? ', ' + promo + ' of them at the $50 promo' : '') + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
       return '<div class="pk-col' + (d.today ? ' pk-today' : '') + '" title="' + esc(tip) + '">' +
         '<span class="sr-only">' + esc(tip + (diff == null ? '' : diff > 0 ? ', ' + diff + ' more than the day before' : diff < 0 ? ', ' + -diff + ' fewer than the day before' : ', the same as the day before')) + '</span>' +
         '<span class="pk-n" aria-hidden="true">' + n(d.packs) + '</span>' +
         (diff == null ? '<span class="pk-d" aria-hidden="true">&nbsp;</span>' : '<span aria-hidden="true" class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
-        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(d.paid, 'pk-paid', 'Paid') + '</span>' +
+        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(promo, 'pk-promo', 'Promo $50') + seg(d.paid - promo, 'pk-paid', 'Paid $100') + '</span>' +
         '<span class="pk-day" aria-hidden="true">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
       '</div>';
     }).join('');
     return '<div class="pk-perday">' +
       '<div class="lk-bar"><div><h4 class="pk-sub">Packs per day</h4><p class="muted">▲▼ is the change from the day before.</p></div>' +
-        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
+        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid $100</span><span><i class="pk-promo"></i>Promo $50</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
       '<div class="pk-chart">' + cols + '</div></div>';
   }
 

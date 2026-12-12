@@ -1379,7 +1379,7 @@ body.memes-seen .nav-dot { display: none; }
 .pk-block { padding: 16px 18px 14px; margin-bottom: 14px; }
 .pk-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .pk-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
-.pk-paid { background: var(--cyan); } .pk-free { background: #C9A3FF; } .pk-ex { background: var(--warn); }
+.pk-paid { background: var(--cyan); } .pk-promo { background: #7AB8FF; } .pk-free { background: #C9A3FF; } .pk-ex { background: var(--warn); }
 .pk-chart { display: flex; align-items: stretch; gap: 10px; height: 236px; overflow-x: auto; overflow-y: hidden; padding: 4px 0 8px; }
 .pk-col { flex: 1 0 58px; max-width: 120px; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 .pk-n { font: 400 22px/1 var(--f-head); }
