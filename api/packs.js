@@ -123,17 +123,19 @@ async function build() {
     days: Object.keys(days).sort().map((k) => days[k]),
     creators: Object.keys(byId).map((k) => byId[k]).map((c) => Object.assign(c, { n: c.pulled.reduce((a, b) => a + b, 0) })),
     legendary,
-    recent: recent.slice(-RECENT).reverse() // newest first: the "Latest packs" list (the popup uses the first 12)
+    recent: recent.slice(-RECENT).reverse(), // newest first: the "Latest packs" list (the popup uses the first 12)
+    all: recent.slice().reverse() // every open since launch, for "See all packs" (?all=1 only)
   };
 }
 
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    const out = await build();
+    const out = await build(), all = req.query && req.query.all === '1';
+    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all } : Object.assign({}, out, { all: undefined });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300, stale-if-error=86400');
-    res.status(200).json(out);
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (all ? 120 : 60) + ', stale-while-revalidate=300, stale-if-error=86400');
+    res.status(200).json(body);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
     res.status(503).json({ error: 'Couldn’t read the packs from the blockchain right now' });

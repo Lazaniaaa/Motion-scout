@@ -18,10 +18,10 @@
   var DOCS_STARS = [16.25, 15, 13.75, 12.5, 12.5, 11.25, 10, 8.75]; // 1★ … 8★, approximate, for the first card of a pack
   var CARDS_PER_PACK = 7;
   var TOP = 10;
-  var FEED = 8; // "Latest packs" rows before "Show all"
+  var FEED = 8; // "Latest packs" rows on the page; "See all packs" opens every one since launch in its own window
   var POP_LIST = 12; // the popup looks at this many of the latest opens
 
-  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false, feedAll = false, feedOpen = {}; // feedOpen: pack opens whose cards are shown, by id
+  var data = null, error = null, loading = false, loadedAt = 0, timer = null, legAll = false, feedOpen = {}; // feedOpen: pack opens whose cards are shown, by id
   var scrollTo = location.hash === '#packs'; // old #packs links (the stats had their own tab for a day) land on Insights here
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
@@ -276,8 +276,14 @@
   function latestBlock() {
     var list = data.recent || [];
     if (!list.length) return '';
-    var shown = feedAll ? list : list.slice(0, FEED);
-    var rows = shown.map(function (o) {
+    var rows = list.slice(0, FEED).map(feedRow).join('');
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>Latest packs</h3><p class="muted">The latest pack opens, newest first. A buy of several packs is one row. Ring colour is the card’s rarity. Click a row to see its cards, or a face to open the creator.</p></div></div>' +
+      '<ul class="pk-feed">' + rows + '</ul>' +
+      '<button type="button" class="btn btn-ghost mk-all" data-pk-all=""><span>See all pack opens since launch</span></button>' +
+    '</div>';
+  }
+  function feedRow(o) {
       var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
       var best = cards[0], bestR = best ? RAR[best.rarity - 1] : 'common';
       var how = o.kind === 'full' || o.kind === 'discount' ? (o.kind === 'discount' ? 'Promo · ' : 'Bought · ') + usd(o.paid) : o.kind === 'free' ? 'Free promo' : 'Trade-in';
@@ -301,12 +307,52 @@
         '<span class="pk-feed-arrow" aria-hidden="true">▾</span></div>' +
         (open ? '<div class="pk-feed-cards" id="' + panel + '">' + cards.map(bigCard).join('') + '</div>' : '') +
       '</li>';
-    }).join('');
-    return '<div class="card-cut pk-block">' +
-      '<div class="lk-bar"><div><h3>Latest packs</h3><p class="muted">The last ' + list.length + ' pack opens, newest first. A buy of several packs is one row. Ring colour is the card’s rarity. Click a row to see its cards, or a face to open the creator.</p></div></div>' +
-      '<ul class="pk-feed">' + rows + '</ul>' +
-      (list.length > FEED ? '<button type="button" class="link-btn pk-legmore" data-pk-feed="">' + (feedAll ? 'Show fewer' : 'Show all ' + list.length) + '</button>' : '') +
-    '</div>';
+  }
+
+  /* ---------- "See all packs": every open since launch, in its own window that scrolls ---------- */
+  var ALL_URL = '/api/packs?all=1', allList = null, allAt = 0, allBusy = false, allErr = null, allR = 0; // allR: lowest rarity a pack must hold (0 = any)
+  var ALL_FILTERS = [[0, 'All'], [2, 'Rare+'], [3, 'Epic+'], [4, 'Legendary']];
+  function allDlg() {
+    var d = $('pk-dlg');
+    if (!d) {
+      d = document.createElement('dialog');
+      d.id = 'pk-dlg'; d.className = 'modal modal-narrow mk-dlg pk-dlg'; d.setAttribute('aria-labelledby', 'pk-dlg-title');
+      document.body.appendChild(d);
+    }
+    return d;
+  }
+  function best(o) { return o.cards.reduce(function (m, c) { return Math.max(m, c.rarity); }, 0); }
+  function renderAllPacks(fresh) {
+    var d = $('pk-dlg');
+    if (!d || !d.open && !fresh) return;
+    var top = fresh ? 0 : d.scrollTop, list = allList || [];
+    var rows = list.filter(function (o) { return best(o) >= allR; });
+    var tools = '<div class="seg mk-seg" role="group" aria-label="Packs with at least">' + ALL_FILTERS.map(function (f) {
+      return '<button type="button" class="seg-btn' + (allR === f[0] ? ' active' : '') + '" data-pk-allr="' + f[0] + '" aria-pressed="' + (allR === f[0]) + '">' + f[1] + '</button>';
+    }).join('') + '</div>' + (allList ? '<span class="muted">' + n(rows.length) + ' pack open' + (rows.length === 1 ? '' : 's') + '</span>' : '');
+    var body = !allList ? '<p class="muted">' + (allErr ? 'Couldn’t load the packs right now. <button type="button" class="link-btn" data-pk-allretry="">Try again</button>' : 'Loading every pack since launch…') + '</p>'
+      : rows.length ? '<ul class="pk-feed">' + rows.map(feedRow).join('') + '</ul>'
+      : '<p class="muted">No pack opens with ' + (allR === 4 ? 'a legendary' : allR === 3 ? 'an epic or better' : 'a rare or better') + ' yet.</p>';
+    d.innerHTML = '<div class="modal-head mk-dlg-head"><h2 id="pk-dlg-title">All packs since launch</h2>' +
+        '<button type="button" class="modal-x" data-close aria-label="Close">✕</button>' +
+        '<div class="mk-dlg-tools">' + tools + '</div></div>' +
+      '<div class="modal-body">' + body + '</div>';
+    d.scrollTop = top;
+  }
+  function loadAllPacks() {
+    if (allBusy || (allList && Date.now() - allAt < 120e3)) return;
+    allBusy = true; allErr = null;
+    fetch(ALL_URL, { cache: 'no-cache' }).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.recent)) throw new Error('HTTP ' + r.status); return j; }); })
+      .then(function (j) { allList = j.recent; allAt = Date.now(); })
+      .catch(function (e) { allErr = e.message || String(e); })
+      .then(function () { allBusy = false; renderAllPacks(); });
+  }
+  function openAllPacks() {
+    var d = allDlg();
+    renderAllPacks(true);
+    if (!d.open) d.showModal();
+    var x = d.querySelector('.modal-x'); if (x) x.focus();
+    loadAllPacks();
   }
 
   function foot() {
@@ -424,14 +470,22 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-feed],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand]');
-    var pop = $('pk-pop'), inPop = pop && pop.contains(t);
-    if (!t || !(inPop || ($('packs') && $('packs').contains(t)))) return;
-    if (t.hasAttribute('data-pk-expand')) togglePop();
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry]');
+    var pop = $('pk-pop'), inPop = pop && pop.contains(t), dlg = $('pk-dlg'), inDlg = !!(t && dlg && dlg.contains(t));
+    if (!t || !(inPop || inDlg || ($('packs') && $('packs').contains(t)))) return;
+    if (t.hasAttribute('data-pk-all')) openAllPacks();
+    else if (t.hasAttribute('data-pk-allr')) { allR = +t.getAttribute('data-pk-allr'); renderAllPacks(); dlg.scrollTop = 0; var b = dlg.querySelector('[data-pk-allr="' + allR + '"]'); if (b) b.focus({ preventScroll: true }); }
+    else if (t.hasAttribute('data-pk-allretry')) { allErr = null; renderAllPacks(); loadAllPacks(); }
+    else if (inDlg && t.hasAttribute('data-pk-row')) {
+      var did = t.getAttribute('data-pk-row');
+      feedOpen[did] = !feedOpen[did]; renderAllPacks();
+      var back = dlg.querySelector('[data-pk-row="' + did + '"]'); if (back) back.focus({ preventScroll: true });
+    }
+    else if (inDlg && t.hasAttribute('data-pk-id')) { dlg.close(); if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id')); }
+    else if (t.hasAttribute('data-pk-expand')) togglePop();
     else if (t.hasAttribute('data-pk-close')) closePop(); // the stats link still follows its #packs href
     else if (t.hasAttribute('data-pk-off')) { lsSet(LS_OFF, '1'); closePop(); }
     else if (t.hasAttribute('data-pk-legs')) { legAll = !legAll; render(); }
-    else if (t.hasAttribute('data-pk-feed')) { feedAll = !feedAll; render(); }
     else if (t.hasAttribute('data-pk-row')) {
       var rid = t.getAttribute('data-pk-row');
       feedOpen[rid] = !feedOpen[rid]; render();

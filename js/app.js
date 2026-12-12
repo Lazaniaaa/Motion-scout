@@ -937,6 +937,81 @@
       grid + lockLine + '<path class="ch-area" d="' + area + '"/><path class="ch-line" d="' + line + '"/>' + dots + xl +
       '<line class="ch-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '"/><circle class="ch-hot" r="7" cx="-20" cy="-20"/></svg>');
   }
+  /* Rank or Motion Score over time on the creator page: one chart, a switch above it. The rank comes from the hourly
+   * log of the official leaderboard; the score from the snapshots saved a few times a day (/api/scores, loaded on first use). */
+  var trendMode = 'rank', scoreHist = {}, trendC = null; // scoreHist: id → { points } | 'loading' | 'error'
+  function trendSection(c) {
+    trendC = c;
+    var seg = '<div class="seg d-trend-seg" role="group" aria-label="Chart">' + [['rank', 'Rank'], ['score', 'Motion Score']].map(function (m) {
+      return '<button type="button" class="seg-btn' + (trendMode === m[0] ? ' active' : '') + '" data-trend="' + m[0] + '" aria-pressed="' + (trendMode === m[0]) + '">' + m[1] + '</button>';
+    }).join('') + '</div>';
+    return '<section class="dsec" id="d-trend"><div class="d-trend-head"><h3>' + (trendMode === 'score' ? 'Motion Score history' : 'Rank history') + '</h3>' + seg + '</div>' +
+      (trendMode === 'score' ? scoreChart(c) : rankChart(c)) + '</section>';
+  }
+  function redrawTrend() {
+    var el = document.getElementById('d-trend');
+    if (el && trendC) { el.outerHTML = trendSection(trendC); var b = document.querySelector('[data-trend="' + trendMode + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
+  function loadScores(id) {
+    scoreHist[id] = 'loading';
+    fetch('/api/scores?id=' + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
+      .then(function (j) { scoreHist[id] = { points: (j && j.points) || [] }; })
+      .catch(function () { scoreHist[id] = 'error'; })
+      .then(function () { if (trendC && trendC.id === id && trendMode === 'score') redrawTrend(); });
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-trend]');
+    if (!t || t.getAttribute('data-trend') === trendMode) return;
+    trendMode = t.getAttribute('data-trend');
+    redrawTrend();
+  });
+  // Motion Score over the saved snapshots, top of the chart = higher score, Monday's lock marked like on the rank chart.
+  function scoreChart(c) {
+    if (!c.id) return '<p class="muted">No score history for this creator.</p>';
+    var h = scoreHist[c.id];
+    if (!h) { loadScores(c.id); h = 'loading'; }
+    if (h === 'loading') return '<p class="muted">Loading the score history…</p>';
+    if (h === 'error') return '<p class="muted">Couldn’t load the score history right now. <button type="button" class="link-btn" data-trend-retry="">Try again</button></p>';
+    var pts = h.points.map(function (x) { return { t: x[0], v: x[1], r: x[2] }; });
+    if (pts.length < 2) return '<p class="muted">The score history fills in as Motion publishes new leaderboards (a few times a day).</p>';
+    var narrow = window.innerWidth < 700, W = narrow ? 560 : 900, H = narrow ? 300 : 240, L = narrow ? 54 : 50, R = 16, T = 16, B = 34;
+    var t0 = Date.parse(pts[0].t), t1 = Date.parse(pts[pts.length - 1].t), span = Math.max(1, t1 - t0);
+    var vs = pts.map(function (x) { return x.v; }), mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs), pad = Math.max(10, (mx - mn) * 0.12);
+    var lo = Math.max(0, Math.floor((mn - pad) / 10) * 10), hi = Math.min(1000, Math.ceil((mx + pad) / 10) * 10);
+    if (hi <= lo) hi = lo + 10;
+    var X = function (t) { return L + (Date.parse(t) - t0) / span * (W - L - R); };
+    var Y = function (v) { return T + (hi - v) / (hi - lo) * (H - T - B); };
+    var ticks = [hi, Math.round((lo + hi) / 2), lo];
+    var grid = ticks.map(function (v) {
+      return '<line class="ch-grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/>' +
+        '<text class="ch-ax" x="' + (L - 8) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + fInt(v) + '</text>';
+    }).join('');
+    var xl = [pts[0], pts[Math.floor(pts.length / 2)], pts[pts.length - 1]].filter(function (x, i, a) { return a.indexOf(x) === i; }).map(function (x, i, a) {
+      return '<text class="ch-ax" x="' + X(x.t).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="' + (i === 0 ? 'start' : i === a.length - 1 ? 'end' : 'middle') + '">' + esc(shortTime(x.t)) + '</text>';
+    }).join('');
+    var lock = state.board && state.board.lock ? state.board.lock.getTime() : null, lockLine = '';
+    if (lock && lock > t0 && lock < t1) {
+      var lx = X(new Date(lock).toISOString()).toFixed(1);
+      lockLine = '<line class="ch-lock" x1="' + lx + '" x2="' + lx + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="ch-ax ch-lock-t" x="' + lx + '" y="' + (T + 10) + '" text-anchor="middle">lock</text>';
+    }
+    var line = pts.map(function (x, i) { return (i ? 'L' : 'M') + X(x.t).toFixed(1) + ' ' + Y(x.v).toFixed(1); }).join(' ');
+    var area = line + ' L' + X(pts[pts.length - 1].t).toFixed(1) + ' ' + (H - B) + ' L' + X(pts[0].t).toFixed(1) + ' ' + (H - B) + ' Z';
+    var dots = pts.map(function (x) { return '<circle class="ch-dot" cx="' + X(x.t).toFixed(1) + '" cy="' + Y(x.v).toFixed(1) + '" r="3.5"/>'; }).join('');
+    var tips = pts.map(function (x, i) {
+      var d = i ? Math.round((x.v - pts[i - 1].v) * 10) / 10 : null;
+      var ch = d == null ? 'first snapshot' : d > 0 ? '<span class="pos">▲' + d + '</span> since the snapshot before' : d < 0 ? '<span class="neg">▼' + (-d) + '</span> since the snapshot before' : 'no change';
+      return [+X(x.t).toFixed(1), +Y(x.v).toFixed(1), '<small>' + esc(shortTime(x.t)) + '</small><b>' + fInt(x.v) + '</b><span>' + (x.r ? '#' + x.r + ' · ' : '') + ch + '</span>'];
+    });
+    var up = pts[pts.length - 1].v - pts[0].v;
+    return chartWrap(tips, W, '<svg class="rank-chart' + (up > 0 ? ' up' : up < 0 ? ' down' : '') + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Motion Score of @' + esc(c.handle) + ' over time, from ' + fInt(pts[0].v) + ' to ' + fInt(pts[pts.length - 1].v) + '">' +
+      grid + lockLine + '<path class="ch-area" d="' + area + '"/><path class="ch-line" d="' + line + '"/>' + dots + xl +
+      '<line class="ch-cross" x1="0" x2="0" y1="' + T + '" y2="' + (H - B) + '"/><circle class="ch-hot" r="7" cx="-20" cy="-20"/></svg>') +
+      '<p class="muted ch-note">Motion Score: the creator’s points on the official 7-day leaderboard (top = 1,000), saved a few times a day.</p>';
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-trend-retry]');
+    if (t && trendC && trendC.id) { delete scoreHist[trendC.id]; redrawTrend(); }
+  });
   // Views per day as bars, the number of posts above each bar.
   function dailyChart(s) {
     var days = (s && s.daily) || [];
@@ -1243,7 +1318,7 @@
       swingTile(c) +
     '</div>';
     var body = tournamentHtml(tr) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
-      contentHtml(c) + '<section class="dsec"><h3>Rank history</h3>' + rankChart(c) + '</section>';
+      contentHtml(c) + trendSection(c);
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
       body += '<section class="dsec"><h3>X · last ' + x.days + ' days <span class="muted">' + esc(x.dateFrom || '') + ' → ' + esc(x.dateTo || '') + '</span></h3><div class="dtiles">' +

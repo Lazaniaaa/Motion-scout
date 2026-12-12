@@ -1738,3 +1738,9 @@ body.memes-seen .nav-dot { display: none; }
 .fb-confirm h3 { margin: 0 0 8px; font: 400 26px/1.1 var(--f-head); text-transform: uppercase; }
 .fb-confirm p { margin: 0 0 18px; }
 .fb-confirm .cfg-actions { padding: 0; border: 0; }
+/* "See all packs" window */
+.pk-dlg { width: min(820px, calc(100vw - 24px)); }
+.pk-dlg .pk-feed { margin: 0; }
+/* creator page: Rank / Motion Score switch above the trend chart */
+.d-trend-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
+.d-trend-head h3 { margin: 0; }
