@@ -285,16 +285,17 @@
   /* ---------- after launch: the tournament clock ----------
    * While lineups are open: "Registration open", counting down to the lineup deadline, with a link to the game.
    * Once they lock: "Tournament live", counting down to the end. Dates come from Motion's tournament API
-   * (MS.locks.when(), via /api/locks); until that loads, the dates known when this was written. */
+   * (MS.locks.when(), via /api/locks, which reads Motion's /tournaments/all), so each new tournament shows up by itself.
+   * Until that loads, and between tournaments, there's no pill; it’s checked again every 3 seconds. */
   var GAME = 'https://motion.game';
-  var TOUR_FALLBACK = { id: 'tournament-2026-12-07', opensAt: '2026-12-05T05:00:00Z', locksAt: '2026-12-07T12:00:00Z', startsAt: '2026-12-07T14:00:00Z', endsAt: '2026-12-11T22:00:00Z', lineups: null };
   var askedTour = 0;
   function tour() {
     var MS = window.MotionScout, L = MS && MS.locks, t = L && L.when ? L.when() : null;
     if (!t && L && L.load && Date.now() - askedTour > 300e3) { askedTour = Date.now(); L.load(); }
-    return t || TOUR_FALLBACK;
+    return t;
   }
   function tourPhase(t) {
+    if (!t) return null;
     var now = Date.now();
     if (now < Date.parse(t.opensAt)) return { key: 'soon', to: Date.parse(t.opensAt) };
     if (now < Date.parse(t.locksAt)) return { key: 'open', to: Date.parse(t.locksAt) };
@@ -421,10 +422,16 @@
   }
 
   /* ---------- which one to show, and following the official launch time ---------- */
-  var teardown = null, pending = false;
+  var teardown = null, pending = false, retry = null;
   function show() {
     if (teardown) teardown();
     teardown = Date.now() >= TARGET ? tourPill() : hidden(SS_HIDE) ? null : countdown();
+    // no tournament clock yet (dates still loading, or between tournaments): look again until there is one
+    if (!teardown && Date.now() >= TARGET && !retry) retry = setInterval(function () {
+      if (document.querySelector('.cd-tour')) return;
+      teardown = tourPill();
+      if (teardown) { clearInterval(retry); retry = null; }
+    }, 3000);
   }
   function apply(at) {
     var t = Date.parse(at);
