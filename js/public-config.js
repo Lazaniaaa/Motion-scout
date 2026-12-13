@@ -11,7 +11,7 @@
   var OWN_PFP = ['8ff2ee17-bcce-57fe-abe9-c01f26653eff', '0682efbd-2cc0-541d-903f-0fb117295a93', 'ffff0019-d18f-575d-96f5-9d5883d9d09f',
     '93eb99be-12bf-5288-b9c0-5793587ac12b', 'cc7e26d1-1db4-519f-ad4e-71aff733f746', '3684bdca-10f0-58fc-9382-e6d8b583876e',
     '3743c6dd-f7da-5daa-aec0-6ad5b37fd125', 'a86b292c-9a9c-5efc-b039-f4307b110415',
-    'e8972afb-64c7-5e82-884a-17cf70e265bb']; // Mike Solana: added 2026-12-13
+    'e8972afb-64c7-5e82-884a-17cf70e265bb', '8db9fff2-8944-5571-8da8-343023d5cf27', 'd15b9ca5-cdb4-50f4-bb6f-e99749d7c7b9']; // Mike Solana, Jack Butcher, Chris Dixon: added 2026-12-13
   MS.pfp = function (id) {
     if (!id || !/^[0-9a-f-]{36}$/.test(id)) return '';
     return OWN_PFP.indexOf(id) >= 0 ? 'img/pfp/' + id + '.jpg' : 'https://leaderboard.motion.game/portraits/' + encodeURIComponent(id) + '.jpg';
