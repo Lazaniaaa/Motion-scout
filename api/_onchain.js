@@ -26,6 +26,7 @@ const BATCH = '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7f
 const ZERO = '0x0000000000000000000000000000000000000000';
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 const RAR = ['common', 'rare', 'epic', 'legendary'];
+const PACK_FORMAT = 2; // see packFormat below
 
 async function rpc(method, params) {
   let last;
@@ -294,7 +295,9 @@ async function build(packsBuild, salesBuild) {
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
-    creators, capNow, packPrices, packCards, packDays, priced,
+    // packFormat: raise it whenever packPrices / packCards / packDays change shape, so a page loaded before a release
+    // (which keeps refreshing these) asks to be reloaded instead of misreading them
+    creators, capNow, packFormat: PACK_FORMAT, packPrices, packCards, packDays, priced,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }

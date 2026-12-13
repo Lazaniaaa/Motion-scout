@@ -421,12 +421,13 @@
   /* ---------- is a pack worth it: the latest packs' cards at today's prices ---------- */
   // each pack's value comes with the Onchain numbers (api/_onchain.js): its 7 cards at each card's median sale over 14 days
   // (else its rarity's median), after the 3% Marketplace fee
-  var VALUE_URL = URL + '?onchain=1&v=4', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
+  var VALUE_URL = URL + '?onchain=1&v=5', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
   var pv = { opens: null, prices: null, common: null, at: 0, loading: false, err: null }, pvN = 100, pvTrade = false, pvDays = 7;
   var PRICE_DAYS = [14, 7, 3]; // each card at its median sale over this many days
+  var PACK_FORMAT = 2; // the shape of packPrices / packCards / packDays this page reads (api/_onchain.js)
   // the latest n packs (newest first) as their cards (indexes into the price table); a buy of several packs gives each the buy's cards / packs
   function latestPacks(n) {
     var out = [];
@@ -451,7 +452,7 @@
   function loadValues() {
     if (pv.loading || (pv.opens && Date.now() - pv.at < VALUE_REFRESH)) return;
     pv.loading = true;
-    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (!Array.isArray(j.packCards) || !j.packPrices) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
+    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (j.packFormat !== PACK_FORMAT) { pv.stale = true; throw new Error('Motion Scout was updated: reload the page to see pack values'); } if (!Array.isArray(j.packCards) || !j.packPrices) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
       .then(function (j) { pv.opens = j.packCards; pv.prices = j.packPrices; pv.days = j.packDays || null; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
       .catch(function (e) { pv.err = e.message || String(e); })
       .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
@@ -459,7 +460,8 @@
   function valueBlock() {
     var intro = 'What the 7 cards of the latest packs would sell for on the Marketplace today, after the 3% fee: each card at its median sale over the last ' + pvDays + ' days (or its rarity’s median when it hasn’t sold in them). Every kind of pack counts: bought, promo, free and trade-in.';
     var top = '<div class="lk-bar"><div><h3>Is a pack worth it?</h3><p class="muted">' + intro + '</p></div></div>';
-    if (!pv.opens) return '<div class="card-cut pk-block">' + top + (pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
+    if (pv.stale) top += '<p class="pk-vwarn"><b>Motion Scout was updated.</b> Reload the page for the latest pack values.</p>';
+    if (!pv.opens) return '<div class="card-cut pk-block">' + top + (pv.stale ? '' : pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
     var total = latestPacks(0).length, got = packValues(latestPacks(pvN), pvTrade, pvDays), list = got.vals, N = list.length;
     var sorted = list.slice().sort(function (a, b) { return a - b; });
     var avg = sum(list) / (N || 1), med = N ? (N % 2 ? sorted[(N - 1) / 2] : (sorted[N / 2 - 1] + sorted[N / 2]) / 2) : 0;
