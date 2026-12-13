@@ -421,12 +421,13 @@
   /* ---------- is a pack worth it: the latest packs' cards at today's prices ---------- */
   // each pack's value comes with the Onchain numbers (api/_onchain.js): its 7 cards at each card's median sale over 14 days
   // (else its rarity's median), after the 3% Marketplace fee
-  var VALUE_URL = URL + '?onchain=1&v=3', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
+  var VALUE_URL = URL + '?onchain=1&v=4', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
-  var pv = { opens: null, common: null, at: 0, loading: false, err: null }, pvN = 100, pvTrade = false;
-  // the latest n packs (newest first) as their cards' prices; a buy of several packs gives each the buy's cards / packs
+  var pv = { opens: null, prices: null, common: null, at: 0, loading: false, err: null }, pvN = 100, pvTrade = false, pvDays = 7;
+  var PRICE_DAYS = [14, 7, 3]; // each card at its median sale over this many days
+  // the latest n packs (newest first) as their cards (indexes into the price table); a buy of several packs gives each the buy's cards / packs
   function latestPacks(n) {
     var out = [];
     for (var i = 0; i < pv.opens.length && (!n || out.length < n); i++) {
@@ -438,25 +439,28 @@
   // each pack's value. With trade-ins, a card that sells for less than 1/12 of an average pack's cards counts at that
   // 1/12, since 12 of them get a new pack. One step only: the new pack's own cheap cards aren't traded in again, so it
   // stays on the careful side.
-  function packValues(list, trade) {
-    var at = function (f) { return list.map(function (pk) { return sum(pk.cards.map(function (c) { return Math.max(c, f); })) / pk.q; }); };
-    var vals = at(0), floor = trade && list.length ? sum(vals) / vals.length / TRADE_IN : 0;
-    return { vals: floor ? at(floor) : vals, floor: floor };
+  function packValues(list, trade, D) {
+    var price = pv.prices.p[D], own = pv.prices.own[D];
+    var at = function (f) { return list.map(function (pk) { return sum(pk.cards.map(function (c) { return Math.max(price[c], f); })) / pk.q; }); };
+    var sell = at(0), floor = sell.length ? sum(sell) / sell.length / TRADE_IN : 0;
+    var cards = 0, ownN = 0, cheap = 0; // cards counted, priced by their own sales, under the trade-in value (per pack)
+    list.forEach(function (pk) { pk.cards.forEach(function (c) { cards += 1 / pk.q; if (own[c]) ownN += 1 / pk.q; if (price[c] < floor) cheap += 1 / pk.q; }); });
+    return { vals: trade ? at(floor) : sell, floor: floor, sellAvg: sell.length ? sum(sell) / sell.length : 0, ownShare: cards ? ownN / cards : 0, cheapPerPack: list.length ? cheap / list.length : 0 };
   }
   // without prices (the Marketplace feed down) the error shows only when there is no earlier copy to keep showing
   function loadValues() {
     if (pv.loading || (pv.opens && Date.now() - pv.at < VALUE_REFRESH)) return;
     pv.loading = true;
-    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (!Array.isArray(j.packCards)) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
-      .then(function (j) { pv.opens = j.packCards; pv.days = j.packDays || null; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
+    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (!Array.isArray(j.packCards) || !j.packPrices) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
+      .then(function (j) { pv.opens = j.packCards; pv.prices = j.packPrices; pv.days = j.packDays || null; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
       .catch(function (e) { pv.err = e.message || String(e); })
       .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
   }
   function valueBlock() {
-    var intro = 'What the 7 cards of the latest packs would sell for on the Marketplace today, after the 3% fee: each card at its median sale over the last 14 days (or its rarity’s median when it hasn’t sold). Every kind of pack counts: bought, promo, free and trade-in.';
+    var intro = 'What the 7 cards of the latest packs would sell for on the Marketplace today, after the 3% fee: each card at its median sale over the last ' + pvDays + ' days (or its rarity’s median when it hasn’t sold in them). Every kind of pack counts: bought, promo, free and trade-in.';
     var top = '<div class="lk-bar"><div><h3>Is a pack worth it?</h3><p class="muted">' + intro + '</p></div></div>';
     if (!pv.opens) return '<div class="card-cut pk-block">' + top + (pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
-    var total = latestPacks(0).length, got = packValues(latestPacks(pvN), pvTrade), list = got.vals, N = list.length;
+    var total = latestPacks(0).length, got = packValues(latestPacks(pvN), pvTrade, pvDays), list = got.vals, N = list.length;
     var sorted = list.slice().sort(function (a, b) { return a - b; });
     var avg = sum(list) / (N || 1), med = N ? (N % 2 ? sorted[(N - 1) / 2] : (sorted[N / 2 - 1] + sorted[N / 2]) / 2) : 0;
     var bad = list.filter(function (v) { return v < BAD; }).length, good = list.filter(function (v) { return v > GOOD; }).length, mid = N - bad - good;
@@ -466,6 +470,9 @@
       var off = w && total < w;
       return '<button type="button" class="seg-btn' + (pvN === w ? ' active' : '') + '" data-pk-vn="' + w + '"' + (off ? ' disabled' : '') + '>' + (w ? 'Last ' + w : 'All ' + n(total)) + '</button>';
     }).join('') + '</div>' +
+      '<div class="seg pk-vseg" role="group" aria-label="Prices from">' + PRICE_DAYS.map(function (D) {
+        return '<button type="button" class="seg-btn' + (pvDays === D ? ' active' : '') + '" data-pk-vd="' + D + '">Prices: ' + D + ' days</button>';
+      }).join('') + '</div>' +
       '<div class="seg pk-vseg" role="group" aria-label="Cheap cards">' + [[0, 'Sell every card'], [1, 'Trade in cheap cards']].map(function (x) {
         return '<button type="button" class="seg-btn' + (+pvTrade === x[0] ? ' active' : '') + '" data-pk-vt="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>';
@@ -474,9 +481,9 @@
     var bar = [['pk-v-bad', bad, 'Bad'], ['pk-v-mid', mid, 'Average'], ['pk-v-good', good, 'Good']].filter(function (x) { return x[1]; }).map(function (x) {
       return '<i class="' + x[0] + '" style="flex:' + x[1] + '" title="' + x[2] + ': ' + share(x[1]) + ' (' + n(x[1]) + ' ' + plural(x[1], 'pack') + ')"></i>';
     }).join('');
-    var chart = '', L = MS.onchain && MS.onchain.lines, wi = VALUE_WINDOWS.indexOf(pvN);
-    if (L && pv.days && pv.days.some(function (d) { return d.w[wi]; })) {
-      var days = pv.days.map(function (d, i) { return { date: d.date, today: i === pv.days.length - 1, v: d.w[wi] }; });
+    var chart = '', L = MS.onchain && MS.onchain.lines, wi = VALUE_WINDOWS.indexOf(pvN), wd = function (d) { return d.w && d.w[pvDays] ? d.w[pvDays][wi] : null; };
+    if (L && pv.days && pv.days.some(wd)) {
+      var days = pv.days.map(function (d, i) { return { date: d.date, today: i === pv.days.length - 1, v: wd(d) }; });
       var SELL_C = '#7AFDFD', TRADE_C = '#C9A3FF';
       var split = function (a, k) { return 'bad ' + a[k] + '% · average ' + a[k + 1] + '% · good ' + a[k + 2] + '%'; };
       chart = '<h4 class="pk-sub pk-vch">Pack value, day by day</h4>' +
@@ -492,11 +499,14 @@
               '<b>' + money(d.v[1]) + '</b><span>trading cheap cards in · ' + split(d.v, 5) + '</span><span>' + n(d.v[8]) + ' packs counted</span>';
           }
         }) +
-        '<p class="muted pk-vnote">Each day: the ' + (pvN ? 'latest ' + pvN : 'all') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the 14 days before). Hover or tap a day for the numbers.</p>';
+        '<p class="muted pk-vnote">Each day: the ' + (pvN ? 'latest ' + pvN : 'all') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the ' + pvDays + ' days before). Hover or tap a day for the numbers.</p>';
     }
     var tradeNote = pvTrade
       ? ' With trade-ins, every card that sells for under ' + money(got.floor) + ' counts at ' + money(got.floor) + ' instead: any ' + TRADE_IN + ' cards trade in for a new pack, and these packs’ cards sell for ' + money(got.floor * TRADE_IN) + ' on average, so each is worth 1/' + TRADE_IN + ' of that.'
       : '';
+    var need = got.cheapPerPack > 0 ? Math.ceil(TRADE_IN / got.cheapPerPack) : null;
+    var needNote = need ? ' A trade-in takes ' + TRADE_IN + ' cards, and these packs give about ' + (Math.round(got.cheapPerPack * 10) / 10) + ' cards a pack worth less than 1/' + TRADE_IN + ' of a pack (' + money(got.floor) + '), so on average it takes ' + need + ' packs opened to get one: with fewer, the cheap cards can only be sold.' : '';
+    var ownNote = ' With ' + pvDays + '-day prices, ' + Math.round(got.ownShare * 100) + '% of these cards are priced by their own sales and the rest by their rarity’s median.';
     return '<div class="card-cut pk-block">' + top + '<div class="pk-vsegs">' + seg + '</div>' +
       '<div class="dtiles pk-vtiles">' +
         tile('', 'A pack’s cards sell for', money(avg), 'on average · median ' + money(med) + ' · the pack costs $' + PACK_PRICE) +
@@ -506,7 +516,7 @@
       '</div>' +
       '<div class="pk-vbar" aria-hidden="true">' + bar + '</div>' +
       '<p class="muted pk-vnote">' + share(paid) + ' of these packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(sorted[N - 1] || 0) + '.' +
-        (pvTrade ? tradeNote : pv.common ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * pv.common * 0.97) + '.' : '') +
+        (pvTrade ? tradeNote : pv.common ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * pv.common * 0.97) + '.' : '') + needNote + ownNote +
         ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' + chart +
     '</div>';
   }
@@ -621,12 +631,12 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-vn],[data-pk-vt],[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry],[data-pk-w],[data-pk-ops]');
+    var t = e.target.closest && e.target.closest('[data-pk-vn],[data-pk-vt],[data-pk-vd],[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry],[data-pk-w],[data-pk-ops]');
     var pop = $('pk-pop'), inPop = pop && pop.contains(t), dlg = $('pk-dlg'), inDlg = !!(t && dlg && dlg.contains(t));
     if (!t || !(inPop || inDlg || ($('packs') && $('packs').contains(t)))) return;
-    if (t.hasAttribute('data-pk-vn') || t.hasAttribute('data-pk-vt')) {
-      var vk = t.hasAttribute('data-pk-vn') ? 'data-pk-vn' : 'data-pk-vt';
-      if (vk === 'data-pk-vn') pvN = +t.getAttribute(vk); else pvTrade = t.getAttribute(vk) === '1';
+    if (t.hasAttribute('data-pk-vn') || t.hasAttribute('data-pk-vt') || t.hasAttribute('data-pk-vd')) {
+      var vk = t.hasAttribute('data-pk-vn') ? 'data-pk-vn' : t.hasAttribute('data-pk-vt') ? 'data-pk-vt' : 'data-pk-vd';
+      if (vk === 'data-pk-vn') pvN = +t.getAttribute(vk); else if (vk === 'data-pk-vd') pvDays = +t.getAttribute(vk); else pvTrade = t.getAttribute(vk) === '1';
       $('pk-value').innerHTML = valueBlock();
       var vb = document.querySelector('[' + vk + '="' + t.getAttribute(vk) + '"]'); if (vb) vb.focus({ preventScroll: true });
       return;

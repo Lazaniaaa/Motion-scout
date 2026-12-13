@@ -188,55 +188,77 @@ async function build(packsBuild, salesBuild) {
   const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
   const capNow = creators.reduce((a, c) => a + c.cap, 0);
 
-  // every pack open, newest first, as [packs in it, then what each of its cards would sell for now after the fee]
-  // (Insights' pack value block; it works out the trade-in value from these). A buy of several packs is one open
-  // whose cards can't be told apart.
-  // Without Marketplace sales (Motion's feed down) there are no prices: send no pack values rather than $0 ones.
+  // Pack value (Insights). Prices for three windows, 14, 7 and 3 days back: a card's median sale (from $1) in the window,
+  // else its rarity's median in the window (widened to 7 and 14 days, then all sales, when it has under 3 sales), after
+  // the 3% fee. Sent as a table of the card kinds the packs hold, and every pack open (newest first) as
+  // [packs in it, then the table index of each of its cards]. A buy of several packs is one open whose cards can't be
+  // told apart. Without Marketplace sales (Motion's feed down) there are no prices: nothing is sent rather than $0s.
+  const PRICE_DAYS = [14, 7, 3], PACK_WINDOWS = [100, 250, 500, 0], BAD = 75, GOOD = 125, TRADE_IN = 12, DAY = 86400000;
   const priced = real.length > 0 && nowRarity.every((v) => v != null);
-  const priceOf = (id, r) => { const c = cr[id]; return c && c.price[r] != null ? c.price[r] : nowRarity[r]; };
-  const packCards = !priced ? null : (packs.all || []).map((o) => {
-    const row = [o.packs || 1];
-    o.cards.forEach((c) => { const v = round2(priceOf(c.id, c.rarity - 1) * (1 - FEE)); for (let k = 0; k < c.n; k++) row.push(v); });
-    return row;
-  });
-
-  // The same, day by day: the latest 100, 250 and 500 packs opened by the end of each day (and all of them), at that day's
-  // prices (each card's median sale over the 14 days before, else its rarity's), selling every card or trading the
-  // cheap ones in (a card under 1/12 of the average pack counts at that 1/12). Per window:
-  // [average, average with trade-ins, % bad, % average, % good, the same three with trade-ins, packs counted].
-  const PACK_WINDOWS = [100, 250, 500, 0], BAD = 75, GOOD = 125, TRADE_IN = 12;
-  const salesOf = {}; // creator id + rarity -> its sales, oldest first
+  const salesOf = {}; // creator id + rarity -> its sales
   real.forEach((x) => { (salesOf[x.id + '|' + x.r] = salesOf[x.id + '|' + x.r] || []).push(x); });
-  Object.keys(salesOf).forEach((k) => salesOf[k].sort((a, b) => a.t - b.t));
-  const opens = (packs.all || []).map((o) => ({ t: Date.parse(o.at), q: o.packs || 1, cards: o.cards })); // newest first
-  const pct1 = (k, all) => (all ? Math.round(k / all * 1000) / 10 : 0);
-  const packDays = !priced ? null : order.map((date) => {
-    const end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000);
-    const rar = [0, 1, 2, 3].map((r) => rarityPrice(end, r)), memo = {};
-    const price = (id, r) => {
+  const rarityAt = (end, r, D) => {
+    for (const span of [D, 7, 14].filter((v, i, arr) => v >= D && arr.indexOf(v) === i)) {
+      const a = real.filter((x) => x.r === r && x.t < end && x.t >= end - span * DAY).map((x) => x.p);
+      if (a.length >= 3) return median(a);
+    }
+    const all = real.filter((x) => x.r === r && x.t < end).map((x) => x.p);
+    return all.length ? median(all) : null;
+  };
+  const pricer = (end, D) => { // (id, r) -> [price after the fee or null, 1 when from the card's own sales]
+    const rar = [0, 1, 2, 3].map((r) => rarityAt(end, r, D)), memo = {};
+    return (id, r) => {
       const k = id + '|' + r;
       if (!(k in memo)) {
-        const a = (salesOf[k] || []).filter((x) => x.t < end && x.t >= end - 14 * 86400000).map((x) => x.p);
-        memo[k] = a.length ? median(a) : rar[r];
+        const own = (salesOf[k] || []).filter((x) => x.t < end && x.t >= end - D * DAY).map((x) => x.p);
+        const v = own.length ? median(own) : rar[r];
+        memo[k] = [v == null ? null : round2(v * (1 - FEE)), own.length ? 1 : 0];
       }
       return memo[k];
     };
-    const before = opens.filter((o) => o.t < end);
-    const w = PACK_WINDOWS.map((N) => {
-      const list = [];
-      for (let i = 0; i < before.length && (!N || list.length < N); i++) {
-        const o = before[i], cards = [];
-        let gap = false;
-        o.cards.forEach((c) => { const v = price(c.id, c.rarity - 1); if (v == null) gap = true; for (let k = 0; k < c.n; k++) cards.push(v * (1 - FEE)); });
-        if (gap) return null; // a rarity with no sales yet
-        for (let k = 0; k < o.q && (!N || list.length < N); k++) list.push({ q: o.q, cards });
-      }
-      if (!list.length) return null;
-      const at = (f) => list.map((pk) => pk.cards.reduce((a, c) => a + Math.max(c, f), 0) / pk.q);
-      const sell = at(0), floor = sell.reduce((a, b) => a + b, 0) / sell.length / TRADE_IN, trade = at(floor);
-      const split = (v) => { const bad = v.filter((x) => x < BAD).length, good = v.filter((x) => x > GOOD).length; return [pct1(bad, v.length), pct1(v.length - bad - good, v.length), pct1(good, v.length)]; };
-      const avg = (v) => round2(v.reduce((a, b) => a + b, 0) / v.length);
-      return [avg(sell), avg(trade)].concat(split(sell), split(trade), [list.length]);
+  };
+  let packPrices = null, packCards = null;
+  if (priced) {
+    const keys = [], at = {};
+    (packs.all || []).forEach((o) => o.cards.forEach((c) => { const k = c.id + '|' + (c.rarity - 1); if (!(k in at)) { at[k] = keys.length; keys.push(k); } }));
+    packPrices = { days: PRICE_DAYS, p: {}, own: {} };
+    PRICE_DAYS.forEach((D) => {
+      const pr = pricer(t1 * 1000 + 1, D), got = keys.map((k) => { const i = k.lastIndexOf('|'); return pr(k.slice(0, i), +k.slice(i + 1)); });
+      packPrices.p[D] = got.map((g) => g[0]); packPrices.own[D] = got.map((g) => g[1]);
+    });
+    packCards = (packs.all || []).map((o) => {
+      const row = [o.packs || 1];
+      o.cards.forEach((c) => { const i = at[c.id + '|' + (c.rarity - 1)]; for (let k = 0; k < c.n; k++) row.push(i); });
+      return row;
+    });
+  }
+
+  // The same, day by day: the latest 100, 250 and 500 packs opened by the end of each day (and all of them), at that day's
+  // prices, selling every card or trading the cheap ones in (a card under 1/12 of the average pack counts at that 1/12).
+  // w[days][pack window] = [average, average with trade-ins, % bad, % average, % good, the same three with trade-ins, packs].
+  const opens = (packs.all || []).map((o) => ({ t: Date.parse(o.at), q: o.packs || 1, cards: o.cards })); // newest first
+  const pct1 = (k, all) => (all ? Math.round(k / all * 1000) / 10 : 0);
+  const packDays = !priced ? null : order.map((date) => {
+    const end = Math.min(Date.parse(date + 'T00:00:00Z') + DAY, t1 * 1000);
+    const before = opens.filter((o) => o.t < end), w = {};
+    PRICE_DAYS.forEach((D) => {
+      const pr = pricer(end, D);
+      w[D] = PACK_WINDOWS.map((N) => {
+        const list = [];
+        for (let i = 0; i < before.length && (!N || list.length < N); i++) {
+          const o = before[i], cards = [];
+          let gap = false;
+          o.cards.forEach((c) => { const v = pr(c.id, c.rarity - 1)[0]; if (v == null) gap = true; for (let k = 0; k < c.n; k++) cards.push(v); });
+          if (gap) return null; // a rarity with no sales yet
+          for (let k = 0; k < o.q && (!N || list.length < N); k++) list.push({ q: o.q, cards });
+        }
+        if (!list.length) return null;
+        const at = (f) => list.map((pk) => pk.cards.reduce((a, c) => a + Math.max(c, f), 0) / pk.q);
+        const sell = at(0), floor = sell.reduce((a, b) => a + b, 0) / sell.length / TRADE_IN, trade = at(floor);
+        const split = (v) => { const bad = v.filter((x) => x < BAD).length, good = v.filter((x) => x > GOOD).length; return [pct1(bad, v.length), pct1(v.length - bad - good, v.length), pct1(good, v.length)]; };
+        const avg = (v) => round2(v.reduce((a, b) => a + b, 0) / v.length);
+        return [avg(sell), avg(trade)].concat(split(sell), split(trade), [list.length]);
+      });
     });
     return { date, w };
   });
@@ -272,7 +294,7 @@ async function build(packsBuild, salesBuild) {
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
-    creators, capNow, packCards, packDays, priced,
+    creators, capNow, packPrices, packCards, packDays, priced,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }
