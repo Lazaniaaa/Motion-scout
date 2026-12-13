@@ -1744,3 +1744,22 @@ body.memes-seen .nav-dot { display: none; }
 /* creator page: Rank / Motion Score switch above the trend chart */
 .d-trend-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 10px; }
 .d-trend-head h3 { margin: 0; }
+
+/* wallets on pack opens and the top pack openers */
+.pk-w { position: relative; z-index: 1; pointer-events: auto; display: inline-block; margin-top: 3px; padding: 0; font: 12px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--cyan); background: none; border: 0; cursor: pointer; }
+.pk-w:hover, .pk-w:focus-visible { text-decoration: underline; }
+.pk-ops { list-style: none; margin: 0; padding: 0; }
+.pk-op { display: grid; grid-template-columns: 28px 190px minmax(0, 1fr); align-items: center; gap: 8px 14px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.pk-ops .pk-op:first-child { border-top: 0; }
+.pk-op-n { font: 700 18px/1 var(--f-cond); color: var(--muted); text-align: center; }
+.pk-op-who { min-width: 0; }
+.pk-op-who .pk-w { display: block; margin: 0 0 2px; font-size: 13px; }
+.pk-op-who b { display: block; font: 700 15px/1.1 var(--f-cond); letter-spacing: 0.04em; text-transform: uppercase; }
+.pk-op-who small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.pk-op-who .lk-mix i { font-style: normal; margin-right: 8px; }
+.pk-wq { flex: 1 1 220px; min-width: 0; max-width: 300px; padding: 6px 10px; font: 13px/1.2 inherit; color: var(--text); background: var(--navy-3); border: 1px solid var(--line); border-radius: 6px; }
+.pk-wq:focus { outline: none; border-color: var(--cyan); }
+@media (max-width: 640px) {
+  .pk-op { grid-template-columns: 24px minmax(0, 1fr); }
+  .pk-op .pk-chips { grid-column: 1 / -1; }
+}

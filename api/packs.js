@@ -20,6 +20,9 @@ const PACK_MINTER = '0x21737CC301f32F404e6EbCcA4454Ac55cBBa484A';
 const LAUNCH_BLOCK = 22284566; // 2026-11-30 16:00 UTC; earlier pack opens were Motion's tests
 const MAX_RANGE = 100000; // the RPC refuses wider eth_getLogs ranges
 const RECENT = 40; // pack opens listed under "Latest packs"
+const OPENERS = 10, OPENERS_ALL = 100; // top pack openers on the page / in ?all=1
+// a wallet as the site shows it: start and end only (0x561e…bfc7)
+const shortWallet = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 const TOPIC = {
   requested: '0x5b5bdfa928257f1b960739bb02178e57fd66c6375979812823a8f60f4a5cbb26',
   opened: '0x6f69e5db1913880510f8f044b905ced8087333faf75a125cdeee63bb9fea8598',
@@ -90,7 +93,7 @@ async function build() {
   const byId = {};
   board.forEach((t) => { byId[t.talentId] = { id: t.talentId, name: t.talentName, stars: t.starScore || null, pulled: [0, 0, 0, 0] }; });
   const total = { packs: 0, cards: 0, paidPacks: 0, usd: 0, full: 0, discount: 0, free: 0, exchange: 0, wallets: 0, unknownCards: 0 };
-  const days = {}, wallets = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [], recent = [];
+  const days = {}, wallets = {}, openers = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [], recent = [];
   opened.forEach((o) => {
     const r = req[o.id];
     if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
@@ -101,8 +104,12 @@ async function build() {
     if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; if (kind === 'discount') d.promo += r.qty; } // paid includes promo
     else d[kind] += r.qty;
     wallets[r.buyer] = 1;
+    const w = shortWallet(r.buyer);
+    const op = openers[r.buyer] = openers[r.buyer] || { w, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0], cards: {}, last: null };
+    op.packs += r.qty; op.last = new Date(at).toISOString();
+    if (kind === 'full' || kind === 'discount') { op.paid += r.qty; op.usd += r.paid; } else op[kind] += r.qty;
     const got = []; // this open's cards, for "Latest packs" and the popup
-    recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, cards: got });
+    recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, w, cards: got });
     o.ids.forEach((tok, i) => {
       const n = o.amounts[i] || 0, c = cardOf[tok.toLowerCase()];
       total.cards += n;
@@ -110,11 +117,25 @@ async function build() {
       const who = byId[c.id];
       who.pulled[c.rarity - 1] += n; rarity[c.rarity - 1] += n;
       got.push({ id: who.id, name: who.name, stars: who.stars, rarity: c.rarity, n });
+      op.pulled[c.rarity - 1] += n;
+      const ck = who.id + c.rarity, have = op.cards[ck] = op.cards[ck] || { id: who.id, name: who.name, stars: who.stars, rarity: c.rarity, n: 0 };
+      have.n += n;
       if (who.stars >= 1 && who.stars <= 8) stars[who.stars - 1] += n;
       if (c.rarity === 4) for (let k = 0; k < n; k++) legendary.push({ id: who.id, name: who.name, at: new Date(at).toISOString() });
     });
   });
   total.wallets = Object.keys(wallets).length;
+  // wallets by packs opened, each with its best pulls: every epic and legendary (up to 15),
+  // topped up with the best rares and commons so there are at least 5
+  const top = Object.keys(openers).map((k) => openers[k])
+    .sort((a, b) => b.packs - a.packs || b.usd - a.usd || (a.last < b.last ? -1 : 1))
+    .slice(0, OPENERS_ALL)
+    .map((op) => {
+      const cards = Object.keys(op.cards).map((k) => op.cards[k])
+        .sort((a, b) => b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0) || b.n - a.n || a.name.localeCompare(b.name));
+      const hits = cards.filter((c) => c.rarity >= 3).length;
+      return { w: op.w, packs: op.packs, paid: op.paid, usd: Math.round(op.usd * 100) / 100, free: op.free, exchange: op.exchange, pulled: op.pulled, best: cards.slice(0, Math.min(15, Math.max(5, hits))) };
+    });
   total.usd = Math.round(total.usd * 100) / 100;
 
   return {
@@ -123,6 +144,8 @@ async function build() {
     days: Object.keys(days).sort().map((k) => days[k]),
     creators: Object.keys(byId).map((k) => byId[k]).map((c) => Object.assign(c, { n: c.pulled.reduce((a, b) => a + b, 0) })),
     legendary,
+    openers: top.slice(0, OPENERS), // the top pack openers (?all=1 has the top 100)
+    openersAll: top,
     recent: recent.slice(-RECENT).reverse(), // newest first: the "Latest packs" list (the popup uses the first 12)
     all: recent.slice().reverse() // every open since launch, for "See all packs" (?all=1 only)
   };
@@ -132,7 +155,7 @@ module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
     const out = await build(), all = req.query && req.query.all === '1';
-    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all } : Object.assign({}, out, { all: undefined });
+    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (all ? 120 : 60) + ', stale-while-revalidate=300, stale-if-error=86400');
     res.status(200).json(body);

@@ -283,6 +283,36 @@
       '<button type="button" class="btn btn-ghost mk-all" data-pk-all=""><span>See all pack opens since launch</span></button>' +
     '</div>';
   }
+  // a wallet as a button: opens every pack it opened
+  function wBtn(w) { return '<button type="button" class="pk-w" data-pk-w="' + esc(w) + '" title="Every pack this wallet opened">' + esc(w) + '</button>'; }
+
+  // wallets by packs opened, each with its best pulls (all its epics and legendaries, at least 5 cards)
+  var opAll = false;
+  function openersBlock() {
+    var list = opAll && allOpeners ? allOpeners : data.openers || [];
+    if (!list.length) return '';
+    var rows = list.map(function (op, i) {
+      var mix = RAR.map(function (r, k) { return op.pulled[k] ? '<i style="color:' + RAR_COLOR[r] + '">' + r.charAt(0).toUpperCase() + ' ' + op.pulled[k] + '</i>' : ''; }).reverse().join('');
+      var how = [op.paid ? op.paid + ' bought' : '', op.exchange ? op.exchange + ' trade-in' : '', op.free ? op.free + ' free' : ''].filter(Boolean).join(' · ');
+      var chips = op.best.map(function (c) {
+        var r = RAR[c.rarity - 1], src = MS.pfp ? MS.pfp(c.id) : '';
+        var label = c.name + ', ' + r + (c.stars ? ', ' + c.stars + ' stars' : '') + (c.n > 1 ? ', ×' + c.n : '');
+        return '<li><button type="button" class="pk-chip pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" title="' + esc(label) + '" aria-label="' + esc(label) + '">' +
+          (src ? '<img src="' + src + '" alt="" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="pk-noimg"></span>') +
+          (c.n > 1 ? '<em>×' + c.n + '</em>' : '') + '</button></li>';
+      }).join('');
+      return '<li class="pk-op"><span class="pk-op-n">' + (i + 1) + '</span>' +
+        '<span class="pk-op-who">' + wBtn(op.w) + '<b>' + n(op.packs) + ' ' + plural(op.packs, 'pack') + '</b><small>' + esc(how) + '</small><small class="lk-mix">' + mix + '</small></span>' +
+        '<ul class="pk-chips">' + chips + '</ul></li>';
+    }).join('');
+    var more = opAll ? 'Show the top 10' : allBusy && opWant ? 'Loading…' : 'Show the top 100';
+    return '<div class="card-cut pk-block">' +
+      '<div class="lk-bar"><div><h3>Top pack openers</h3><p class="muted">Wallets by packs opened since launch (bought, promo, trade-in and free), with their best pulls: every epic and legendary, or their best 5 cards. Click a wallet to see every pack it opened, or a face to open the creator.</p></div></div>' +
+      '<ol class="pk-ops">' + rows + '</ol>' +
+      '<button type="button" class="link-btn pk-legmore" data-pk-ops="">' + more + '</button>' +
+    '</div>';
+  }
+
   function feedRow(o) {
       var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
       var best = cards[0], bestR = best ? RAR[best.rarity - 1] : 'common';
@@ -299,7 +329,8 @@
         // the whole row opens the cards; the faces on it stay their own buttons, above this one
         '<button type="button" class="pk-feed-tog" data-pk-row="' + o.id + '" aria-expanded="' + open + '" aria-controls="' + panel + '">' +
           '<span class="sr-only">' + (open ? 'Hide' : 'Show') + ' the cards from this pack open</span></button>' +
-        '<span class="pk-feed-when"><b>' + esc(ago(o.at)) + '</b><small>' + esc(how) + (o.packs > 1 ? ' · ' + o.packs + ' packs' : '') + '</small></span>' +
+        '<span class="pk-feed-when"><b>' + esc(ago(o.at)) + '</b><small>' + esc(how) + (o.packs > 1 ? ' · ' + o.packs + ' packs' : '') + '</small>' +
+          (o.w ? wBtn(o.w) : '') + '</span>' +
         '<ul class="pk-chips">' + chips + '</ul>' +
         '<span class="pk-feed-best">' + (best && best.rarity > 1
           ? '<small style="color:' + RAR_COLOR[bestR] + '">' + bestR + '</small><b>' + esc(best.name) + '</b>'
@@ -310,7 +341,21 @@
   }
 
   /* ---------- "See all packs": every open since launch, in its own window that scrolls ---------- */
-  var ALL_URL = '/api/packs?all=1', allList = null, allAt = 0, allBusy = false, allErr = null, allR = 0; // allR: lowest rarity a pack must hold (0 = any)
+  var ALL_URL = '/api/packs?all=1', allList = null, allOpeners = null, allAt = 0, allBusy = false, allErr = null, allR = 0; // allR: lowest rarity a pack must hold (0 = any)
+  var allW = '', opWant = false; // allW: wallet search (start or end of the address); opWant: the top 100 was asked for
+  // what was typed, as it can match a wallet shown as 0x561e…bfc7: a full address becomes that form
+  function wQuery(q) {
+    q = String(q || '').toLowerCase().replace(/\s/g, '').replace(/\.{2,}/g, '…');
+    return /^0x[0-9a-f]{40}$/.test(q) ? q.slice(0, 6) + '…' + q.slice(-4) : q;
+  }
+  // "0xc3d3…d3a1" (as shown, or a part of each side) or one side only ("d3a1", "0xc3d3")
+  function wMatch(w, q) {
+    if (!q) return true;
+    var i = q.indexOf('…'), j = w.indexOf('…');
+    if (i < 0) return w.replace('…', ' ').indexOf(q) >= 0;
+    var head = w.slice(0, j), tail = w.slice(j + 1), l = q.slice(0, i), r = q.slice(i + 1);
+    return head.indexOf(l) === 0 && tail.slice(tail.length - r.length) === r;
+  }
   var ALL_FILTERS = [[0, 'All'], [2, 'Rare+'], [3, 'Epic+'], [4, 'Legendary']];
   function allDlg() {
     var d = $('pk-dlg');
@@ -326,26 +371,38 @@
     var d = $('pk-dlg');
     if (!d || !d.open && !fresh) return;
     var top = fresh ? 0 : d.scrollTop, list = allList || [];
-    var rows = list.filter(function (o) { return best(o) >= allR; });
+    var q = wQuery(allW), rows = list.filter(function (o) { return best(o) >= allR && wMatch(o.w || '', q); });
+    var who = {}; rows.forEach(function (o) { who[o.w] = (who[o.w] || 0) + o.packs; });
+    var nW = Object.keys(who).length;
     var tools = '<div class="seg mk-seg" role="group" aria-label="Packs with at least">' + ALL_FILTERS.map(function (f) {
       return '<button type="button" class="seg-btn' + (allR === f[0] ? ' active' : '') + '" data-pk-allr="' + f[0] + '" aria-pressed="' + (allR === f[0]) + '">' + f[1] + '</button>';
-    }).join('') + '</div>' + (allList ? '<span class="muted">' + n(rows.length) + ' pack open' + (rows.length === 1 ? '' : 's') + '</span>' : '');
+    }).join('') + '</div>' +
+      '<input type="search" class="pk-wq" data-pk-wq="" value="' + esc(allW) + '" placeholder="Wallet: start or end, e.g. d3a1" aria-label="Filter by wallet (start or end of the address)" autocomplete="off" spellcheck="false">' +
+      (allList ? '<span class="muted">' + n(rows.length) + ' pack open' + (rows.length === 1 ? '' : 's') +
+        (q && nW === 1 ? ' · ' + n(who[Object.keys(who)[0]]) + ' packs' : q && nW > 1 ? ' · ' + nW + ' wallets' : '') + '</span>' : '');
     var body = !allList ? '<p class="muted">' + (allErr ? 'Couldn’t load the packs right now. <button type="button" class="link-btn" data-pk-allretry="">Try again</button>' : 'Loading every pack since launch…') + '</p>'
       : rows.length ? '<ul class="pk-feed">' + rows.map(feedRow).join('') + '</ul>'
+      : q ? '<p class="muted">No pack opens from a wallet matching “' + esc(allW) + '”' + (allR ? ' with ' + (allR === 4 ? 'a legendary' : allR === 3 ? 'an epic or better' : 'a rare or better') : '') + '.</p>'
       : '<p class="muted">No pack opens with ' + (allR === 4 ? 'a legendary' : allR === 3 ? 'an epic or better' : 'a rare or better') + ' yet.</p>';
+    var typing = document.activeElement && document.activeElement.hasAttribute && document.activeElement.hasAttribute('data-pk-wq') && d.contains(document.activeElement);
+    var caret = typing ? document.activeElement.selectionStart : null;
     d.innerHTML = '<div class="modal-head mk-dlg-head"><h2 id="pk-dlg-title">All packs since launch</h2>' +
         '<button type="button" class="modal-x" data-close aria-label="Close">✕</button>' +
         '<div class="mk-dlg-tools">' + tools + '</div></div>' +
       '<div class="modal-body">' + body + '</div>';
     d.scrollTop = top;
+    if (typing) { var inp = d.querySelector('[data-pk-wq]'); inp.focus({ preventScroll: true }); try { inp.setSelectionRange(caret, caret); } catch (e) {} }
   }
   function loadAllPacks() {
     if (allBusy || (allList && Date.now() - allAt < 120e3)) return;
     allBusy = true; allErr = null;
     fetch(ALL_URL, { cache: 'no-cache' }).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.recent)) throw new Error('HTTP ' + r.status); return j; }); })
-      .then(function (j) { allList = j.recent; allAt = Date.now(); })
+      .then(function (j) { allList = j.recent; allOpeners = j.openers || null; allAt = Date.now(); })
       .catch(function (e) { allErr = e.message || String(e); })
-      .then(function () { allBusy = false; renderAllPacks(); });
+      .then(function () {
+        allBusy = false; renderAllPacks();
+        if (opWant) { opWant = false; opAll = !!allOpeners; render(); }
+      });
   }
   function openAllPacks() {
     var d = allDlg();
@@ -372,7 +429,7 @@
     }
     var days = allDays(), st = streak(days), ch = box.querySelector('.pk-chart'), fromEnd = ch ? ch.scrollWidth - ch.scrollLeft : null;
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      latestBlock() + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+      latestBlock() + openersBlock() + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
     ch = box.querySelector('.pk-chart'); // when the days don't fit, start at today; a redraw keeps the place
     ch.scrollLeft = fromEnd == null ? ch.scrollWidth : ch.scrollWidth - fromEnd;
   }
@@ -470,10 +527,16 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry]');
+    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry],[data-pk-w],[data-pk-ops]');
     var pop = $('pk-pop'), inPop = pop && pop.contains(t), dlg = $('pk-dlg'), inDlg = !!(t && dlg && dlg.contains(t));
     if (!t || !(inPop || inDlg || ($('packs') && $('packs').contains(t)))) return;
-    if (t.hasAttribute('data-pk-all')) openAllPacks();
+    if (t.hasAttribute('data-pk-w')) { allW = t.getAttribute('data-pk-w'); allR = 0; if (inPop) closePop(); openAllPacks(); }
+    else if (t.hasAttribute('data-pk-ops')) {
+      if (opAll) { opAll = false; render(); var h = $('packs').querySelector('.pk-ops'); if (h) h.scrollIntoView({ block: 'nearest' }); }
+      else if (allOpeners && Date.now() - allAt < 120e3) { opAll = true; render(); }
+      else { opWant = true; render(); allAt = 0; loadAllPacks(); }
+    }
+    else if (t.hasAttribute('data-pk-all')) { allW = ''; openAllPacks(); }
     else if (t.hasAttribute('data-pk-allr')) { allR = +t.getAttribute('data-pk-allr'); renderAllPacks(); dlg.scrollTop = 0; var b = dlg.querySelector('[data-pk-allr="' + allR + '"]'); if (b) b.focus({ preventScroll: true }); }
     else if (t.hasAttribute('data-pk-allretry')) { allErr = null; renderAllPacks(); loadAllPacks(); }
     else if (inDlg && t.hasAttribute('data-pk-row')) {
@@ -495,6 +558,10 @@
     else if (MS.openCreatorById) { if (inPop) closePop(); MS.openCreatorById(t.getAttribute('data-pk-id')); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('pk-pop') && !$('pk-pop').hidden) closePop(); });
+  document.addEventListener('input', function (e) {
+    if (!e.target.hasAttribute || !e.target.hasAttribute('data-pk-wq')) return;
+    allW = e.target.value; renderAllPacks(); var d = $('pk-dlg'); if (d) d.scrollTop = 0;
+  });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
   // #packs links: Insights, scrolled to the pack stats
   window.addEventListener('hashchange', function () {
