@@ -148,7 +148,8 @@ async function build() {
     openersAll: top,
     recent: recent.slice(-RECENT).reverse(), // newest first: the "Latest packs" list (the popup uses the first 12)
     all: recent.slice().reverse(), // every open since launch, for "See all packs" (?all=1 only)
-    spenders // full wallet -> USD paid, for ?onchain=1's averages only (never sent)
+    spenders, // full wallet -> USD paid, for ?onchain=1's averages only (never sent)
+    byWallet: openers // full wallet -> its packs and pulls, for ?wallet= only (never sent whole)
   };
 }
 
@@ -161,8 +162,29 @@ module.exports = async function (req, res) {
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400');
       return res.status(200).json(body);
     }
+    const wq = String(req.query && req.query.wallet || '').toLowerCase();
+    if (wq) { // one wallet's packs and Marketplace trades, for the Onchain tab's wallet lookup (the address isn't kept)
+      if (!/^0x[0-9a-f]{40}$/.test(wq)) return res.status(400).json({ error: 'not a wallet address' });
+      const [out, market] = await Promise.all([build(), require('./sales.js')._test.build({ wallets: true }).catch(() => null)]);
+      const op = out.byWallet[wq] || null, FEE = 0.03, r2 = (x) => Math.round(x * 100) / 100;
+      const trades = { buys: 0, bought: 0, sells: 0, sold: 0, fees: 0 };
+      ((market && market.sales) || []).forEach((x) => {
+        const usd = x.price * (x.qty || 1);
+        if (x.buyer === wq) { trades.buys++; trades.bought += usd; }
+        if (x.seller === wq) { trades.sells++; trades.sold += usd; trades.fees += x.fee != null ? x.fee : usd * FEE; }
+      });
+      Object.keys(trades).forEach((k) => { trades[k] = r2(trades[k]); });
+      const body = {
+        asOf: out.asOf, wallet: wq.slice(0, 6) + '…' + wq.slice(-4),
+        packs: op ? { packs: op.packs, paid: op.paid, usd: r2(op.usd), free: op.free, exchange: op.exchange, pulled: op.pulled, first: op.first || null, last: op.last } : null,
+        trades, partial: !market || !!(market.partial && market.partial.sales)
+      };
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=300');
+      return res.status(200).json(body);
+    }
     const out = await build(), all = req.query && req.query.all === '1';
-    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined, spenders: undefined });
+    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined, spenders: undefined, byWallet: undefined });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (all ? 120 : 60) + ', stale-while-revalidate=300, stale-if-error=86400');
     res.status(200).json(body);

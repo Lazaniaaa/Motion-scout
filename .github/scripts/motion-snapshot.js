@@ -11,7 +11,9 @@
  * <out>/metrics/YYYY-MM-DD.json each creator's 3-day X / YouTube / Instagram / TikTok sums (daily at 00:00 UTC)
  * <out>/tournaments/<id>.jsonl  each tournament's creator leaderboard, lineup scores (by wallet) and entrant count, one line per asOf
  * <out>/market/sales.csv        every card sale on the Marketplace (via api/sales.js), each once
- * <out>/market/floors-YYYY-MM.csv each card's cheapest listing, at most every 2 hours
+ * <out>/market/floors-YYYY-MM.csv each card's cheapest listing and how many are listed: every card every 2 hours, and in the
+ *                               runs between only the cards whose floor or count changed. A card that stopped being listed
+ *                               gets a row with no price and listed 0. To read it: carry each token's last row forward.
  * <out>/state.json              what was already saved
  * All sources are public and need no key: https://motion.game/api
  */
@@ -153,8 +155,8 @@ async function main() {
     });
   }
 
-  // 4. Marketplace: every card sale (kept once, by activity id) and each card's floor at this run
-  if (!(Date.now() - Date.parse(state.marketAt) < 115 * 60e3)) await part('marketplace', async () => {
+  // 4. Marketplace: every card sale (kept once, by activity id) and each card's floor, every run (changes only between full saves)
+  await part('marketplace', async () => {
     const market = await require('../../api/sales.js')._test.build();
     const salesFile = file('market', 'sales.csv');
     const have = new Set();
@@ -165,12 +167,24 @@ async function main() {
       fs.appendFileSync(salesFile, head + fresh.map((s) => [s.t, s.key, s.token, s.id, s.name, s.rarity, s.version, s.price, s.qty, s.official, s.bid].map(csv).join(',')).join('\n') + '\n');
       did.push('sales +' + fresh.length);
     }
-    if (market.floors) {
-      const at = market.asOf;
-      const f = file('market', 'floors-' + at.slice(0, 7) + '.csv');
-      const head = fs.existsSync(f) ? '' : 'savedAt,token,talentId,name,rarity,version,price,listed,official\n';
-      fs.appendFileSync(f, head + market.floors.map((x) => [at, x.token, x.id, x.name, x.rarity, x.version, x.price, x.listed, x.official].map(csv).join(',')).join('\n') + '\n');
-      did.push('floors ' + market.floors.length);
+    if (market.floors && !(market.partial && market.partial.floors)) { // a partial list would read as cards being delisted
+      const at = market.asOf, last = state.floorLast || {}, now = {};
+      const full = !(Date.now() - Date.parse(state.floorsFullAt) < 115 * 60e3);
+      const rows = [];
+      market.floors.forEach((x) => {
+        const v = x.price + '|' + x.listed + '|' + x.official;
+        now[x.token] = v;
+        if (full || last[x.token] !== v) rows.push([at, x.token, x.id, x.name, x.rarity, x.version, x.price, x.listed, x.official]);
+      });
+      Object.keys(last).forEach((tok) => { if (!now[tok]) rows.push([at, tok, '', '', '', '', '', 0, '']); }); // no longer listed
+      if (rows.length) {
+        const f = file('market', 'floors-' + at.slice(0, 7) + '.csv');
+        const head = fs.existsSync(f) ? '' : 'savedAt,token,talentId,name,rarity,version,price,listed,official\n';
+        fs.appendFileSync(f, head + rows.map((r) => r.map(csv).join(',')).join('\n') + '\n');
+        did.push('floors ' + rows.length + (full ? ' (all)' : ' changed'));
+      }
+      state.floorLast = now;
+      if (full) state.floorsFullAt = new Date().toISOString();
     }
     state.marketAt = new Date().toISOString();
   });

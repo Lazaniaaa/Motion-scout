@@ -13,7 +13,13 @@
   var CYAN = '#7AFDFD', PINK = '#FF3977', GOLD = '#FFC94D';
 
   var data = null, error = null, loading = false, loadedAt = 0;
-  var slice = { lo: 10, hi: 25 }; // the rank range picked under "Who holds the cards": wallets after the top lo, up to the top hi
+  var slice = { lo: 10, hi: 25 };
+  var capSort = 'cap', capAll = false; // creator market caps table
+  var LS_WALLET = 'motionScout.onchainWallet.v1', wal = { addr: '', busy: false, error: null, res: null }; // the wallet lookup
+  var DOCS_RARITY = [75, 20, 4.5, 0.5]; // docs.motion.game drop rates, per card
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
+  wal.addr = lsGet(LS_WALLET) || ''; // the rank range picked under "Who holds the cards": wallets after the top lo, up to the top hi
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
@@ -86,7 +92,9 @@
     var all = [];
     days.forEach(function (d) { series.forEach(function (s) { var v = s.get(d); if (v != null) all.push(v); }); });
     if (!all.length) return '<p class="muted oc-none">' + esc(opts.none || 'No data yet.') + '</p>';
-    var f = frame(days, { hi: Math.max.apply(null, all.concat([opts.min || 1])), lo: 0, fmt: opts.fmt, small: opts.small, left: opts.left });
+    var f = frame(days, { hi: Math.max.apply(null, all.concat([opts.min || 1, opts.ref ? opts.ref.v * 1.1 : 0])), lo: 0, fmt: opts.fmt, small: opts.small, left: opts.left });
+    var ref = opts.ref ? '<line x1="' + f.L + '" x2="' + (f.W - f.R) + '" y1="' + f.Y(opts.ref.v).toFixed(1) + '" y2="' + f.Y(opts.ref.v).toFixed(1) + '" stroke="#FFC94D" stroke-width="1.5" stroke-dasharray="6 5"/>' +
+      '<text class="ch-ax" x="' + (f.L + 6) + '" y="' + (f.Y(opts.ref.v) - 6).toFixed(1) + '" style="fill:#FFC94D">' + esc(opts.ref.label) + '</text>' : '';
     var paths = series.map(function (s) {
       var segs = [], cur = [], dots = '';
       days.forEach(function (d, i) {
@@ -103,7 +111,7 @@
       return [+f.X(i).toFixed(1), +f.Y(v.length ? Math.max.apply(null, v) : 0).toFixed(1), opts.tip(d)];
     });
     return MS.chartWrap(tips, f.W, '<svg class="rank-chart oc-chart" viewBox="0 0 ' + f.W + ' ' + f.H + '" role="img" aria-label="' + esc(opts.label) + '">' + f.axes +
-      '<line class="ch-cross" x1="0" x2="0" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/>' + paths + '</svg>');
+      '<line class="ch-cross" x1="0" x2="0" y1="' + f.T + '" y2="' + (f.H - f.B) + '"/>' + ref + paths + '</svg>');
   }
 
   /* ---------- sections ---------- */
@@ -221,6 +229,107 @@
       '<div class="oc-top"><div>' + rows + '<div id="oc-slice">' + sliceHtml() + '</div></div><div><h4 class="pk-sub">Biggest wallets</h4><ol class="oc-wallets">' + list + '</ol></div></div>');
   }
 
+  /* ---------- is a pack worth it ---------- */
+  function evBlock(days) {
+    var E = data.ev, price = E.price, fee = 1 - E.fee;
+    if (price.some(function (v) { return v == null; })) return '';
+    var gross = sum(E.perPack.map(function (c, r) { return c * price[r]; })), net = gross * fee, trade = E.tradeIn * price[0] * fee;
+    var rows = RAR.map(function (r, i) {
+      return '<tr><td style="color:' + RAR_COLOR[i] + '">' + r + '</td><td>' + E.perPack[i].toFixed(E.perPack[i] < 0.1 ? 3 : 2) + '</td><td>' + usd2(price[i]) + '</td><td><b>' + usd2(E.perPack[i] * price[i]) + '</b></td></tr>';
+    }).join('');
+    var chart = lines(days, [{ label: 'Pack value', color: CYAN, get: function (d) { return d.ev == null ? null : Math.round(d.ev * fee * 100) / 100; } }], {
+      label: 'What a pack’s cards would sell for, per day', dots: true, fmt: function (v) { return '$' + v; }, ref: { v: E.packPrice, label: 'Pack price $' + E.packPrice },
+      tip: function (d) { return tipHead(d) + '<b>' + (d.ev == null ? '—' : usd2(d.ev * fee)) + '</b><span>' + (d.price.every(function (v) { return v != null; }) ? RAR.map(function (r, i) { return r + ' ' + usd2(d.price[i]); }).join(' · ') : 'not enough sales yet') + '</span>'; }
+    });
+    var verdict = net >= E.packPrice ? 'above' : 'below';
+    return block('Is a pack worth it?',
+      'What the 7 cards of an average pack would sell for on the Marketplace today, after the 3% fee: the real share of each rarity pulled so far × that rarity’s median sale price over the last days. Not financial advice: prices are medians of a thin market and move a lot.',
+      '<div class="oc-ev">' +
+        '<div class="oc-ev-nums">' +
+          '<div class="dt"><small>A pack’s cards sell for</small><b>' + usd2(net) + '</b><span>' + verdict + ' the $' + E.packPrice + ' price · ' + usd2(gross) + ' before the fee</span></div>' +
+          '<div class="dt"><small>' + E.tradeIn + ' commons sell for</small><b>' + usd2(trade) + '</b><span>what a trade-in gives up for one pack worth ' + usd2(net) + '</span></div>' +
+        '</div>' +
+        '<table class="oc-ev-t"><thead><tr><th>Rarity</th><th>Per pack</th><th>Median sale</th><th>Value</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '</div>' + chart);
+  }
+
+  /* ---------- market caps ---------- */
+  var CAP_SORTS = [['cap', 'Market cap'], ['supply', 'Cards'], ['holders', 'Holders'], ['burned', 'Burned']];
+  function capBlock(days) {
+    var list = (data.creators || []).slice(), total = data.capNow || 0;
+    var key = function (c) { return capSort === 'cap' ? c.cap : capSort === 'supply' ? sum(c.supply) : capSort === 'holders' ? c.holders : sum(c.burned); };
+    list.sort(function (a, b) { return key(b) - key(a) || b.cap - a.cap; });
+    var shown = capAll ? list : list.slice(0, 15);
+    var cell = function (c, i) {
+      return '<td class="oc-num">' + (c.supply[i] ? '<b>' + n(c.supply[i]) + '</b>' : '<span class="muted">0</span>') + (c.price[i] != null && c.supply[i] ? '<small' + (c.src[i] === 'rarity' ? ' class="muted" title="No sale of this card in 14 days: the rarity’s median"' : ' title="Median sale of this card over 14 days"') + '>' + usd2(c.price[i]) + (c.src[i] === 'rarity' ? '*' : '') + '</small>' : '') + '</td>';
+    };
+    var rows = shown.map(function (c, k) {
+      var av = MS.pfp ? MS.pfp(c.id) : '', burned = sum(c.burned), made = sum(c.supply) + burned;
+      return '<tr><td class="oc-rank">' + (k + 1) + '</td><td class="oc-who">' + (av ? '<img src="' + esc(av) + '" alt="" loading="lazy">' : '') + '<span><b>' + esc(c.name) + '</b><small>' + (c.stars ? c.stars + '★' : '') + (c.rank ? ' · #' + c.rank : '') + '</small></span></td>' +
+        cell(c, 0) + cell(c, 1) + cell(c, 2) + cell(c, 3) +
+        '<td class="oc-num">' + n(c.holders) + '</td><td class="oc-num">' + n(burned) + '<small class="muted">' + (made ? Math.round(burned / made * 100) : 0) + '%</small></td><td class="oc-num"><b>' + usd(c.cap) + '</b><small class="muted">' + (total ? (c.cap / total * 100).toFixed(1) : 0) + '%</small></td></tr>';
+    }).join('');
+    var seg = '<div class="seg" role="group" aria-label="Sort creators">' + CAP_SORTS.map(function (x) { return '<button type="button" class="seg-btn' + (capSort === x[0] ? ' active' : '') + '" data-oc-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    var chart = lines(days, [{ label: 'Market cap', color: CYAN, get: function (d) { return d.cap; } }], {
+      label: 'All cards in existence × their rarity’s median sale price, per day', dots: true, fmt: kUsd, left: 56,
+      tip: function (d) { return tipHead(d) + '<b>' + (d.cap == null ? '—' : usd(d.cap)) + '</b><span>' + n(sum(d.supply)) + ' cards × rarity medians</span>'; }
+    });
+    return block('Market cap', 'Every card in existence × what it sells for. The chart uses each rarity’s median sale, day by day. The table prices each creator’s cards by their own median sale over 14 days (* = no sale in 14 days, so the rarity’s median). Total now: ' + usd(total) + '.', chart) +
+      block('Creators by market cap', 'Cards in existence per rarity with the price used, holders (wallets with any of the creator’s cards), cards burned in trade-ins, and the market cap with its share of the total.',
+        '<div class="oc-tablewrap"><table class="oc-caps"><thead><tr><th></th><th>Creator</th><th>Common</th><th>Rare</th><th>Epic</th><th>Legendary</th><th>Holders</th><th>Burned</th><th>Market cap</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (list.length > 15 ? '<button type="button" class="btn oc-more" data-oc-capall><span>' + (capAll ? 'Show the top 15' : 'Show all ' + list.length) + '</span></button>' : ''), seg);
+  }
+
+  /* ---------- a wallet: what it holds, what it paid, what it got ---------- */
+  function walletBlock() {
+    var r = wal.res, body = '';
+    if (wal.busy) body = '<p class="muted">Reading the wallet…</p>';
+    else if (wal.error) body = '<p class="err-text">' + esc(wal.error) + '</p>';
+    else if (r) {
+      var held = sum(r.cards.map(function (c) { return c.n; })), value = sum(r.cards.map(function (c) { return c.n * c.price; }));
+      var P = r.packs || { packs: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0] }, T = r.trades;
+      var soldNet = T.sold - T.fees, spent = P.usd + T.bought, pnl = value + soldNet - spent;
+      var byR = [0, 0, 0, 0]; r.cards.forEach(function (c) { byR[RAR.indexOf(c.rarity)] += c.n; });
+      var pulledN = sum(P.pulled), price = data.ev.price;
+      var got = sum(P.pulled.map(function (v, i) { return v * (price[i] || 0); })), exp = sum(DOCS_RARITY.map(function (p, i) { return pulledN * p / 100 * (price[i] || 0); }));
+      var luck = pulledN && exp ? Math.round(got / exp * 100) : null;
+      var best = r.cards.slice().sort(function (a, b) { return b.price * b.n - a.price * a.n; }).slice(0, 6).map(function (c) {
+        return '<li><span style="color:' + RAR_COLOR[RAR.indexOf(c.rarity)] + '">' + esc(c.name) + ' · ' + c.rarity + (c.n > 1 ? ' ×' + c.n : '') + '</span><b>' + usd2(c.price * c.n) + '</b></li>';
+      }).join('');
+      body = '<p class="muted oc-w-head">Wallet <span class="pk-w oc-w">' + esc(r.wallet) + '</span></p>' +
+        '<div class="dtiles oc-wtiles">' +
+          tile('Cards held', n(held), esc(rarLines(byR)) || 'none') +
+          tile('Worth now', usd(value), 'at each card’s recent median sale') +
+          tile('Spent', usd(spent), 'packs ' + usd(P.usd) + ' + bought ' + usd(T.bought)) +
+          tile('Got from sales', usd(soldNet), T.sells + ' sold · after ' + usd2(T.fees) + ' in fees') +
+          tile('Profit / loss', (pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl)), 'worth now + sales − spent') +
+          tile('Pack luck', luck == null ? '—' : luck + '%', luck == null ? 'no packs opened' : n(pulledN) + ' cards from ' + n(P.packs) + (P.packs === 1 ? ' pack' : ' packs') + ' vs the docs’ odds') +
+        '</div>' +
+        (best ? '<h4 class="pk-sub">Most valuable cards</h4><ol class="oc-wbest">' + best + '</ol>' : '') +
+        '<p class="muted ch-note">Pack luck: what the pulled rarities are worth at today’s prices, against what the same number of cards is worth at the docs’ drop rates (100% = average). Cards bought or sold outside the Marketplace, and Marketplace trades before Nov 30, aren’t counted. Not financial advice.</p>';
+    }
+    return block('Check a wallet', 'Paste a wallet address to see what its cards are worth, what it spent and got back, and how lucky its packs were. The address goes to Fluent’s public blockchain and to Motion Scout’s server for its packs and sales, and is remembered on this device only.',
+      '<form class="wallet-form oc-wform" data-oc-wform><input type="text" id="oc-win" placeholder="0x… wallet address" autocomplete="off" spellcheck="false" value="' + esc(wal.addr) + '"><button type="submit" class="btn btn-pink"' + (wal.busy ? ' disabled' : '') + '><span>Check</span></button>' +
+      (wal.addr ? '<button type="button" class="link-btn" data-oc-wclear>Forget</button>' : '') + '</form><div id="oc-wout">' + body + '</div>');
+  }
+  function checkWallet(addr) {
+    addr = String(addr || '').trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) { wal.error = 'That doesn’t look like a wallet address: it starts with 0x and has 42 characters.'; wal.res = null; redrawWallet(); return; }
+    if (!MS.wallet) { wal.error = 'The wallet reader didn’t load. Reload the page and try again.'; redrawWallet(); return; }
+    wal.addr = addr; lsSet(LS_WALLET, addr); wal.busy = true; wal.error = null; redrawWallet();
+    var base = URL.replace('?onchain=1', '');
+    Promise.all([MS.wallet.read(addr), fetch(base + '?wallet=' + addr.toLowerCase(), { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })]).then(function (got) {
+      var byId = {}; (data.creators || []).forEach(function (c) { byId[c.id] = c; });
+      var cards = got[0].map(function (c) {
+        var cr = byId[c.id], i = RAR.indexOf(c.rarity);
+        return { id: c.id, name: cr ? cr.name : 'Unknown creator', rarity: c.rarity, n: c.n, price: (cr && cr.price[i] != null ? cr.price[i] : data.ev.price[i]) || 0 };
+      });
+      wal.res = Object.assign({ cards: cards }, got[1]);
+    }).catch(function (e) { wal.error = 'Couldn’t read that wallet right now (' + (e.message || e) + '). Try again in a minute.'; wal.res = null; })
+      .then(function () { wal.busy = false; redrawWallet(); });
+  }
+  function redrawWallet() { var el = $('oc-wallet'); if (el && data) el.innerHTML = walletBlock(); }
+
   // Any slice of the holders by rank: the wallets after the top lo up to the top hi, moved in steps of 5.
   function sliceHtml() {
     var h = data.holding || [], N = h.length, all = sum(h);
@@ -247,7 +356,7 @@
     if (!data) { el.innerHTML = '<div class="empty">' + (error ? 'Couldn’t read the blockchain right now. <button type="button" class="link-btn" data-oc-retry>Try again</button>' : 'Reading the blockchain…') + '</div>'; return; }
     var days = data.days.slice(), T = data.total, today = new Date().toISOString().slice(0, 10);
     days.forEach(function (d) { d.today = d.date === today; });
-    el.innerHTML = tiles(T, days) + supplyBlock(days) + mintBurnBlock(days, T) + holdersBlock(days, T) + revenueBlock(days, T) + volumeBlock(days, T, data.partial) +
+    el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + evBlock(days) + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + holdersBlock(days, T) + revenueBlock(days, T) + volumeBlock(days, T, data.partial) +
       priceBlock(days) + walletsBlock(days) + topBlock(data.top, data.topWallets, T) +
       '<p class="muted ch-note">From the Fluent blockchain and Motion’s Marketplace, as of ' + esc(new Date(data.asOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) +
       ' your time; updated every 10 minutes. Days are UTC. Pull rates are under Insights → Starter Packs.</p>';
@@ -266,14 +375,24 @@
     });
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r]');
+    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r],[data-oc-sort],[data-oc-capall],[data-oc-wclear]');
     if (!t) return;
     if (t.hasAttribute('data-oc-retry')) { error = null; render(); load(true); return; }
+    if (t.hasAttribute('data-oc-sort') || t.hasAttribute('data-oc-capall')) {
+      if (t.hasAttribute('data-oc-sort')) capSort = t.getAttribute('data-oc-sort'); else capAll = !capAll;
+      var y = window.scrollY; render(); window.scrollTo(0, y); return;
+    }
+    if (t.hasAttribute('data-oc-wclear')) { wal = { addr: '', busy: false, error: null, res: null }; lsSet(LS_WALLET, ''); redrawWallet(); return; }
     var N = (data && data.holding || []).length, r = t.getAttribute('data-oc-r');
     if (r === 'lo-') slice.lo -= 5; else if (r === 'lo+') slice.lo += 5;
     else if (r === 'hi-') slice.hi = slice.hi === N && N % 5 ? N - N % 5 : slice.hi - 5; else if (r === 'hi+') slice.hi = Math.min(N, slice.hi + 5);
     $('oc-slice').innerHTML = sliceHtml();
     var again = $('oc-slice').querySelector('[data-oc-r="' + r + '"]:not([disabled])'); if (again) again.focus(); // keep the keyboard on the same button
+  });
+  document.addEventListener('submit', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-oc-wform]')) return;
+    e.preventDefault();
+    checkWallet($('oc-win').value);
   });
   var wasNarrow = narrow();
   window.addEventListener('resize', function () { if (narrow() !== wasNarrow) { wasNarrow = narrow(); if (data && document.body.getAttribute('data-tab') === 'onchain') render(); } });

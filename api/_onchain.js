@@ -64,8 +64,9 @@ async function build(packsBuild, salesBuild) {
   const dayOf = (b) => new Date((t0 + (b - LAUNCH_BLOCK) * rate) * 1000).toISOString().slice(0, 10);
   const firstDay = new Date(t0 * 1000).toISOString().slice(0, 10), lastDay = new Date(t1 * 1000).toISOString().slice(0, 10);
 
-  const rarityOf = {}; // token id (64 hex) -> 0..3
-  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) rarityOf[tokenIdFor(h, r, v).slice(2).toLowerCase()] = r - 1; });
+  const rarityOf = {}, cardOf = {}; // token id (64 hex) -> 0..3 / { id, r }
+  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) { const k = tokenIdFor(h, r, v).slice(2).toLowerCase(); rarityOf[k] = r - 1; cardOf[k] = { id: t.talentId, r: r - 1 }; } });
+  const tokSupply = {}, tokBurned = {}, own = {}; // per token: in existence, burned; own: address -> token -> count
 
   const logs = [].concat.apply([], parts).filter((l) => !l.removed)
     .sort((a, b) => parseInt(a.blockNumber, 16) - parseInt(b.blockNumber, 16) || parseInt(a.logIndex, 16) - parseInt(b.logIndex, 16));
@@ -109,9 +110,12 @@ async function build(packsBuild, salesBuild) {
       const n = amts[i] || 0, r = rarityOf[id.toLowerCase()];
       if (!n) return;
       if (r == null) unknown += n;
-      if (from === ZERO) { if (r != null) { supply[r] += n; if (d && block >= LAUNCH_BLOCK) d.minted[r] += n; } }
-      if (to === ZERO) { if (r != null) { supply[r] -= n; if (d && block >= LAUNCH_BLOCK) d.burned[r] += n; } }
+      const k = id.toLowerCase();
+      if (from === ZERO) { tokSupply[k] = (tokSupply[k] || 0) + n; if (r != null) { supply[r] += n; if (d && block >= LAUNCH_BLOCK) d.minted[r] += n; } }
+      if (to === ZERO) { tokSupply[k] = (tokSupply[k] || 0) - n; tokBurned[k] = (tokBurned[k] || 0) + n; if (r != null) { supply[r] -= n; if (d && block >= LAUNCH_BLOCK) d.burned[r] += n; } }
       move(from, -n); move(to, n);
+      if (!system(from)) { const o = own[from] = own[from] || {}; o[k] = (o[k] || 0) - n; }
+      if (!system(to)) { const o = own[to] = own[to] || {}; o[k] = (o[k] || 0) + n; }
     });
     [from, to].forEach((a) => { if (!system(a)) { active[a] = 1; if (!seen[a] && bal[a] > 0) { seen[a] = date; if (d && block >= LAUNCH_BLOCK) d.newHolders++; } } });
   });
@@ -144,6 +148,47 @@ async function build(packsBuild, salesBuild) {
     if (byDay[date]) d.median = byDay[date].map((a) => (a.length ? round2(median(a)) : null));
   });
 
+  // Prices. A rarity's price on a day: the median sale (from $1) over the 3 days to it, widened to 7 days and then to all
+  // sales when there are fewer than 3. A card's price now: its median sale over the last 14 days, else its rarity's price
+  // (listings aren't used: an asking price isn't a price anyone paid, and epic floors sit at many times what epics sell for). Pack EV and market caps are only as good as these: thin markets move them a lot.
+  const real = sales.filter((x) => x.price >= 1 && RAR.indexOf(x.rarity) >= 0).map((x) => ({ t: Date.parse(x.t), r: RAR.indexOf(x.rarity), id: x.id, p: x.price }));
+  const rarityPrice = (end, r) => {
+    for (const span of [3, 7]) { const a = real.filter((x) => x.r === r && x.t < end && x.t >= end - span * 86400000).map((x) => x.p); if (a.length >= 3) return median(a); }
+    const all = real.filter((x) => x.r === r && x.t < end).map((x) => x.p);
+    return all.length ? median(all) : null;
+  };
+  // the share of each rarity among all cards pulled from packs, so the EV uses the real odds
+  const pulled = (packs.rarity || [0, 0, 0, 0]), pulledAll = pulled.reduce((a, b) => a + b, 0) || 1, PER_PACK = 7;
+  const perPack = pulled.map((v) => v / pulledAll * PER_PACK);
+  order.forEach((date) => {
+    const d = days[date], end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000);
+    d.price = [0, 1, 2, 3].map((r) => { const v = rarityPrice(end, r); return v == null ? null : round2(v); });
+    d.ev = d.price.every((v) => v != null) ? round2(perPack.reduce((a, c, r) => a + c * d.price[r], 0)) : null;
+    d.cap = d.price.every((v) => v != null) ? Math.round(d.supply.reduce((a, c, r) => a + c * d.price[r], 0)) : null;
+  });
+
+  // creators: cards in existence, burned and holders per rarity, a price per card, and a market cap
+  const nowMs = t1 * 1000, floors = (market && market.floors) || [];
+  const cr = {};
+  board.forEach((t) => { if (t.talentId) cr[t.talentId] = { id: t.talentId, name: t.talentName, rank: t.rank || null, stars: t.starScore || null, supply: [0, 0, 0, 0], burned: [0, 0, 0, 0], holders: 0, price: [null, null, null, null], src: ['', '', '', ''], floor: [null, null, null, null], listed: [0, 0, 0, 0], last: [null, null, null, null], cap: 0 }; });
+  Object.keys(tokSupply).forEach((k) => { const c = cardOf[k]; if (c && cr[c.id]) { cr[c.id].supply[c.r] += tokSupply[k]; cr[c.id].burned[c.r] += tokBurned[k] || 0; } });
+  Object.keys(own).forEach((a) => { const seenC = {}; Object.keys(own[a]).forEach((k) => { const c = cardOf[k]; if (c && own[a][k] > 0 && !seenC[c.id] && cr[c.id]) { seenC[c.id] = 1; cr[c.id].holders++; } }); });
+  floors.forEach((f) => { const c = cr[f.id], r = RAR.indexOf(f.rarity); if (!c || r < 0) return; if (c.floor[r] == null || f.price < c.floor[r]) c.floor[r] = f.price; c.listed[r] += f.listed || 0; });
+  real.slice().sort((a, b) => a.t - b.t).forEach((x) => { const c = cr[x.id]; if (c) c.last[x.r] = x.p; });
+  const nowRarity = [0, 1, 2, 3].map((r) => rarityPrice(nowMs + 1, r));
+  Object.keys(cr).forEach((id) => {
+    const c = cr[id];
+    for (let r = 0; r < 4; r++) {
+      const wk = real.filter((x) => x.id === id && x.r === r && x.t >= nowMs - 14 * 86400000).map((x) => x.p);
+      if (wk.length) { c.price[r] = round2(median(wk)); c.src[r] = 'sales'; }
+      else if (nowRarity[r] != null) { c.price[r] = round2(nowRarity[r]); c.src[r] = 'rarity'; }
+      c.cap += (c.supply[r] || 0) * (c.price[r] || 0);
+    }
+    c.cap = Math.round(c.cap);
+  });
+  const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
+  const capNow = creators.reduce((a, c) => a + c.cap, 0);
+
   // concentration: the share of all held cards in the biggest wallets
   const held = Object.keys(bal).filter((a) => bal[a] > 0).map((a) => ({ a, n: bal[a] })).sort((x, y) => y.n - x.n);
   const heldTotal = held.reduce((s, h) => s + h.n, 0);
@@ -174,6 +219,8 @@ async function build(packsBuild, salesBuild) {
     },
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
+    ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
+    creators, capNow,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }
