@@ -13,6 +13,7 @@
   var CYAN = '#7AFDFD', PINK = '#FF3977', GOLD = '#FFC94D';
 
   var data = null, error = null, loading = false, loadedAt = 0;
+  var slice = { lo: 10, hi: 25 }; // the rank range picked under "Who holds the cards": wallets after the top lo, up to the top hi
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function n(v) { return Math.round(v || 0).toLocaleString('en-US'); }
@@ -217,7 +218,26 @@
       return '<li><span class="oc-rank">' + (i + 1) + '</span><span class="pk-w oc-w">' + esc(w.w) + '</span>' + (w.official ? '<em class="oc-tag">Motion Official</em>' : '') + '<b>' + n(w.n) + '</b></li>';
     }).join('');
     return block('Who holds the cards', 'The share of all ' + n(T.heldTotal) + ' cards held by the biggest wallets. Motion Official is the wallet Motion sells from on the Marketplace.',
-      '<div class="oc-top"><div>' + rows + '</div><div><h4 class="pk-sub">Biggest wallets</h4><ol class="oc-wallets">' + list + '</ol></div></div>');
+      '<div class="oc-top"><div>' + rows + '<div id="oc-slice">' + sliceHtml() + '</div></div><div><h4 class="pk-sub">Biggest wallets</h4><ol class="oc-wallets">' + list + '</ol></div></div>');
+  }
+
+  // Any slice of the holders by rank: the wallets after the top lo up to the top hi, moved in steps of 5.
+  function sliceHtml() {
+    var h = data.holding || [], N = h.length, all = sum(h);
+    if (N < 6 || !all) return '';
+    slice.hi = Math.min(Math.max(slice.hi, 5), N); slice.lo = Math.min(Math.max(slice.lo, 0), slice.hi - 5);
+    var lo = slice.lo, hi = slice.hi, above = sum(h.slice(0, lo)), cards = sum(h.slice(lo, hi)), k = hi - lo;
+    var pc = function (v) { return Math.round(v / all * 1000) / 10; };
+    var step = function (which, dir, can, label) { return '<button type="button" class="oc-step" data-oc-r="' + which + dir + '"' + (can ? '' : ' disabled') + ' aria-label="' + label + '">' + (dir === '-' ? '−' : '+') + '</button>'; };
+    var hiDown = hi === N && N % 5 ? N - N % 5 : hi - 5;
+    return '<div class="oc-slice"><h4 class="pk-sub">Pick a range</h4>' +
+      '<div class="oc-slice-ctl">' +
+        '<span>From top</span><span class="oc-stepper">' + step('lo', '-', lo > 0, 'Start 5 ranks higher') + '<b>' + lo + '</b>' + step('lo', '+', lo + 5 <= hi - 5, 'Start 5 ranks lower') + '</span>' +
+        '<span>to top</span><span class="oc-stepper">' + step('hi', '-', hiDown >= lo + 5, 'End 5 ranks higher') + '<b>' + hi + '</b>' + step('hi', '+', hi < N, 'End 5 ranks lower') + '</span>' +
+      '</div>' +
+      '<div class="oc-slice-bar" aria-hidden="true"><i class="oc-s-above" style="width:' + (above / all * 100).toFixed(2) + '%"></i><i class="oc-s-in" style="width:' + (cards / all * 100).toFixed(2) + '%"></i></div>' +
+      '<p class="oc-slice-sum">Ranks <b>' + (lo + 1) + '–' + hi + '</b>: ' + k + ' wallets (' + pc(k / N * all) + '% of holders) hold <b>' + n(cards) + '</b> cards, <b>' + pc(cards) + '%</b> of all, ' + n(cards / k) + ' each on average.' +
+        (lo ? ' The top ' + lo + ' above them hold ' + pc(above) + '%.' : '') + '</p></div>';
   }
 
   /* ---------- page ---------- */
@@ -245,7 +265,16 @@
       if (document.body.getAttribute('data-tab') === 'onchain') render();
     });
   }
-  document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-oc-retry]')) { error = null; render(); load(true); } });
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r]');
+    if (!t) return;
+    if (t.hasAttribute('data-oc-retry')) { error = null; render(); load(true); return; }
+    var N = (data && data.holding || []).length, r = t.getAttribute('data-oc-r');
+    if (r === 'lo-') slice.lo -= 5; else if (r === 'lo+') slice.lo += 5;
+    else if (r === 'hi-') slice.hi = slice.hi === N && N % 5 ? N - N % 5 : slice.hi - 5; else if (r === 'hi+') slice.hi = Math.min(N, slice.hi + 5);
+    $('oc-slice').innerHTML = sliceHtml();
+    var again = $('oc-slice').querySelector('[data-oc-r="' + r + '"]:not([disabled])'); if (again) again.focus(); // keep the keyboard on the same button
+  });
   var wasNarrow = narrow();
   window.addEventListener('resize', function () { if (narrow() !== wasNarrow) { wasNarrow = narrow(); if (data && document.body.getAttribute('data-tab') === 'onchain') render(); } });
 

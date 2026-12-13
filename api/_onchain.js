@@ -173,6 +173,7 @@ async function build(packsBuild, salesBuild) {
       unknownCards: unknown
     },
     top, topWallets,
+    holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }
