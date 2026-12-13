@@ -1561,3 +1561,30 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
   .pk-op { grid-template-columns: 24px minmax(0, 1fr); }
   .pk-op .pk-chips { grid-column: 1 / -1; }
 }
+
+/* ---------- Onchain tab ---------- */
+.oc-tiles { margin-bottom: 14px; }
+.oc-block .ch-wrap { margin-top: 4px; }
+.oc-none { margin: 8px 0 4px; font-size: 14px; }
+.oc-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 22px; }
+.oc-mini .pk-sub { margin: 0 0 2px; text-transform: capitalize; }
+.oc-top { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px 28px; align-items: start; }
+.oc-conc { display: grid; grid-template-columns: 64px minmax(0, 1fr) 56px 84px; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.oc-conc:first-child { border-top: 0; }
+.oc-conc-k { font: 700 15px/1 var(--f-cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.oc-conc-bar { position: relative; height: 12px; background: rgba(147, 166, 196, 0.12); border-radius: 0 4px 4px 0; overflow: hidden; }
+.oc-conc-bar i { position: absolute; inset: 0 auto 0 0; background: var(--cyan); border-radius: 0 4px 4px 0; }
+.oc-conc b { font: 400 22px/1 var(--f-head); text-align: right; }
+.oc-conc .muted { font-size: 13px; text-align: right; }
+.oc-wallets { list-style: none; margin: 0; padding: 0; }
+.oc-wallets li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.oc-wallets li:first-child { border-top: 0; }
+.oc-wallets b { margin-left: auto; font: 700 16px/1 var(--f-cond); }
+.oc-rank { width: 20px; color: var(--muted); font: 700 14px/1 var(--f-cond); text-align: right; }
+.oc-w { cursor: default; }
+.oc-tag { font-style: normal; font: 700 11px/1 var(--f-cond); letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 6px; color: var(--navy); background: var(--warn); }
+@media (max-width: 700px) {
+  .oc-minis, .oc-top { grid-template-columns: 1fr; }
+  .oc-conc { grid-template-columns: 56px minmax(0, 1fr) 50px; }
+  .oc-conc .muted { display: none; }
+}

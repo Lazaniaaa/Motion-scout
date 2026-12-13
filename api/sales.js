@@ -100,7 +100,8 @@ async function build(opts) {
     return {
       t: a.date, key: a.id, token: tok, id: card ? card.id : null, name: card ? card.name : null, stars: card ? card.stars : null,
       rarity: card ? card.rarity : null, version: card ? card.version : null, price, qty,
-      official: addr(a.seller) === OFFICIAL, bid: (a['@type'] || a.type) === 'ACCEPT_BID'
+      official: addr(a.seller) === OFFICIAL, bid: (a['@type'] || a.type) === 'ACCEPT_BID',
+      ...(opts && opts.wallets ? { buyer: addr(a.buyer), seller: addr(a.seller), fee: num(a.raribleSellerFees && a.raribleSellerFees.value) } : {})
     };
   }).filter((s) => s.price != null && s.price > 0 && !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));
 

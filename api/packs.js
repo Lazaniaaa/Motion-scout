@@ -93,7 +93,7 @@ async function build() {
   const byId = {};
   board.forEach((t) => { byId[t.talentId] = { id: t.talentId, name: t.talentName, stars: t.starScore || null, pulled: [0, 0, 0, 0] }; });
   const total = { packs: 0, cards: 0, paidPacks: 0, usd: 0, full: 0, discount: 0, free: 0, exchange: 0, wallets: 0, unknownCards: 0 };
-  const days = {}, wallets = {}, openers = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [], recent = [];
+  const days = {}, wallets = {}, openers = {}, spenders = {}, rarity = [0, 0, 0, 0], stars = [0, 0, 0, 0, 0, 0, 0, 0], legendary = [], recent = [];
   opened.forEach((o) => {
     const r = req[o.id];
     if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
@@ -107,7 +107,7 @@ async function build() {
     const w = shortWallet(r.buyer);
     const op = openers[r.buyer] = openers[r.buyer] || { w, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0], cards: {}, last: null };
     op.packs += r.qty; op.last = new Date(at).toISOString();
-    if (kind === 'full' || kind === 'discount') { op.paid += r.qty; op.usd += r.paid; } else op[kind] += r.qty;
+    if (kind === 'full' || kind === 'discount') { op.paid += r.qty; op.usd += r.paid; spenders[r.buyer] = (spenders[r.buyer] || 0) + r.paid; } else op[kind] += r.qty;
     const got = []; // this open's cards, for "Latest packs" and the popup
     recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, w, cards: got });
     o.ids.forEach((tok, i) => {
@@ -147,15 +147,22 @@ async function build() {
     openers: top.slice(0, OPENERS), // the top pack openers (?all=1 has the top 100)
     openersAll: top,
     recent: recent.slice(-RECENT).reverse(), // newest first: the "Latest packs" list (the popup uses the first 12)
-    all: recent.slice().reverse() // every open since launch, for "See all packs" (?all=1 only)
+    all: recent.slice().reverse(), // every open since launch, for "See all packs" (?all=1 only)
+    spenders // full wallet -> USD paid, for ?onchain=1's averages only (never sent)
   };
 }
 
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
+    if (req.query && req.query.onchain === '1') { // the Onchain tab (a mode here: the Hobby plan allows 12 functions)
+      const body = await require('./_onchain.js').build(build, require('./sales.js')._test.build);
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400');
+      return res.status(200).json(body);
+    }
     const out = await build(), all = req.query && req.query.all === '1';
-    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined });
+    const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined, spenders: undefined });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (all ? 120 : 60) + ', stale-while-revalidate=300, stale-if-error=86400');
     res.status(200).json(body);
