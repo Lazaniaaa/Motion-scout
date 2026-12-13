@@ -425,7 +425,7 @@
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
-  var pv = { opens: null, prices: null, common: null, at: 0, loading: false, err: null }, pvN = 100, pvTrade = false, pvDays = 7;
+  var pv = { opens: null, prices: null, common: null, at: 0, loading: false, err: null }, pvN = 0, pvTrade = false, pvDays = 7; // pvN 0: every pack since launch (the default: the steadiest numbers)
   var PRICE_DAYS = [14, 7, 3]; // each card at its median sale over this many days
   var PACK_FORMAT = 2; // the shape of packPrices / packCards / packDays this page reads (api/_onchain.js)
   // the latest n packs (newest first) as their cards (indexes into the price table); a buy of several packs gives each the buy's cards / packs
@@ -501,7 +501,7 @@
               '<b>' + money(d.v[1]) + '</b><span>trading cheap cards in · ' + split(d.v, 5) + '</span><span>' + n(d.v[8]) + ' packs counted</span>';
           }
         }) +
-        '<p class="muted pk-vnote">Each day: the ' + (pvN ? 'latest ' + pvN : 'all') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the ' + pvDays + ' days before). Hover or tap a day for the numbers.</p>';
+        '<p class="muted pk-vnote">Each day: ' + (pvN ? 'the latest ' + pvN : 'all the') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the ' + pvDays + ' days before). Hover or tap a day for the numbers.</p>';
     }
     var tradeNote = pvTrade
       ? ' With trade-ins, every card that sells for under ' + money(got.floor) + ' counts at ' + money(got.floor) + ' instead: any ' + TRADE_IN + ' cards trade in for a new pack, and these packs’ cards sell for ' + money(got.floor * TRADE_IN) + ' on average, so each is worth 1/' + TRADE_IN + ' of that.'
