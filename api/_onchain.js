@@ -188,13 +188,14 @@ async function build(packsBuild, salesBuild) {
   const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
   const capNow = creators.reduce((a, c) => a + c.cap, 0);
 
-  // every pack opened, newest first: what its 7 cards would sell for now, after the fee (Insights' pack value block).
-  // A buy of several packs is one open whose cards can't be told apart, so each of its packs gets the open's average.
+  // every pack open, newest first, as [packs in it, then what each of its cards would sell for now after the fee]
+  // (Insights' pack value block; it works out the trade-in value from these). A buy of several packs is one open
+  // whose cards can't be told apart.
   const priceOf = (id, r) => { const c = cr[id]; return c && c.price[r] != null ? c.price[r] : nowRarity[r] || 0; };
-  const packValues = [];
-  (packs.all || []).forEach((o) => {
-    const v = round2(o.cards.reduce((a, c) => a + c.n * priceOf(c.id, c.rarity - 1), 0) * (1 - FEE) / (o.packs || 1));
-    for (let k = 0; k < (o.packs || 1); k++) packValues.push(v);
+  const packCards = (packs.all || []).map((o) => {
+    const row = [o.packs || 1];
+    o.cards.forEach((c) => { const v = round2(priceOf(c.id, c.rarity - 1) * (1 - FEE)); for (let k = 0; k < c.n; k++) row.push(v); });
+    return row;
   });
 
   // concentration: the share of all held cards in the biggest wallets
@@ -228,7 +229,7 @@ async function build(packsBuild, salesBuild) {
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
-    creators, capNow, packValues,
+    creators, capNow, packCards,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }
