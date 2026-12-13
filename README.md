@@ -21,9 +21,9 @@ Stars are ≈ estimated from rank (Fantasy Top's published tier split) until rea
 
 The order comes from Motion's public leaderboard. A Google Apps Script saves every snapshot of it (about every 4 hours) for rank history, and collects creator stats daily into a Google Sheet. Stats are context for your picks and don't change the order.
 
-## Run it
+## License
 
-Static files only. Open `index.html`, or serve the folder (`python -m http.server`). GitHub Pages: *Settings → Pages → Deploy from branch → main / root*.
+All rights reserved. The code is public so you can read it and see how Motion Scout works, not to copy or reuse it: see [LICENSE](LICENSE). For permission, message [@MotionScout](https://x.com/MotionScout) on X.
 
 ## Disclaimer
 
