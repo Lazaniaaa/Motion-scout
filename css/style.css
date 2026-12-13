@@ -1652,3 +1652,5 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .oc-tprice { text-align: right; white-space: nowrap; }
 .oc-tprice b { font: 700 15px/1.1 var(--f-cond); }
 .pk-sub small.muted { font: 400 13px/1 var(--f-body, inherit); letter-spacing: 0; text-transform: none; margin-left: 6px; }
+.pk-vwarn { margin: 0 0 10px; padding: 8px 12px; font-size: 14px; border-left: 3px solid var(--warn); background: rgba(255, 201, 77, 0.07); }
+.pk-vwarn b { color: var(--warn); font-weight: 700; }

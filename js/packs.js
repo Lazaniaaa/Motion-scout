@@ -515,6 +515,7 @@
         tile('pk-v-good', 'Good pack', share(good), 'worth over $' + GOOD + ' · ' + n(good) + ' of ' + n(N)) +
       '</div>' +
       '<div class="pk-vbar" aria-hidden="true">' + bar + '</div>' +
+      (N >= 10 ? '<p class="pk-vwarn"><b>These are averages over ' + n(N) + ' packs.</b> Open just a few and yours can land far from them, very bad or very good: in these packs, 1 in 10 was worth under ' + money(sorted[Math.floor((N - 1) * 0.1)]) + ' and 1 in 10 over ' + money(sorted[Math.ceil((N - 1) * 0.9)]) + '.</p>' : '') +
       '<p class="muted pk-vnote">' + share(paid) + ' of these packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(sorted[N - 1] || 0) + '.' +
         (pvTrade ? tradeNote : pv.common ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * pv.common * 0.97) + '.' : '') + needNote + ownNote +
         ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' + chart +
