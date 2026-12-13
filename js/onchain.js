@@ -231,7 +231,9 @@
 
   /* ---------- market caps ---------- */
   var CAP_SORTS = [['cap', 'Market cap'], ['supply', 'Cards'], ['holders', 'Holders'], ['burned', 'Burned']];
+  var NO_PRICES = 'Motion’s Marketplace didn’t answer just now, so there are no prices to work with. This fills in again within a few minutes.';
   function capBlock(days) {
+    if (data.priced === false) return block('Market cap', '', '<p class="muted">' + NO_PRICES + '</p>');
     var list = (data.creators || []).slice(), total = data.capNow || 0;
     var key = function (c) { return capSort === 'cap' ? c.cap : capSort === 'supply' ? sum(c.supply) : capSort === 'holders' ? c.holders : sum(c.burned); };
     list.sort(function (a, b) { return key(b) - key(a) || b.cap - a.cap; });
@@ -261,6 +263,7 @@
     var r = wal.res, body = '';
     if (wal.busy) body = '<p class="muted">Reading the wallet…</p>';
     else if (wal.error) body = '<p class="err-text">' + esc(wal.error) + '</p>';
+    else if (r && data.priced === false) body = '<p class="muted">' + NO_PRICES + '</p>';
     else if (r) {
       var held = sum(r.cards.map(function (c) { return c.n; })), value = sum(r.cards.map(function (c) { return c.n * c.price; }));
       var P = r.packs || { packs: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0] }, T = r.trades;
@@ -373,5 +376,5 @@
   var wasNarrow = narrow();
   window.addEventListener('resize', function () { if (narrow() !== wasNarrow) { wasNarrow = narrow(); if (data && document.body.getAttribute('data-tab') === 'onchain') render(); } });
 
-  MS.onchain = { show: function () { render(); load(); } };
+  MS.onchain = { show: function () { render(); load(); }, lines: lines, legend: legend, tipHead: tipHead }; // the chart helpers: Insights' pack value chart too
 })();

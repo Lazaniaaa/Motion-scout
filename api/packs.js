@@ -159,7 +159,8 @@ module.exports = async function (req, res) {
     if (req.query && req.query.onchain === '1') { // the Onchain tab (a mode here: the Hobby plan allows 12 functions)
       const body = await require('./_onchain.js').build(build, require('./sales.js')._test.build);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400');
+      // without Marketplace prices, keep the copy only a minute so the next visit tries again
+      res.setHeader('Cache-Control', body.priced ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400' : 'public, max-age=0, s-maxage=60');
       return res.status(200).json(body);
     }
     const wq = String(req.query && req.query.wallet || '').toLowerCase();

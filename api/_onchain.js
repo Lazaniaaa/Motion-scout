@@ -191,11 +191,54 @@ async function build(packsBuild, salesBuild) {
   // every pack open, newest first, as [packs in it, then what each of its cards would sell for now after the fee]
   // (Insights' pack value block; it works out the trade-in value from these). A buy of several packs is one open
   // whose cards can't be told apart.
-  const priceOf = (id, r) => { const c = cr[id]; return c && c.price[r] != null ? c.price[r] : nowRarity[r] || 0; };
-  const packCards = (packs.all || []).map((o) => {
+  // Without Marketplace sales (Motion's feed down) there are no prices: send no pack values rather than $0 ones.
+  const priced = real.length > 0 && nowRarity.every((v) => v != null);
+  const priceOf = (id, r) => { const c = cr[id]; return c && c.price[r] != null ? c.price[r] : nowRarity[r]; };
+  const packCards = !priced ? null : (packs.all || []).map((o) => {
     const row = [o.packs || 1];
     o.cards.forEach((c) => { const v = round2(priceOf(c.id, c.rarity - 1) * (1 - FEE)); for (let k = 0; k < c.n; k++) row.push(v); });
     return row;
+  });
+
+  // The same, day by day: the latest 100, 250 and 500 packs opened by the end of each day (and all of them), at that day's
+  // prices (each card's median sale over the 14 days before, else its rarity's), selling every card or trading the
+  // cheap ones in (a card under 1/12 of the average pack counts at that 1/12). Per window:
+  // [average, average with trade-ins, % bad, % average, % good, the same three with trade-ins, packs counted].
+  const PACK_WINDOWS = [100, 250, 500, 0], BAD = 75, GOOD = 125, TRADE_IN = 12;
+  const salesOf = {}; // creator id + rarity -> its sales, oldest first
+  real.forEach((x) => { (salesOf[x.id + '|' + x.r] = salesOf[x.id + '|' + x.r] || []).push(x); });
+  Object.keys(salesOf).forEach((k) => salesOf[k].sort((a, b) => a.t - b.t));
+  const opens = (packs.all || []).map((o) => ({ t: Date.parse(o.at), q: o.packs || 1, cards: o.cards })); // newest first
+  const pct1 = (k, all) => (all ? Math.round(k / all * 1000) / 10 : 0);
+  const packDays = !priced ? null : order.map((date) => {
+    const end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000);
+    const rar = [0, 1, 2, 3].map((r) => rarityPrice(end, r)), memo = {};
+    const price = (id, r) => {
+      const k = id + '|' + r;
+      if (!(k in memo)) {
+        const a = (salesOf[k] || []).filter((x) => x.t < end && x.t >= end - 14 * 86400000).map((x) => x.p);
+        memo[k] = a.length ? median(a) : rar[r];
+      }
+      return memo[k];
+    };
+    const before = opens.filter((o) => o.t < end);
+    const w = PACK_WINDOWS.map((N) => {
+      const list = [];
+      for (let i = 0; i < before.length && (!N || list.length < N); i++) {
+        const o = before[i], cards = [];
+        let gap = false;
+        o.cards.forEach((c) => { const v = price(c.id, c.rarity - 1); if (v == null) gap = true; for (let k = 0; k < c.n; k++) cards.push(v * (1 - FEE)); });
+        if (gap) return null; // a rarity with no sales yet
+        for (let k = 0; k < o.q && (!N || list.length < N); k++) list.push({ q: o.q, cards });
+      }
+      if (!list.length) return null;
+      const at = (f) => list.map((pk) => pk.cards.reduce((a, c) => a + Math.max(c, f), 0) / pk.q);
+      const sell = at(0), floor = sell.reduce((a, b) => a + b, 0) / sell.length / TRADE_IN, trade = at(floor);
+      const split = (v) => { const bad = v.filter((x) => x < BAD).length, good = v.filter((x) => x > GOOD).length; return [pct1(bad, v.length), pct1(v.length - bad - good, v.length), pct1(good, v.length)]; };
+      const avg = (v) => round2(v.reduce((a, b) => a + b, 0) / v.length);
+      return [avg(sell), avg(trade)].concat(split(sell), split(trade), [list.length]);
+    });
+    return { date, w };
   });
 
   // concentration: the share of all held cards in the biggest wallets
@@ -229,7 +272,7 @@ async function build(packsBuild, salesBuild) {
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
-    creators, capNow, packCards,
+    creators, capNow, packCards, packDays, priced,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }

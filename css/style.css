@@ -1641,3 +1641,4 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .pk-vbar .pk-v-good { background: #7AFDFD; }
 .pk-vnote { margin: 0; font-size: 14px; }
 .pk-vsegs { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.pk-vch { margin-top: 18px; }

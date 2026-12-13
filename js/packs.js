@@ -421,7 +421,7 @@
   /* ---------- is a pack worth it: the latest packs' cards at today's prices ---------- */
   // each pack's value comes with the Onchain numbers (api/_onchain.js): its 7 cards at each card's median sale over 14 days
   // (else its rarity's median), after the 3% Marketplace fee
-  var VALUE_URL = URL + '?onchain=1&v=2', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
+  var VALUE_URL = URL + '?onchain=1&v=3', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
@@ -443,11 +443,12 @@
     var vals = at(0), floor = trade && list.length ? sum(vals) / vals.length / TRADE_IN : 0;
     return { vals: floor ? at(floor) : vals, floor: floor };
   }
+  // without prices (the Marketplace feed down) the error shows only when there is no earlier copy to keep showing
   function loadValues() {
     if (pv.loading || (pv.opens && Date.now() - pv.at < VALUE_REFRESH)) return;
     pv.loading = true;
-    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.packCards)) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })
-      .then(function (j) { pv.opens = j.packCards; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
+    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (!Array.isArray(j.packCards)) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
+      .then(function (j) { pv.opens = j.packCards; pv.days = j.packDays || null; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
       .catch(function (e) { pv.err = e.message || String(e); })
       .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
   }
@@ -473,6 +474,26 @@
     var bar = [['pk-v-bad', bad, 'Bad'], ['pk-v-mid', mid, 'Average'], ['pk-v-good', good, 'Good']].filter(function (x) { return x[1]; }).map(function (x) {
       return '<i class="' + x[0] + '" style="flex:' + x[1] + '" title="' + x[2] + ': ' + share(x[1]) + ' (' + n(x[1]) + ' ' + plural(x[1], 'pack') + ')"></i>';
     }).join('');
+    var chart = '', L = MS.onchain && MS.onchain.lines, wi = VALUE_WINDOWS.indexOf(pvN);
+    if (L && pv.days && pv.days.some(function (d) { return d.w[wi]; })) {
+      var days = pv.days.map(function (d, i) { return { date: d.date, today: i === pv.days.length - 1, v: d.w[wi] }; });
+      var SELL_C = '#7AFDFD', TRADE_C = '#C9A3FF';
+      var split = function (a, k) { return 'bad ' + a[k] + '% · average ' + a[k + 1] + '% · good ' + a[k + 2] + '%'; };
+      chart = '<h4 class="pk-sub pk-vch">Pack value, day by day</h4>' +
+        MS.onchain.legend([{ label: 'Selling every card', color: SELL_C }, { label: 'Trading cheap cards in', color: TRADE_C }]) +
+        L(days, [
+          { label: 'Selling every card', color: SELL_C, get: function (d) { return d.v ? d.v[0] : null; } },
+          { label: 'Trading cheap cards in', color: TRADE_C, get: function (d) { return d.v ? d.v[1] : null; } }
+        ], {
+          label: 'What the latest packs were worth each day, at that day’s prices', dots: true, fmt: function (v) { return '$' + v; }, ref: { v: PACK_PRICE, label: 'Pack price $' + PACK_PRICE },
+          tip: function (d) {
+            if (!d.v) return MS.onchain.tipHead(d) + '<span>Not enough sales yet to price every rarity</span>';
+            return MS.onchain.tipHead(d) + '<b>' + money(d.v[0]) + '</b><span>selling every card · ' + split(d.v, 2) + '</span>' +
+              '<b>' + money(d.v[1]) + '</b><span>trading cheap cards in · ' + split(d.v, 5) + '</span><span>' + n(d.v[8]) + ' packs counted</span>';
+          }
+        }) +
+        '<p class="muted pk-vnote">Each day: the ' + (pvN ? 'latest ' + pvN : 'all') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the 14 days before). Hover or tap a day for the numbers.</p>';
+    }
     var tradeNote = pvTrade
       ? ' With trade-ins, every card that sells for under ' + money(got.floor) + ' counts at ' + money(got.floor) + ' instead: any ' + TRADE_IN + ' cards trade in for a new pack, and these packs’ cards sell for ' + money(got.floor * TRADE_IN) + ' on average, so each is worth 1/' + TRADE_IN + ' of that.'
       : '';
@@ -486,7 +507,7 @@
       '<div class="pk-vbar" aria-hidden="true">' + bar + '</div>' +
       '<p class="muted pk-vnote">' + share(paid) + ' of these packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(sorted[N - 1] || 0) + '.' +
         (pvTrade ? tradeNote : pv.common ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * pv.common * 0.97) + '.' : '') +
-        ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' +
+        ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' + chart +
     '</div>';
   }
 
