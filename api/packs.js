@@ -166,19 +166,12 @@ module.exports = async function (req, res) {
     const wq = String(req.query && req.query.wallet || '').toLowerCase();
     if (wq) { // one wallet's packs and Marketplace trades, for the Onchain tab's wallet lookup (the address isn't kept)
       if (!/^0x[0-9a-f]{40}$/.test(wq)) return res.status(400).json({ error: 'not a wallet address' });
-      const [out, market] = await Promise.all([build(), require('./sales.js')._test.build({ wallets: true }).catch(() => null)]);
-      const op = out.byWallet[wq] || null, FEE = 0.03, r2 = (x) => Math.round(x * 100) / 100;
-      const trades = { buys: 0, bought: 0, sells: 0, sold: 0, fees: 0 };
-      ((market && market.sales) || []).forEach((x) => {
-        const usd = x.price * (x.qty || 1);
-        if (x.buyer === wq) { trades.buys++; trades.bought += usd; }
-        if (x.seller === wq) { trades.sells++; trades.sold += usd; trades.fees += x.fee != null ? x.fee : usd * FEE; }
-      });
-      Object.keys(trades).forEach((k) => { trades[k] = r2(trades[k]); });
+      const [out, trades] = await Promise.all([build(), require('./_onchain.js').trades(wq)]); // both from the chain
+      const op = out.byWallet[wq] || null, r2 = (x) => Math.round(x * 100) / 100;
       const body = {
         asOf: out.asOf, wallet: wq.slice(0, 6) + '…' + wq.slice(-4),
         packs: op ? { packs: op.packs, paid: op.paid, usd: r2(op.usd), free: op.free, exchange: op.exchange, pulled: op.pulled, first: op.first || null, last: op.last } : null,
-        trades, partial: !market || !!(market.partial && market.partial.sales)
+        trades
       };
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=300');

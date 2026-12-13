@@ -15,7 +15,8 @@
   var data = null, error = null, loading = false, loadedAt = 0;
   var slice = { lo: 10, hi: 25 };
   var capSort = 'cap', capAll = false; // creator market caps table
-  var LS_WALLET = 'motionScout.onchainWallet.v1', wal = { addr: '', busy: false, error: null, res: null }; // the wallet lookup
+  var LS_WALLET = 'motionScout.onchainWallet.v1', wal = { addr: '', busy: false, error: null, res: null }, walTradesAll = false; // the wallet lookup
+  var TRADES_SHOWN = 10;
   var DOCS_RARITY = [75, 20, 4.5, 0.5]; // docs.motion.game drop rates, per card
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} }
@@ -285,11 +286,25 @@
           tile('Pack luck', luck == null ? '—' : luck + '%', luck == null ? 'no packs opened' : n(pulledN) + ' cards from ' + n(P.packs) + (P.packs === 1 ? ' pack' : ' packs') + ' vs the docs’ odds') +
         '</div>' +
         (best ? '<h4 class="pk-sub">Most valuable cards</h4><ol class="oc-wbest">' + best + '</ol>' : '') +
-        '<p class="muted ch-note">Pack luck: what the pulled rarities are worth at today’s prices, against what the same number of cards is worth at the docs’ drop rates (100% = average). Cards bought or sold outside the Marketplace, and Marketplace trades before Nov 30, aren’t counted. Not financial advice.</p>';
+        tradesList(T.list || []) +
+        '<p class="muted ch-note">Everything here is read from the Fluent blockchain: packs from the PackMinter, Marketplace trades from the exchange contract and the stablecoin paid in the same transaction. Pack luck: what the pulled rarities are worth at today’s prices, against what the same number of cards is worth at the docs’ drop rates (100% = average). Not financial advice.</p>';
     }
     return block('Check a wallet', 'Paste a wallet address to see what its cards are worth, what it spent and got back, and how lucky its packs were. The address goes to Fluent’s public blockchain and to Motion Scout’s server for its packs and sales, and is remembered on this device only.',
       '<form class="wallet-form oc-wform" data-oc-wform><input type="text" id="oc-win" placeholder="0x… wallet address" autocomplete="off" spellcheck="false" value="' + esc(wal.addr) + '"><button type="submit" class="btn btn-pink"' + (wal.busy ? ' disabled' : '') + '><span>Check</span></button>' +
       (wal.addr ? '<button type="button" class="link-btn" data-oc-wclear>Forget</button>' : '') + '</form><div id="oc-wout">' + body + '</div>');
+  }
+  function tradesList(list) {
+    if (!list.length) return '<h4 class="pk-sub">Marketplace trades</h4><p class="muted">No Marketplace buys or sales yet.</p>';
+    var shown = walTradesAll ? list : list.slice(0, TRADES_SHOWN);
+    var when = function (iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }); };
+    var rows = shown.map(function (x) {
+      var sell = x.side === 'sell', col = x.rarity ? RAR_COLOR[RAR.indexOf(x.rarity)] : 'inherit';
+      return '<li class="oc-trade"><span class="oc-tag ' + (sell ? 'oc-sold' : 'oc-bought') + '">' + (sell ? 'Sold' : 'Bought') + '</span>' +
+        '<span class="oc-tcard"><b style="color:' + col + '">' + esc(x.name) + '</b><small>' + esc(x.rarity || '') + (x.qty > 1 ? ' ×' + x.qty : '') + ' · ' + esc(when(x.t)) + '</small></span>' +
+        '<span class="oc-tprice"><b>' + usd2(x.price) + '</b>' + (sell ? '<small>' + usd2(x.got) + ' after the fee</small>' : '') + '</span></li>';
+    }).join('');
+    return '<h4 class="pk-sub">Marketplace trades <small class="muted">' + n(list.length) + ', newest first</small></h4><ul class="oc-trades">' + rows + '</ul>' +
+      (list.length > TRADES_SHOWN ? '<button type="button" class="link-btn" data-oc-tall>' + (walTradesAll ? 'Show the latest ' + TRADES_SHOWN : 'Show all ' + n(list.length)) + '</button>' : '');
   }
   function checkWallet(addr) {
     addr = String(addr || '').trim();
@@ -354,13 +369,14 @@
     });
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r],[data-oc-sort],[data-oc-capall],[data-oc-wclear]');
+    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r],[data-oc-sort],[data-oc-capall],[data-oc-wclear],[data-oc-tall]');
     if (!t) return;
     if (t.hasAttribute('data-oc-retry')) { error = null; render(); load(true); return; }
     if (t.hasAttribute('data-oc-sort') || t.hasAttribute('data-oc-capall')) {
       if (t.hasAttribute('data-oc-sort')) capSort = t.getAttribute('data-oc-sort'); else capAll = !capAll;
       var y = window.scrollY; render(); window.scrollTo(0, y); return;
     }
+    if (t.hasAttribute('data-oc-tall')) { walTradesAll = !walTradesAll; redrawWallet(); var tb = document.querySelector('[data-oc-tall]'); if (tb) tb.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-oc-wclear')) { wal = { addr: '', busy: false, error: null, res: null }; lsSet(LS_WALLET, ''); redrawWallet(); return; }
     var N = (data && data.holding || []).length, r = t.getAttribute('data-oc-r');
     if (r === 'lo-') slice.lo -= 5; else if (r === 'lo+') slice.lo += 5;

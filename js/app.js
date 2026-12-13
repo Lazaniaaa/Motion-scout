@@ -213,7 +213,7 @@
         var rows = (j && Array.isArray(j.rows) ? j.rows : []).filter(function (r) { return r && place(r) > 0 && r.name; }).map(function (r) {
           var name = String(r.name), c = byName[name.toLowerCase()], gm = game[r.id] || {};
           var key = (c && (c.x || c.name) || name).toLowerCase();
-          return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: c && c.x ? c.x : null,
+          return { key: key, id: /^[\w-]{1,64}$/.test(r.id || '') ? r.id : null, name: name, handle: (MS.X_HANDLE && MS.X_HANDLE[name.toLowerCase()]) || (c && c.x ? c.x : null),
             position: gm.rank > 0 ? Math.round(Number(gm.rank)) : Math.round(place(r)),
             delta: gm.rank > 0 && gm.delta != null && isFinite(Number(gm.delta)) ? Math.round(Number(gm.delta)) : Math.round(num(r.delta)),
             stars: pickNum(gm, ['stars'], 1, 8) || pickNum(r, ['stars', 'starRating', 'star', 'tier'], 1, 8),

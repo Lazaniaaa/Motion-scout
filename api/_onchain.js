@@ -277,4 +277,64 @@ async function build(packsBuild, salesBuild) {
   };
 }
 
-module.exports = { build };
+// One wallet's Marketplace trades, read from the chain only. A Marketplace sale is one transaction where the exchange
+// contract moves the card from the seller to the buyer and the buyer pays in the stablecoin: to the seller, and 3% to
+// the fee wallet. (All card moves between wallets go through the exchange or the PackMinter.) A buy of cards from
+// several sellers in one transaction splits the price by what each seller got.
+const EXCHANGE = '0xcfde5dba228968a84c853552f1db5a228442b542';
+const STABLE = '0xd48e565561416de59da1050ed70b8d75e8ef28f9'; // 6 decimals, a dollar each
+const ERC20_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+async function trades(wallet) {
+  const w = wallet.toLowerCase(), topic = '0x' + '0'.repeat(24) + w.slice(2);
+  const latest = parseInt(await rpc('eth_blockNumber', []), 16) - 5;
+  const ranges = [];
+  for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
+  const q = (r, pos) => { const t = [[SINGLE, BATCH], null, null, null]; t[pos] = topic; return rpc('eth_getLogs', [{ address: CARDS, topics: t, fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]); };
+  const [outs, ins, headBlk, launchBlk, board] = await Promise.all([
+    Promise.all(ranges.map((r) => q(r, 2))), Promise.all(ranges.map((r) => q(r, 3))),
+    rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]), rpc('eth_getBlockByNumber', ['0x' + LAUNCH_BLOCK.toString(16), false]),
+    talents()
+  ]);
+  const t1 = parseInt(headBlk.timestamp, 16), t0 = parseInt(launchBlk.timestamp, 16), rate = (t1 - t0) / (latest - LAUNCH_BLOCK);
+  const cardOf = {};
+  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) cardOf[tokenIdFor(h, r, v).slice(2).toLowerCase()] = { id: t.talentId, name: t.talentName, r: r - 1 }; });
+  const txs = {};
+  [].concat.apply([], outs.concat(ins)).forEach((l) => { if (!l.removed && addrOf(l.topics[1]) === EXCHANGE) txs[l.transactionHash] = parseInt(l.blockNumber, 16); });
+  const hashes = Object.keys(txs), receipts = [];
+  for (let i = 0; i < hashes.length; i += 25) receipts.push.apply(receipts, await Promise.all(hashes.slice(i, i + 25).map((h) => rpc('eth_getTransactionReceipt', [h]))));
+  const out = [];
+  receipts.forEach((rc) => {
+    if (!rc || rc.status === '0x0') return;
+    const pays = [], moves = [];
+    rc.logs.forEach((l) => {
+      const a = l.address.toLowerCase();
+      if (a === STABLE && l.topics[0] === ERC20_TRANSFER) pays.push({ from: addrOf(l.topics[1]), to: addrOf(l.topics[2]), usd: parseInt(l.data, 16) / 1e6 });
+      else if (a === CARDS.toLowerCase() && (l.topics[0] === SINGLE || l.topics[0] === BATCH) && addrOf(l.topics[1]) === EXCHANGE) {
+        const wd = words(l.data), ids = l.topics[0] === SINGLE ? [wd.at(0)] : list(wd, 0), amts = l.topics[0] === SINGLE ? [wd.num(1)] : list(wd, 1).map((x) => parseInt(x, 16));
+        moves.push({ from: addrOf(l.topics[2]), to: addrOf(l.topics[3]), ids, amts });
+      }
+    });
+    const t = new Date((t0 + (parseInt(rc.blockNumber, 16) - LAUNCH_BLOCK) * rate) * 1000).toISOString();
+    moves.forEach((m) => {
+      if (m.from !== w && m.to !== w) return;
+      const paid = pays.filter((x) => x.from === m.to), total = paid.reduce((a, x) => a + x.usd, 0);
+      const sellers = {}; moves.filter((x) => x.to === m.to).forEach((x) => { sellers[x.from] = 1; });
+      const toSellers = paid.filter((x) => sellers[x.to]).reduce((a, x) => a + x.usd, 0), toThis = paid.filter((x) => x.to === m.from).reduce((a, x) => a + x.usd, 0);
+      const gross = toSellers ? total * toThis / toSellers : total / moves.filter((x) => x.to === m.to).length;
+      const cards = m.amts.reduce((a, b) => a + b, 0) || 1;
+      m.ids.forEach((id, i) => {
+        const c = cardOf[id.toLowerCase()] || null, share = (m.amts[i] || 0) / cards;
+        out.push({ t, side: m.to === w ? 'buy' : 'sell', id: c ? c.id : null, name: c ? c.name : 'Unknown card', rarity: c ? RAR[c.r] : null, qty: m.amts[i] || 0, price: round2(gross * share), got: round2(toThis * share) });
+      });
+    });
+  });
+  out.sort((a, b) => (a.t < b.t ? 1 : -1));
+  const sum = (side, k) => round2(out.filter((x) => x.side === side).reduce((a, x) => a + x[k], 0));
+  return {
+    list: out,
+    buys: out.filter((x) => x.side === 'buy').length, bought: sum('buy', 'price'),
+    sells: out.filter((x) => x.side === 'sell').length, sold: sum('sell', 'price'), fees: round2(sum('sell', 'price') - sum('sell', 'got'))
+  };
+}
+
+module.exports = { build, trades };
