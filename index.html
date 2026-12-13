@@ -4,27 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Motion Scout · Motion Mogathon community tool</title>
-  <meta name="description" content="Community tool for the Motion Mogathon: official creator ranks with history, X stats, weekly insights, a deck builder for any star cap, and a memes wall.">
+  <meta name="description" content="Community tool for the Motion Mogathon: official creator ranks with history, X stats, weekly insights, a deck builder for any star cap.">
   <meta name="theme-color" content="#010E1F">
   <link rel="canonical" href="https://motion-scout.vercel.app/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Motion Scout">
   <meta property="og:url" content="https://motion-scout.vercel.app/">
   <meta property="og:title" content="Motion Scout · Motion Mogathon community tool">
-  <meta property="og:description" content="Official creator ranks with history, X stats, weekly insights, a deck builder for any star cap, and a memes wall.">
+  <meta property="og:description" content="Official creator ranks with history, X stats, weekly insights, a deck builder for any star cap.">
   <meta property="og:image" content="https://motion-scout.vercel.app/og.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Motion Scout: community tool for the Motion Mogathon">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Motion Scout · Motion Mogathon community tool">
-  <meta name="twitter:description" content="Official creator ranks with history, X stats, weekly insights, a deck builder for any star cap, and a memes wall.">
+  <meta name="twitter:description" content="Official creator ranks with history, X stats, weekly insights, a deck builder for any star cap.">
   <meta name="twitter:image" content="https://motion-scout.vercel.app/og.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23010E1F'/%3E%3Cpath d='M4 26 14 6h6L10 26z' fill='%23FF3977'/%3E%3Cpath d='M15 26 25 6h4L19 26z' fill='%237AFDFD'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261213zzr">
+  <link rel="stylesheet" href="css/style.css?v=20261213zzs">
   <!-- Vercel Web Analytics (no cookies). Served by Vercel only, so it 404s on a local server, which is harmless. -->
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -39,7 +39,6 @@
         <a href="#locks" data-tab="locks">Locks</a>
         <a href="#insights" data-tab="insights">Insights</a>
         <a href="#map" data-tab="map">Map</a>
-        <a href="#memes" data-tab="memes" class="nav-memes"><span class="nav-shine">Memes</span><i class="nav-dot" aria-hidden="true"></i></a>
         <a href="#about" data-tab="about">About</a>
       </div>
     </div>
@@ -297,52 +296,6 @@
     </section>
     </div>
 
-    <div class="view" data-views="memes">
-    <section id="memes-section" class="block">
-      <div class="block-head">
-        <h2 class="h-tag">Memes</h2>
-        <p class="muted">Motion memes made by the community. Like your favorites: every Sunday the most-liked meme of the week is crowned Meme of the week.</p>
-      </div>
-      <div class="memes-top">
-        <div id="motw" class="motw card-cut"></div>
-        <form id="meme-form" class="meme-form card-cut" novalidate>
-          <h3>Submit your meme</h3>
-          <ol class="meme-steps">
-            <li>Post it on X with a picture, GIF or video. Tag <a href="https://x.com/motiongame_" target="_blank" rel="noopener">@motiongame_</a> or quote one of their posts. No meme yet? <button type="button" class="link-btn" data-make-meme="">Make one here</button>.</li>
-            <li>Paste the link to your post here.</li>
-            <li>It shows up on the wall after a quick review.</li>
-          </ol>
-          <label class="fb-field"><span>Link to your post on X</span><input type="url" id="meme-url" inputmode="url" autocomplete="off" placeholder="https://x.com/you/status/…" required></label>
-          <div class="fb-field cpick" id="cpick">
-            <span id="cpick-label">Which creator is it about? <em>optional</em></span>
-            <input type="hidden" id="meme-creator" value="">
-            <button type="button" class="cpick-btn" id="cpick-btn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="cpick-label cpick-btn"></button>
-            <div class="cpick-pop" id="cpick-pop" hidden>
-              <input type="search" class="cpick-search" id="cpick-search" placeholder="Search a name or @handle" autocomplete="off" spellcheck="false"
-                role="combobox" aria-expanded="true" aria-controls="cpick-list" aria-autocomplete="list" aria-label="Search creators">
-              <ul class="cpick-list" id="cpick-list" role="listbox" aria-label="Creators"></ul>
-            </div>
-          </div>
-          <label class="fb-hp" aria-hidden="true">Website<input type="text" id="meme-website" tabindex="-1" autocomplete="off"></label>
-          <div class="meme-form-row">
-            <button type="submit" class="btn btn-pink" id="meme-send"><span>Submit</span></button>
-            <p class="fb-status" id="meme-status" aria-live="polite"></p>
-          </div>
-        </form>
-      </div>
-      <div class="memes-bar">
-        <div class="seg" role="group" aria-label="Sort memes">
-          <button type="button" class="seg-btn" data-msort="new">New</button>
-          <button type="button" class="seg-btn" data-msort="top">Top</button>
-        </div>
-        <span class="muted" id="memes-count"></span>
-        <button type="button" class="btn btn-pink mk-open" data-make-meme=""><span>Make a meme</span></button>
-      </div>
-      <div id="memes-wall" class="memes-wall"><div class="empty">Loading memes…</div></div>
-      <div class="memes-more"><button type="button" class="btn" id="memes-more" hidden><span>Show more</span></button></div>
-    </section>
-    </div>
-
     <div class="view" data-views="about">
     <section id="roadmap" class="block" aria-labelledby="roadmap-title">
       <div class="block-head">
@@ -396,24 +349,21 @@
   <dialog id="cards" class="modal modal-narrow" aria-labelledby="cards-title"></dialog>
   <dialog id="lineup-dlg" class="modal modal-narrow" aria-labelledby="lineup-dlg-title"></dialog>
   <dialog id="feedback" class="modal modal-narrow" aria-labelledby="feedback-title"></dialog>
-  <dialog id="meme-dlg" class="modal modal-meme" aria-labelledby="meme-dlg-title"></dialog>
   <dialog id="share-dlg" class="modal modal-share" aria-labelledby="share-title"></dialog>
-  <dialog id="maker-dlg" class="modal modal-maker" aria-labelledby="maker-title"></dialog>
   <button type="button" class="fb-float" data-feedback aria-label="Report a problem or suggest an idea">Feedback</button>
 
-  <script src="js/public-config.js?v=20261213zzr"></script>
-  <script src="js/lineup.js?v=20261213zzr"></script>
-  <script src="js/share-card.js?v=20261213zzr"></script>
-  <script src="js/locks.js?v=20261213zzr"></script>
-  <script src="js/wallet.js?v=20261213zzr"></script>
-  <script src="js/packs.js?v=20261213zzr"></script>
-  <script src="js/sales.js?v=20261213zzr"></script>
-  <script src="js/tournament.js?v=20261213zzr"></script>
-  <script src="js/api.js?v=20261213zzr"></script>
-  <script src="js/creators-data.js?v=20261213zzr"></script>
-  <script src="js/content-map.js?v=20261213zzr"></script>
-  <script src="js/app.js?v=20261213zzr"></script>
-  <script src="js/meme-maker.js?v=20261213zzr"></script>
-  <script src="js/countdown.js?v=20261213zzr"></script>
+  <script src="js/public-config.js?v=20261213zzs"></script>
+  <script src="js/lineup.js?v=20261213zzs"></script>
+  <script src="js/share-card.js?v=20261213zzs"></script>
+  <script src="js/locks.js?v=20261213zzs"></script>
+  <script src="js/wallet.js?v=20261213zzs"></script>
+  <script src="js/packs.js?v=20261213zzs"></script>
+  <script src="js/sales.js?v=20261213zzs"></script>
+  <script src="js/tournament.js?v=20261213zzs"></script>
+  <script src="js/api.js?v=20261213zzs"></script>
+  <script src="js/creators-data.js?v=20261213zzs"></script>
+  <script src="js/content-map.js?v=20261213zzs"></script>
+  <script src="js/app.js?v=20261213zzs"></script>
+  <script src="js/countdown.js?v=20261213zzs"></script>
 </body>
 </html>

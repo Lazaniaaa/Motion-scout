@@ -324,7 +324,6 @@
     state.board = buildBoard();
     renderHow();
     renderAll();
-    if (cpick) cpick.refresh();
   }
 
   /* ---------- render ---------- */
@@ -1600,11 +1599,6 @@
     var a = new Date(t0), b = new Date(t1), o = { day: 'numeric', month: 'short', timeZone: 'UTC' };
     return a.getUTCMonth() === b.getUTCMonth() ? a.getUTCDate() + '–' + b.toLocaleDateString('en-GB', o) : a.toLocaleDateString('en-GB', o) + ' – ' + b.toLocaleDateString('en-GB', o);
   }
-  function weekMeme(w) {
-    if (!memes.list) return null;
-    var win = (memes.winners || []).filter(function (x) { var t = Date.parse(x.weekEnd); return t >= w.start && t < w.start + 7 * DAY; })[0];
-    return win ? { win: win, m: memeById(win.id) } : null;
-  }
   function renderWeek() {
     var el = $('wk');
     if (!state.history) {
@@ -1640,16 +1634,6 @@
       '<div><b>' + (down[0] ? '▼' + (-down[0].change) : '–') + '</b><small>biggest fall' + (down[0] ? ' · @' + esc(down[0].c.handle) : '') + '</small></div>' +
       (showX ? '<div><b>' + (xd ? fK(allViews) : '—') + '</b><small>views on X, all creators</small></div>' +
       '<div><b>' + (xd ? fInt(allPosts) : '—') + '</b><small>posts on X' + (xd ? ' · ' + fAvg(allPosts / xd) + ' a day' : '') + '</small></div>' : '') + '</div>';
-    var meme = weekMeme(S.w), memeBox;
-    if (meme && meme.m) {
-      memeBox = '<div class="wk-box wk-meme"><h4>🏆 Meme of the week</h4><button type="button" class="wk-meme-btn" data-open-meme="' + esc(meme.m.id) + '">' +
-        (meme.m.media ? '<img src="' + esc(meme.m.media) + '" alt="Meme by @' + esc(meme.m.author) + '" loading="lazy" referrerpolicy="no-referrer">' : '<span class="meme-text">' + esc(meme.m.text || 'Open the post') + '</span>') +
-        '</button><p class="muted">by @' + esc(meme.m.author) + ' · ' + meme.win.likes + (meme.win.likes === 1 ? ' like' : ' likes') + '</p></div>';
-    } else {
-      memeBox = '<div class="wk-box wk-meme"><h4>🏆 Meme of the week</h4><p class="muted">' +
-        (live || !memes.list ? 'Crowned on Sunday at 17:00 UTC from the most-liked meme.' : 'No winner that week.') +
-        '</p><a class="link-btn" href="#memes">Go to the memes →</a></div>';
-    }
     el.innerHTML = '<div class="wk card-cut">' +
       '<div class="wk-head"><div><span class="wk-tag">Week in Motion</span><h3>' + span + (live ? ' <em class="wk-live">live</em>' : '') + '</h3><p class="muted">' + sub + '</p></div>' + seg + '</div>' +
       '<div class="wk-top">' + hero + nums + '</div>' +
@@ -1660,7 +1644,6 @@
         (showX ? wkBox('Most views on X', '', views.map(function (r) { return wkRow(r, fAvg(r.posts) + ' posts', fK(r.views)); })) +
         wkBox('Posted the most', '', posts.map(function (r) { return wkRow(r, fAvg(r.posts / r.xdays) + ' a day', fInt(r.posts)); })) +
         wkBox('Biggest single day', '', days.map(function (r) { return wkRow(r, esc(dayLabel(r.top[0])) + ' · ' + r.top[1] + ' post' + (r.top[1] === 1 ? '' : 's'), fK(r.top[2])); })) : '') +
-        memeBox +
       '</div>' +
       '<p class="wk-foot"><span>motion-scout.vercel.app</span><span class="muted">Community tool, not affiliated with Motion · ranks from Motion’s public leaderboard' + (showX ? ', posts and views from X' : '') + '</span></p></div>';
   }
@@ -1945,7 +1928,7 @@
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
   // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'memes', 'about'];
+  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'map', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
@@ -1975,8 +1958,7 @@
     if (!keepScroll) window.scrollTo(0, 0);
     // the deck builder's slider and lists are measured on screen: redraw when its tab opens
     if (tab === 'build' && state.board) renderLineup();
-    if (tab === 'memes') { loadMemes(); lsSet(LS_MEMES_SEEN, '1'); document.body.classList.add('memes-seen'); }
-    if (tab === 'insights') { loadMemes(); renderInsights(); if (MS.packs) MS.packs.show(); }
+    if (tab === 'insights') { renderInsights(); if (MS.packs) MS.packs.show(); }
     if (tab === 'map') renderMap();
     if (tab === 'locks' && MS.locks) MS.locks.show();
     if (tab === 'leaderboard' && MS.tournament) MS.tournament.show();
@@ -2042,355 +2024,7 @@
     });
   }
 
-  /* ---------- memes wall ---------- */
-  // Approved memes come from the server (every one is reviewed first). Each is shown with X's
-  // official embed, so the author keeps the views and a deleted post disappears here too.
-  // Likes are anonymous: one per browser per meme. Meme of the week = most liked since Monday's lock.
-  var LS_VOTER = 'motionScout.voter.v1', LS_LIKED = 'motionScout.liked.v1', LS_MSORT = 'motionScout.memeSort.v1';
-  var MEMES_PAGE = 12, LS_MEMES_SEEN = 'motionScout.memesSeen.v1';
-  if (lsGet(LS_MEMES_SEEN)) document.body.classList.add('memes-seen'); // the menu dot is only for people who haven't opened Memes yet
-  var memes = { list: null, error: null, loading: false, sort: lsGet(LS_MSORT) === 'top' ? 'top' : 'new', shown: MEMES_PAGE, liked: {}, likeBusy: {}, motwId: null, winners: [], nextReveal: null };
-  try { memes.liked = JSON.parse(lsGet(LS_LIKED) || '{}') || {}; } catch (e) { memes.liked = {}; }
-  var CREATOR_BY_X = {};
-  (MS.CREATORS || []).forEach(function (c) { if (c.x) CREATOR_BY_X[c.x.toLowerCase()] = c; });
-
-  function voterId() {
-    var v = lsGet(LS_VOTER);
-    if (v && /^[a-z0-9]{8,40}$/.test(v)) return v;
-    var a = new Uint8Array(16);
-    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(a);
-    else for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
-    v = Array.prototype.map.call(a, function (b) { return (b % 36).toString(36); }).join('');
-    lsSet(LS_VOTER, v);
-    return v;
-  }
-  var widgetsReady = null;
-  function loadWidgets() {
-    if (widgetsReady) return widgetsReady;
-    widgetsReady = new Promise(function (resolve, reject) {
-      if (window.twttr && window.twttr.widgets) { resolve(window.twttr); return; }
-      var s = document.createElement('script');
-      s.src = 'https://platform.twitter.com/widgets.js'; s.async = true; s.charset = 'utf-8';
-      s.onload = function () { if (window.twttr && window.twttr.ready) window.twttr.ready(resolve); else reject(new Error('no widgets')); };
-      s.onerror = function () { reject(new Error('blocked')); };
-      document.head.appendChild(s);
-    });
-    return widgetsReady;
-  }
-  // Swap the text fallback for X's embed; hide the card if the post is gone.
-  function embedMeme(el, m) {
-    loadWidgets().then(function (tw) {
-      return tw.widgets.createTweet(m.id, el.querySelector('.meme-embed'), { theme: 'dark', dnt: true, conversation: 'none', align: 'center' });
-    }).then(function (node) {
-      el.classList.add(node ? 'is-embedded' : 'is-gone');
-      var wait = el.querySelector('.meme-fallback .muted'); if (wait && !node) wait.textContent = 'This post isn’t available on X anymore.';
-    }).catch(function () { // embeds blocked in this browser: the text version stays
-      var wait = el.querySelector('.meme-fallback .muted'); if (wait) wait.textContent = 'The post can’t be shown here. Open it on X instead.';
-    });
-  }
-  function memeAgo(iso) {
-    var t = Date.parse(iso), s = (Date.now() - t) / 1000;
-    if (!isFinite(t)) return '';
-    if (s < 3600) return Math.max(1, Math.round(s / 60)) + 'm ago';
-    if (s < 86400) return Math.round(s / 3600) + 'h ago';
-    if (s < 7 * 86400) return Math.round(s / 86400) + 'd ago';
-    return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-  }
-  function likeBtnHtml(m) {
-    var on = !!memes.liked[m.id];
-    return '<button type="button" class="meme-like' + (on ? ' is-liked' : '') + '" data-like="' + esc(m.id) + '" aria-pressed="' + on + '" aria-label="Like this meme">' +
-      '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>' +
-      '<b>' + m.likes + '</b></button>';
-  }
-  function memeCreatorHtml(m) {
-    var info = m.creator && CREATOR_BY_X[m.creator];
-    if (!info) return '';
-    var c = state.board && state.board.list.filter(function (x) { return x.key === m.creator; })[0];
-    var who = c || { name: info.name, handle: info.x };
-    return '<button type="button" class="meme-creator" data-key="' + esc(m.creator) + '" title="About ' + esc(who.name) + '">' +
-      avatarHtml(who, 22) + '<span>' + esc(who.name) + '</span></button>';
-  }
-  function memeUrl(m) { return 'https://x.com/' + encodeURIComponent(m.author) + '/status/' + m.id; }
-  function memeById(id) { return memes.list && memes.list.filter(function (x) { return x.id === id; })[0]; }
-  function isWinner(id) { return (memes.winners || []).some(function (w) { return w.id === id; }); }
-  // A tile: the meme's picture (or video/GIF frame) at its own shape, author, likes, creator.
-  // Opening it shows the full post from X. Without a stored picture the X embed is shown, cut short.
-  function memeHtml(m, big) {
-    var ratio = m.mediaRatio ? Math.min(1.25, Math.max(0.5, m.mediaRatio)) : 0.75;
-    var media = m.media
-      ? '<button type="button" class="meme-media" data-open-meme="' + esc(m.id) + '" style="aspect-ratio:' + (1 / ratio).toFixed(3) + '" aria-label="Open the meme by @' + esc(m.author) + '">' +
-          '<img src="' + esc(m.media) + '" alt="Meme by @' + esc(m.author) + '" loading="lazy" decoding="async" referrerpolicy="no-referrer">' +
-          (m.mediaType === 'video' ? '<span class="meme-play" aria-hidden="true">▶</span>' : m.mediaType === 'gif' ? '<span class="meme-gif" aria-hidden="true">GIF</span>' : '') +
-          (isWinner(m.id) && !big ? '<span class="meme-trophy">🏆 Meme of the week</span>' : '') +
-        '</button>'
-      : '<div class="meme-cut"><div class="meme-embed"></div>' +
-          '<div class="meme-fallback">' + (m.text ? '<p class="meme-text">' + esc(m.text) + '</p>' : '') + '</div>' +
-          '<button type="button" class="meme-open" data-open-meme="' + esc(m.id) + '"><span>Open the post</span></button></div>';
-    var pic = m.authorPic ? '<img class="meme-pfp" src="' + esc(m.authorPic) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : '';
-    return '<article class="meme card-cut' + (big ? ' meme-big' : '') + (m.media ? '' : ' meme-noimg') + '" data-meme="' + esc(m.id) + '">' + media +
-      '<div class="meme-meta"><a class="meme-author" href="' + esc(memeUrl(m)) + '" target="_blank" rel="noopener" title="See the post on X">' + pic +
-        '<b>' + esc(m.authorName || m.author) + '</b><span class="muted">@' + esc(m.author) + '</span></a>' +
-        (m.text && m.media ? '<p class="meme-caption">' + esc(m.text) + '</p>' : '') + '</div>' +
-      '<div class="meme-foot">' + likeBtnHtml(m) + memeCreatorHtml(m) + '<span class="meme-time muted">' + esc(memeAgo(m.time)) + '</span></div>' +
-      '</article>';
-  }
   function fDay(t) { return new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
-  function fReveal(iso) {
-    var t = Date.parse(iso);
-    return fDay(t) + ' at ' + new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  }
-  function untilText(iso) {
-    var s = Math.max(0, (Date.parse(iso) - Date.now()) / 1000), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60);
-    return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + mi + 'm' : mi + 'm';
-  }
-  // Meme of the week: revealed by the server every Sunday (likes before the reveal only).
-  function renderMotw() {
-    var box = $('motw');
-    if (!memes.list) { box.innerHTML = '<div class="motw-head"><span class="motw-tag">Meme of the week</span></div><p class="motw-empty">' + (memes.error ? 'Couldn’t load memes right now.' : 'Loading…') + '</p>'; memes.motwId = null; return; }
-    var w = (memes.winners || []).filter(function (x) { return memeById(x.id); })[0] || null;
-    var next = memes.nextReveal ? '<p class="motw-next">Next winner: <b>' + esc(fReveal(memes.nextReveal)) + '</b> <span class="muted">(in ' + esc(untilText(memes.nextReveal)) + ')</span></p>' : '';
-    if (!w) {
-      memes.motwId = '';
-      box.innerHTML = '<div class="motw-head"><span class="motw-tag">Meme of the week</span></div>' +
-        '<p class="motw-empty">' + (memes.nextReveal
-          ? 'The first winner is revealed on <b>' + esc(fReveal(memes.nextReveal)) + '</b> (your time), in ' + esc(untilText(memes.nextReveal)) + '. Every meme sent in this week can win: like your favorites below.'
-          : 'No winner yet. Like your favorites below.') + '</p>';
-      return;
-    }
-    if (memes.motwId === w.id && box.querySelector('.meme')) { // same winner: just refresh the counter and likes
-      var n = box.querySelector('.motw-next'); if (n) n.outerHTML = next;
-      return;
-    }
-    memes.motwId = w.id;
-    var m = memeById(w.id), end = Date.parse(w.weekEnd);
-    box.innerHTML = '<div class="motw-head"><span class="motw-tag">🏆 Meme of the week</span>' +
-      '<span class="motw-sub muted">' + esc('Week ending ' + fDay(end)) + ' · ' + w.likes + (w.likes === 1 ? ' like' : ' likes') + '</span></div>' +
-      memeHtml(m, true) + next;
-    var el = box.querySelector('.meme');
-    if (!m.media) embedMeme(el, m);
-  }
-  function sortedMemes() {
-    var t = function (m) { return Date.parse(m.time) || 0; };
-    return memes.list.slice().sort(memes.sort === 'top'
-      ? function (a, b) { return b.likes - a.likes || t(b) - t(a); }
-      : function (a, b) { return t(b) - t(a); });
-  }
-  function renderMemes(from) {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-msort]'), function (b) {
-      var on = b.dataset.msort === memes.sort;
-      b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on));
-    });
-    var wall = $('memes-wall');
-    renderMotw();
-    if (!memes.list) {
-      wall.innerHTML = memes.error
-        ? '<div class="empty">Couldn’t load memes right now. <button type="button" class="link-btn" id="memes-retry">Try again</button></div>'
-        : '<div class="empty">Loading memes…</div>';
-      $('memes-more').hidden = true;
-      return;
-    }
-    var list = sortedMemes();
-    $('memes-count').textContent = list.length ? list.length + (list.length === 1 ? ' meme' : ' memes') : '';
-    $('memes-more').hidden = list.length <= memes.shown;
-    if (!list.length) {
-      var mk = MS.MemeMaker;
-      wall.innerHTML = '<div class="empty">No memes on the wall yet. Be the first: post yours on X and submit it above.' +
-        (mk ? ' Need one? Pick a template below, add your text and post it.' : '') + '</div>' +
-        (mk ? '<div class="mk-grid mk-wall-grid">' + mk.gridHtml('') + '</div>' : '');
-      return;
-    }
-    from = from || 0;
-    var part = list.slice(from, memes.shown);
-    if (!from) wall.innerHTML = '';
-    wall.insertAdjacentHTML('beforeend', part.map(function (m) { return memeHtml(m); }).join(''));
-    var cards = wall.querySelectorAll('.meme');
-    part.forEach(function (m, i) { if (!m.media) embedMeme(cards[from + i], m); });
-  }
-  function loadMemes(force) {
-    if (memes.loading || (memes.list && !force)) return;
-    memes.loading = true;
-    if (!memes.list) renderMemes();
-    withTimeout(API.memes(state.cfg), 20000).then(function (r) {
-      memes.list = (r.memes || []).filter(function (m) { return /^\d{5,25}$/.test(m.id) && /^\w{1,15}$/.test(m.author); });
-      memes.list.forEach(function (m) {
-        m.likes = Math.max(0, Math.round(num(m.likes)));
-        m.mediaRatio = num(m.mediaRatio) || null;
-        if (!/^https:\/\/pbs\.twimg\.com\//.test(m.media || '')) m.media = '';
-        if (!/^https:\/\/pbs\.twimg\.com\//.test(m.authorPic || '')) m.authorPic = '';
-      });
-      memes.winners = (Array.isArray(r.winners) ? r.winners : []).filter(function (w) { return w && /^\d{5,25}$/.test(w.id); })
-        .map(function (w) { return { id: w.id, likes: Math.max(0, Math.round(num(w.likes))), weekStart: w.weekStart, weekEnd: w.weekEnd }; });
-      memes.nextReveal = r.nextReveal || null;
-      memes.error = null;
-    }).catch(function (e) {
-      if (/unknown mode/.test(e.message)) memes.list = []; // server not updated yet: just an empty wall
-      else memes.error = e.message;
-    }).then(function () {
-      memes.loading = false; memes.shown = MEMES_PAGE; memes.motwId = null; renderMemes();
-      if (document.body.getAttribute('data-tab') === 'insights' && state.board && state.history) renderWeek();
-    });
-  }
-  function setLikeButtons(m) {
-    Array.prototype.forEach.call(document.querySelectorAll('[data-like="' + m.id + '"]'), function (b) {
-      var on = !!memes.liked[m.id];
-      b.classList.toggle('is-liked', on); b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', on ? 'Take your like back' : 'Like this meme');
-      b.querySelector('b').textContent = String(m.likes);
-    });
-  }
-  // Tap to like, tap again to take it back.
-  function likeMeme(id) {
-    var m = memeById(id);
-    if (!m || memes.likeBusy[id]) return;
-    var undo = !!memes.liked[id];
-    var apply = function (liked) {
-      if (liked) memes.liked[id] = 1; else delete memes.liked[id];
-      lsSet(LS_LIKED, JSON.stringify(memes.liked));
-    };
-    apply(!undo); m.likes = Math.max(0, m.likes + (undo ? -1 : 1)); setLikeButtons(m);
-    memes.likeBusy[id] = true;
-    withTimeout(API.likeMeme(state.cfg, id, voterId(), undo), 20000).then(function (r) {
-      if (r && r.likes != null) { m.likes = r.likes; setLikeButtons(m); }
-    }).catch(function (e) {
-      apply(undo); m.likes = Math.max(0, m.likes + (undo ? 1 : -1)); setLikeButtons(m);
-      Array.prototype.forEach.call(document.querySelectorAll('[data-like="' + id + '"]'), function (b) { b.title = 'Couldn’t save that: ' + e.message; });
-    }).then(function () { delete memes.likeBusy[id]; });
-  }
-  // The full post from X in a window, with likes and a link out.
-  function openMeme(id) {
-    var m = memeById(id);
-    if (!m) return;
-    var dlg = $('meme-dlg');
-    dlg.innerHTML = '<div class="modal-head"><h2 id="meme-dlg-title">Meme by @' + esc(m.author) + '</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
-      '<div class="modal-body"><article class="meme meme-full" data-meme="' + esc(m.id) + '"><div class="meme-embed"></div>' +
-        '<div class="meme-fallback">' + (m.media ? '<img class="meme-full-img" src="' + esc(m.media) + '" alt="Meme by @' + esc(m.author) + '" referrerpolicy="no-referrer">' : '') +
-          (m.text ? '<p class="meme-text">' + esc(m.text) + '</p>' : '') + '<p class="muted">Loading the post from X…</p></div>' +
-        '<div class="meme-foot">' + likeBtnHtml(m) + memeCreatorHtml(m) + '<a class="meme-x" href="' + esc(memeUrl(m)) + '" target="_blank" rel="noopener">Open on X →</a></div>' +
-      '</article></div>';
-    dlg.showModal();
-    embedMeme(dlg.querySelector('.meme'), m);
-  }
-  // Creator picker: a searchable list with avatars (replaces a plain <select>, which can't be searched or styled).
-  // It opens inline, inside the form card, because the card's clip-path would cut off a floating dropdown.
-  var cpick = (function () {
-    var val = $('meme-creator'), btn = $('cpick-btn'), pop = $('cpick-pop'), q = $('cpick-search'), ul = $('cpick-list');
-    var items = [], shown = [], active = 0;
-    function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-    function people() {
-      var board = {};
-      (state.board ? state.board.list : []).forEach(function (c) { board[c.key] = c; });
-      return (MS.CREATORS || []).filter(function (c) { return c.x; }).map(function (c) {
-        var key = c.x.toLowerCase(), b = board[key];
-        return { key: key, name: c.name, handle: c.x, avatar: b ? b.avatar : null, rank: b ? b.position : null, s: norm(c.name + ' ' + c.x) };
-      }).sort(function (a, b) { return a.name.localeCompare(b.name); });
-    }
-    function find(key) { return items.filter(function (c) { return c.key === key; })[0]; }
-    function renderBtn() {
-      var c = find(val.value) || (val.value ? CREATOR_BY_X[val.value] && { name: CREATOR_BY_X[val.value].name, handle: CREATOR_BY_X[val.value].x } : null);
-      btn.innerHTML = c
-        ? avatarHtml(c, 26) + '<span class="cpick-who"><b>' + esc(c.name) + '</b><small>@' + esc(c.handle) + '</small></span><i class="cpick-caret" aria-hidden="true"></i>'
-        : '<span class="cpick-none">No creator</span><i class="cpick-caret" aria-hidden="true"></i>';
-    }
-    function rowHtml(c, i) {
-      var on = c ? c.key === val.value : !val.value;
-      return '<li role="option" id="cpick-o' + i + '" data-i="' + i + '" class="cpick-opt' + (i === active ? ' is-active' : '') + '" aria-selected="' + on + '">' +
-        (c ? avatarHtml(c, 28) + '<span class="cpick-who"><b>' + esc(c.name) + '</b><small>@' + esc(c.handle) + '</small></span>' + (c.rank ? '<span class="cpick-rank">#' + c.rank + '</span>' : '')
-           : '<span class="cpick-noava" aria-hidden="true">—</span><span class="cpick-who"><b>No creator</b><small>The meme isn’t about anyone in particular</small></span>') + '</li>';
-    }
-    function renderList() {
-      var t = norm(q.value.trim().replace(/^@/, ''));
-      shown = t ? items.filter(function (c) { return c.s.indexOf(t) >= 0; }) : [null].concat(items);
-      if (t) shown.sort(function (a, b) { return (a.s.indexOf(t) === 0 ? 0 : 1) - (b.s.indexOf(t) === 0 ? 0 : 1); });
-      if (active >= shown.length) active = Math.max(0, shown.length - 1);
-      ul.innerHTML = shown.length ? shown.map(rowHtml).join('') : '<li class="cpick-empty">No creator matches “' + esc(q.value.trim()) + '”</li>';
-      q.setAttribute('aria-activedescendant', shown.length ? 'cpick-o' + active : '');
-    }
-    function moveTo(i) {
-      if (!shown.length) return;
-      active = (i + shown.length) % shown.length;
-      Array.prototype.forEach.call(ul.children, function (li) { li.classList.toggle('is-active', +li.dataset.i === active); });
-      var li = $('cpick-o' + active);
-      if (li) li.scrollIntoView({ block: 'nearest' });
-      q.setAttribute('aria-activedescendant', 'cpick-o' + active);
-    }
-    function open() {
-      items = people();
-      q.value = '';
-      active = 0;
-      renderList();
-      var cur = shown.map(function (c) { return c ? c.key : ''; }).indexOf(val.value);
-      pop.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
-      $('cpick').classList.add('is-open');
-      if (cur > 0) moveTo(cur);
-      q.focus();
-    }
-    function close(focusBtn) {
-      if (pop.hidden) return;
-      pop.hidden = true;
-      btn.setAttribute('aria-expanded', 'false');
-      $('cpick').classList.remove('is-open');
-      if (focusBtn) btn.focus();
-    }
-    function choose(i) {
-      var c = shown[i];
-      if (c === undefined) return;
-      val.value = c ? c.key : '';
-      renderBtn();
-      close(true);
-    }
-    btn.addEventListener('click', function () { if (pop.hidden) open(); else close(true); });
-    q.addEventListener('input', function () { active = 0; renderList(); ul.scrollTop = 0; });
-    q.addEventListener('keydown', function (e) {
-      if (e.key === 'ArrowDown') { e.preventDefault(); moveTo(active + 1); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); moveTo(active - 1); }
-      else if (e.key === 'Enter') { e.preventDefault(); choose(active); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-      else if (e.key === 'Tab') close(false);
-    });
-    ul.addEventListener('mousedown', function (e) { e.preventDefault(); });
-    ul.addEventListener('click', function (e) {
-      var li = e.target.closest('[data-i]');
-      if (li) choose(+li.dataset.i);
-    });
-    document.addEventListener('click', function (e) { if (!$('cpick').contains(e.target)) close(false); });
-    items = people();
-    renderBtn();
-    return { reset: function () { val.value = ''; renderBtn(); }, refresh: function () { items = people(); renderBtn(); } };
-  })();
-  // A link to a post on X → https://x.com/<user>/status/<id>, or null.
-  function postLink(raw) {
-    var u;
-    try { u = new URL(/^https?:\/\//i.test(raw) ? raw : 'https://' + raw); } catch (e) { return null; }
-    if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.port) return null;
-    if (!/^(www\.|mobile\.)?(x|twitter)\.com$/i.test(u.hostname)) return null;
-    var m = u.pathname.match(/^\/(\w{1,15})\/status(?:es)?\/(\d{5,25})(?:\/(?:photo|video)\/\d{1,2})?\/?$/i);
-    return m ? 'https://x.com/' + m[1] + '/status/' + m[2] : null;
-  }
-  (function initMemeForm() {
-    var sel = $('meme-creator');
-    $('meme-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var url = postLink($('meme-url').value.trim()), st = $('meme-status');
-      if (!url) {
-        st.className = 'fb-status err-text'; st.textContent = 'Paste a link to your post on X, like https://x.com/you/status/123…';
-        $('meme-url').focus();
-        return;
-      }
-      $('meme-send').disabled = true;
-      st.className = 'fb-status'; st.textContent = 'Checking your post…';
-      withTimeout(API.submitMeme(state.cfg, { url: url, creator: sel.value, website: $('meme-website').value }), 30000).then(function (r) {
-        st.className = 'fb-status ok-text';
-        st.textContent = r.duplicate
-          ? (r.status === 'live' ? 'That meme is already on the wall.' : 'Already submitted: it’s waiting for review.')
-          : 'Thanks! Your meme is in review and shows up here once it’s approved.';
-        if (!r.duplicate) { $('meme-url').value = ''; cpick.reset(); }
-      }).catch(function (err) {
-        st.className = 'fb-status err-text';
-        st.textContent = /unknown mode/.test(err.message) ? 'Submissions open very soon. Please try again later.' : err.message;
-      }).then(function () { $('meme-send').disabled = false; });
-    });
-  })();
 
   /* ---------- feedback ---------- */
   function openFeedback() {
@@ -2527,17 +2161,6 @@
     if (t.closest('#btn-config')) { openSettings(); return; }
     if (t.closest('#btn-refresh')) { refreshAll(); return; }
     if (t.closest('[data-feedback]')) { openFeedback(); return; }
-    var lk = t.closest('[data-like]');
-    if (lk) { likeMeme(lk.dataset.like); return; }
-    var ms = t.closest('[data-msort]');
-    if (ms) {
-      if (memes.sort !== ms.dataset.msort) { memes.sort = ms.dataset.msort; lsSet(LS_MSORT, memes.sort); memes.shown = MEMES_PAGE; renderMemes(); }
-      return;
-    }
-    var om = t.closest('[data-open-meme]');
-    if (om) { openMeme(om.dataset.openMeme); return; }
-    if (t.closest('#memes-more')) { var from = memes.shown; memes.shown += MEMES_PAGE; renderMemes(from); return; }
-    if (t.closest('#memes-retry')) { memes.error = null; loadMemes(true); return; }
     if (t.closest('#ml-use')) { if (state.lastPicks.length) { state.lineup = state.lastPicks.slice(0, 5); saveLineup(); } return; }
     if (t.closest('#ml-edit')) { openLineupPicker(); return; }
     var shb = t.closest('[data-share]');
@@ -2556,7 +2179,6 @@
       return;
     }
     var card = t.closest('[data-key]');
-    if (card && t.closest('#meme-dlg')) { $('meme-dlg').close(); openDetail(card.dataset.key); return; }
     if (card && !t.closest('dialog')) openDetail(card.dataset.key);
   });
   var budgetTimer = null;
