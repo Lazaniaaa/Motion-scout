@@ -163,7 +163,6 @@ async function build(packsBuild, salesBuild) {
   order.forEach((date) => {
     const d = days[date], end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000);
     d.price = [0, 1, 2, 3].map((r) => { const v = rarityPrice(end, r); return v == null ? null : round2(v); });
-    d.ev = d.price.every((v) => v != null) ? round2(perPack.reduce((a, c, r) => a + c * d.price[r], 0)) : null;
     d.cap = d.price.every((v) => v != null) ? Math.round(d.supply.reduce((a, c, r) => a + c * d.price[r], 0)) : null;
   });
 
@@ -188,6 +187,15 @@ async function build(packsBuild, salesBuild) {
   });
   const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
   const capNow = creators.reduce((a, c) => a + c.cap, 0);
+
+  // every pack opened, newest first: what its 7 cards would sell for now, after the fee (Insights' pack value block).
+  // A buy of several packs is one open whose cards can't be told apart, so each of its packs gets the open's average.
+  const priceOf = (id, r) => { const c = cr[id]; return c && c.price[r] != null ? c.price[r] : nowRarity[r] || 0; };
+  const packValues = [];
+  (packs.all || []).forEach((o) => {
+    const v = round2(o.cards.reduce((a, c) => a + c.n * priceOf(c.id, c.rarity - 1), 0) * (1 - FEE) / (o.packs || 1));
+    for (let k = 0; k < (o.packs || 1); k++) packValues.push(v);
+  });
 
   // concentration: the share of all held cards in the biggest wallets
   const held = Object.keys(bal).filter((a) => bal[a] > 0).map((a) => ({ a, n: bal[a] })).sort((x, y) => y.n - x.n);
@@ -220,7 +228,7 @@ async function build(packsBuild, salesBuild) {
     top, topWallets,
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
-    creators, capNow,
+    creators, capNow, packValues,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }

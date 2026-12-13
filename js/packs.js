@@ -418,6 +418,54 @@
       'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
+  /* ---------- is a pack worth it: the latest packs' cards at today's prices ---------- */
+  // each pack's value comes with the Onchain numbers (api/_onchain.js): its 7 cards at each card's median sale over 14 days
+  // (else its rarity's median), after the 3% Marketplace fee
+  var VALUE_URL = URL + '?onchain=1', VALUE_REFRESH = 10 * 60e3;
+  var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
+  var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
+  var pv = { values: null, common: null, at: 0, loading: false, err: null }, pvN = 100;
+  function loadValues() {
+    if (pv.loading || (pv.values && Date.now() - pv.at < VALUE_REFRESH)) return;
+    pv.loading = true;
+    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.packValues)) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })
+      .then(function (j) { pv.values = j.packValues; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
+      .catch(function (e) { pv.err = e.message || String(e); })
+      .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
+  }
+  function valueBlock() {
+    var intro = 'What the 7 cards of the latest packs would sell for on the Marketplace today, after the 3% fee: each card at its median sale over the last 14 days (or its rarity’s median when it hasn’t sold). Every kind of pack counts: bought, promo, free and trade-in.';
+    var top = '<div class="lk-bar"><div><h3>Is a pack worth it?</h3><p class="muted">' + intro + '</p></div></div>';
+    if (!pv.values) return '<div class="card-cut pk-block">' + top + (pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
+    var all = pv.values, list = pvN ? all.slice(0, pvN) : all, N = list.length;
+    var sorted = list.slice().sort(function (a, b) { return a - b; });
+    var avg = sum(list) / (N || 1), med = N ? (N % 2 ? sorted[(N - 1) / 2] : (sorted[N / 2 - 1] + sorted[N / 2]) / 2) : 0;
+    var bad = list.filter(function (v) { return v < BAD; }).length, good = list.filter(function (v) { return v > GOOD; }).length, mid = N - bad - good;
+    var paid = list.filter(function (v) { return v >= PACK_PRICE; }).length;
+    var money = function (v) { return '$' + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, ''); };
+    var seg = '<div class="seg pk-vseg" role="group" aria-label="Packs counted">' + VALUE_WINDOWS.map(function (w) {
+      var off = w && all.length < w;
+      return '<button type="button" class="seg-btn' + (pvN === w ? ' active' : '') + '" data-pk-vn="' + w + '"' + (off ? ' disabled' : '') + '>' + (w ? 'Last ' + w : 'All ' + n(all.length)) + '</button>';
+    }).join('') + '</div>';
+    var tile = function (cls, k, v, sub) { return '<div class="dt' + (cls ? ' ' + cls : '') + '"><small>' + k + '</small><b>' + v + '</b><span>' + sub + '</span></div>'; };
+    var share = function (k) { return fPct(pct(k, N)); };
+    var bar = [['pk-v-bad', bad, 'Bad'], ['pk-v-mid', mid, 'Average'], ['pk-v-good', good, 'Good']].filter(function (x) { return x[1]; }).map(function (x) {
+      return '<i class="' + x[0] + '" style="flex:' + x[1] + '" title="' + x[2] + ': ' + share(x[1]) + ' (' + n(x[1]) + ' ' + plural(x[1], 'pack') + ')"></i>';
+    }).join('');
+    return '<div class="card-cut pk-block">' + top + seg +
+      '<div class="dtiles pk-vtiles">' +
+        tile('', 'A pack’s cards sell for', money(avg), 'on average · median ' + money(med) + ' · the pack costs $' + PACK_PRICE) +
+        tile('pk-v-bad', 'Bad pack', share(bad), 'worth under $' + BAD + ' · ' + n(bad) + ' of ' + n(N)) +
+        tile('pk-v-mid', 'Average pack', share(mid), '$' + BAD + ' to $' + GOOD + ' · ' + n(mid) + ' of ' + n(N)) +
+        tile('pk-v-good', 'Good pack', share(good), 'worth over $' + GOOD + ' · ' + n(good) + ' of ' + n(N)) +
+      '</div>' +
+      '<div class="pk-vbar" aria-hidden="true">' + bar + '</div>' +
+      '<p class="muted pk-vnote">' + share(paid) + ' of these packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(sorted[N - 1] || 0) + '.' +
+        (pv.common ? ' A trade-in gives up 12 commons, which sell for about ' + money(12 * pv.common * 0.97) + '.' : '') +
+        ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' +
+    '</div>';
+  }
+
   function render() {
     var box = $('packs');
     if (!box || document.body.getAttribute('data-tab') !== 'insights') return;
@@ -429,7 +477,8 @@
     }
     var days = allDays(), st = streak(days), ch = box.querySelector('.pk-chart'), fromEnd = ch ? ch.scrollWidth - ch.scrollLeft : null;
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
-      latestBlock() + openersBlock() + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+      latestBlock() + openersBlock() + '<div id="pk-value">' + valueBlock() + '</div>' + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
+    loadValues();
     ch = box.querySelector('.pk-chart'); // when the days don't fit, start at today; a redraw keeps the place
     ch.scrollLeft = fromEnd == null ? ch.scrollWidth : ch.scrollWidth - fromEnd;
   }
@@ -527,9 +576,10 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry],[data-pk-w],[data-pk-ops]');
+    var t = e.target.closest && e.target.closest('[data-pk-vn],[data-pk-id],[data-pk-retry],[data-pk-legs],[data-pk-row],[data-pk-close],[data-pk-off],[data-pk-expand],[data-pk-all],[data-pk-allr],[data-pk-allretry],[data-pk-w],[data-pk-ops]');
     var pop = $('pk-pop'), inPop = pop && pop.contains(t), dlg = $('pk-dlg'), inDlg = !!(t && dlg && dlg.contains(t));
     if (!t || !(inPop || inDlg || ($('packs') && $('packs').contains(t)))) return;
+    if (t.hasAttribute('data-pk-vn')) { pvN = +t.getAttribute('data-pk-vn'); $('pk-value').innerHTML = valueBlock(); var vb = document.querySelector('[data-pk-vn="' + pvN + '"]'); if (vb) vb.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-pk-w')) { allW = t.getAttribute('data-pk-w'); allR = 0; if (inPop) closePop(); openAllPacks(); }
     else if (t.hasAttribute('data-pk-ops')) {
       if (opAll) { opAll = false; render(); var h = $('packs').querySelector('.pk-ops'); if (h) h.scrollIntoView({ block: 'nearest' }); }

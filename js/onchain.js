@@ -229,30 +229,6 @@
       '<div class="oc-top"><div>' + rows + '<div id="oc-slice">' + sliceHtml() + '</div></div><div><h4 class="pk-sub">Biggest wallets</h4><ol class="oc-wallets">' + list + '</ol></div></div>');
   }
 
-  /* ---------- is a pack worth it ---------- */
-  function evBlock(days) {
-    var E = data.ev, price = E.price, fee = 1 - E.fee;
-    if (price.some(function (v) { return v == null; })) return '';
-    var gross = sum(E.perPack.map(function (c, r) { return c * price[r]; })), net = gross * fee, trade = E.tradeIn * price[0] * fee;
-    var rows = RAR.map(function (r, i) {
-      return '<tr><td style="color:' + RAR_COLOR[i] + '">' + r + '</td><td>' + E.perPack[i].toFixed(E.perPack[i] < 0.1 ? 3 : 2) + '</td><td>' + usd2(price[i]) + '</td><td><b>' + usd2(E.perPack[i] * price[i]) + '</b></td></tr>';
-    }).join('');
-    var chart = lines(days, [{ label: 'Pack value', color: CYAN, get: function (d) { return d.ev == null ? null : Math.round(d.ev * fee * 100) / 100; } }], {
-      label: 'What a pack’s cards would sell for, per day', dots: true, fmt: function (v) { return '$' + v; }, ref: { v: E.packPrice, label: 'Pack price $' + E.packPrice },
-      tip: function (d) { return tipHead(d) + '<b>' + (d.ev == null ? '—' : usd2(d.ev * fee)) + '</b><span>' + (d.price.every(function (v) { return v != null; }) ? RAR.map(function (r, i) { return r + ' ' + usd2(d.price[i]); }).join(' · ') : 'not enough sales yet') + '</span>'; }
-    });
-    var verdict = net >= E.packPrice ? 'above' : 'below';
-    return block('Is a pack worth it?',
-      'What the 7 cards of an average pack would sell for on the Marketplace today, after the 3% fee: the real share of each rarity pulled so far × that rarity’s median sale price over the last days. Not financial advice: prices are medians of a thin market and move a lot.',
-      '<div class="oc-ev">' +
-        '<div class="oc-ev-nums">' +
-          '<div class="dt"><small>A pack’s cards sell for</small><b>' + usd2(net) + '</b><span>' + verdict + ' the $' + E.packPrice + ' price · ' + usd2(gross) + ' before the fee</span></div>' +
-          '<div class="dt"><small>' + E.tradeIn + ' commons sell for</small><b>' + usd2(trade) + '</b><span>what a trade-in gives up for one pack worth ' + usd2(net) + '</span></div>' +
-        '</div>' +
-        '<table class="oc-ev-t"><thead><tr><th>Rarity</th><th>Per pack</th><th>Median sale</th><th>Value</th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      '</div>' + chart);
-  }
-
   /* ---------- market caps ---------- */
   var CAP_SORTS = [['cap', 'Market cap'], ['supply', 'Cards'], ['holders', 'Holders'], ['burned', 'Burned']];
   function capBlock(days) {
@@ -356,7 +332,7 @@
     if (!data) { el.innerHTML = '<div class="empty">' + (error ? 'Couldn’t read the blockchain right now. <button type="button" class="link-btn" data-oc-retry>Try again</button>' : 'Reading the blockchain…') + '</div>'; return; }
     var days = data.days.slice(), T = data.total, today = new Date().toISOString().slice(0, 10);
     days.forEach(function (d) { d.today = d.date === today; });
-    el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + evBlock(days) + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + holdersBlock(days, T) + revenueBlock(days, T) + volumeBlock(days, T, data.partial) +
+    el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + holdersBlock(days, T) + revenueBlock(days, T) + volumeBlock(days, T, data.partial) +
       priceBlock(days) + walletsBlock(days) + topBlock(data.top, data.topWallets, T) +
       '<p class="muted ch-note">From the Fluent blockchain and Motion’s Marketplace, as of ' + esc(new Date(data.asOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) +
       ' your time; updated every 10 minutes. Days are UTC. Pull rates are under Insights → Starter Packs.</p>';
