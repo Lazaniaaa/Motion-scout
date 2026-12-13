@@ -6,7 +6,7 @@
   'use strict';
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
-  var URL = (/\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs') + '?onchain=1';
+  var URL = (/\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs') + '?onchain=1&v=6'; // the same URL as Insights' pack value (js/packs.js VALUE_URL): one cached answer for both
   var REFRESH = 10 * 60e3; // the server keeps its answer for 10 minutes
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857']; // the same as the Starter Packs section
@@ -15,7 +15,7 @@
   var data = null, error = null, loading = false, loadedAt = 0;
   var slice = { lo: 10, hi: 25 };
   var capSort = 'cap', capAll = false; // creator market caps table
-  var LS_WALLET = 'motionScout.onchainWallet.v1', wal = { addr: '', busy: false, error: null, res: null }, walTradesAll = false; // the wallet lookup
+  var LS_WALLET = 'motionScout.onchainWallet.v1', wal = { addr: '', busy: false, error: null, res: null }, walTradesAll = false, walGen = 0; // walGen: the newest lookup; older replies are dropped // the wallet lookup
   var TRADES_SHOWN = 10;
   var DOCS_RARITY = [75, 20, 4.5, 0.5]; // docs.motion.game drop rates, per card
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -121,13 +121,14 @@
 
   function tiles(T, days) {
     var today = days[days.length - 1], net = sum(today.minted) - sum(today.burned), minted = sum(T.minted), burned = sum(T.burned);
+    var mk = data.market || { ok: true }, part = mk.partial ? ' · the oldest sales didn’t load' : '';
     return '<div class="dtiles oc-tiles">' +
       tile('Cards in existence', n(T.supplyAll), (net >= 0 ? '+' : '−') + n(Math.abs(net)) + ' today · ' + n(minted) + ' minted') +
       tile('Burned', n(burned), Math.round(burned / Math.max(minted, 1) * 100) + '% of all minted, in ' + n(T.exchange) + ' trade-ins') +
       tile('Holders', n(T.holders), T.perHolder + ' cards each on average') +
-      tile('Revenue', kUsd(T.revenue), 'packs ' + kUsd(T.packUsd) + ' + fees ' + usd(T.fees)) +
-      tile('Marketplace volume', kUsd(T.volume), n(T.sales) + ' sales') +
-      tile('Spent per player', usd(T.avgSpend), 'average · median ' + usd(T.medianSpend) + ' · ' + n(T.payers) + ' who paid') +
+      (mk.ok ? tile('Revenue', kUsd(T.revenue), 'packs ' + kUsd(T.packUsd) + ' + fees ' + usd(T.fees) + part) : tile('Revenue', '—', 'packs ' + kUsd(T.packUsd) + ' · Marketplace fees unavailable right now')) +
+      tile('Marketplace volume', mk.ok ? kUsd(T.volume) : '—', mk.ok ? n(T.sales) + ' sales' + part : 'Motion’s Marketplace didn’t answer just now') +
+      tile('Spent per player', mk.ok ? usd(T.avgSpend) : '—', mk.ok ? 'average · median ' + usd(T.medianSpend) + ' · ' + n(T.payers) + ' who paid' : 'needs the Marketplace’s buys, unavailable right now') +
     '</div>';
   }
 
@@ -158,21 +159,77 @@
   }
 
   function holdersBlock(days, T) {
-    var last = days[days.length - 1], sNow = sum(last.supply) || 1, hNow = last.holders || 1;
-    var growth = lines(days, [
-      { label: 'Cards', color: CYAN, get: function (d) { return Math.round(sum(d.supply) / sNow * 1000) / 10; } },
-      { label: 'Holders', color: PINK, get: function (d) { return Math.round(d.holders / hNow * 1000) / 10; } }
-    ], {
-      label: 'Cards and holders as a share of today’s count', min: 100, fmt: function (v) { return v + '%'; },
-      tip: function (d) { return tipHead(d) + '<b>' + n(sum(d.supply)) + ' cards</b><span>' + n(d.holders) + ' holders · ' + Math.round(sum(d.supply) / sNow * 100) + '% and ' + Math.round(d.holders / hNow * 100) + '% of today’s</span>'; }
-    });
     var per = lines(days, [{ label: 'Cards per holder', color: GOLD, get: function (d) { return d.holders ? Math.round(sum(d.supply) / d.holders * 10) / 10 : null; } }], {
       label: 'Cards per holder', dots: true, fmt: function (v) { return String(v); },
       tip: function (d) { return tipHead(d) + '<b>' + (d.holders ? (sum(d.supply) / d.holders).toFixed(1) : '—') + '</b><span>cards per holder · ' + n(d.holders) + ' holders</span>'; }
     });
-    return block('Supply vs holders', 'Both lines as a share of today’s count, so they can be compared: when the cards line climbs faster than the holders line, the same people hold more cards each. Holders: ' + n(T.holders) + ' wallets with at least one card.',
-      growth, legend([{ label: 'Cards', color: CYAN }, { label: 'Holders', color: PINK }])) +
-      block('Cards per holder', 'All cards in existence divided by the wallets that hold them, at the end of each day. Now ' + T.perHolder + '.', per);
+    return block('Cards per holder', 'All cards in existence divided by the wallets that hold them (' + n(T.holders) + ' now), at the end of each day. Now ' + T.perHolder + '.', per);
+  }
+
+  /* ---------- who grows faster: cards, holders, new money ---------- */
+  var GROW_SPANS = [[7, '7 days'], [14, '14 days'], [0, 'Since launch']], growSpan = 7;
+  // cards vs holders in words; a multiplier only when both grew by at least 1%
+  function growVerdict(gC, gH) {
+    if (gC == null || gH == null) return '—';
+    var flat = function (g) { return Math.abs(g) < 1; };
+    if (flat(gC) && flat(gH)) return 'No real change';
+    if (gC > 0 && gH > 0 && !flat(gC) && !flat(gH)) { var r = gC / gH; return r >= 1.15 ? 'Cards ' + r.toFixed(1) + '× faster' : r <= 1 / 1.15 ? 'Holders ' + (1 / r).toFixed(1) + '× faster' : 'About even'; }
+    var word = function (g) { return flat(g) ? 'flat' : g > 0 ? 'grew' : 'fell'; };
+    return 'Cards ' + word(gC) + ', holders ' + word(gH);
+  }
+  function growBlock(days) {
+    var mk = data.market || { ok: true };
+    var last = days[days.length - 1], L = days.length;
+    // the period's days (today so far included) and the stocks at the end of the day before them; since launch, the stocks
+    // start from the end of launch day, while the money counts launch day too
+    var act = growSpan ? days.slice(-growSpan) : days, bi = growSpan ? Math.max(0, L - 1 - growSpan) : 0, base = days[bi], part = days.slice(bi);
+    var cumPacks = 0, packIn = days.map(function (d) { cumPacks += d.packUsd || 0; return cumPacks; }); // new money in packs since launch, at each day's end
+    var grow = function (a, b) { return a > 0 ? (b - a) / a * 100 : null; };
+    var gC = grow(sum(base.supply), sum(last.supply)), gH = grow(base.holders, last.holders), gP = grow(packIn[bi], packIn[L - 1]);
+    var fmtG = function (g) { return g == null ? '—' : (g >= 0 ? '+' : '−') + Math.abs(g).toFixed(Math.abs(g) < 10 ? 1 : 0) + '%'; };
+    var packsUsd = sum(act.map(function (d) { return d.packUsd || 0; })), vol = sum(act.map(function (d) { return d.volume || 0; }));
+    var payerUsd = sum(act.map(function (d) { return d.payerUsd || 0; })), payers = data.payersSpan ? data.payersSpan[growSpan] : null;
+    var cardDays = sum(act.map(function (d) { return sum(d.supply); })), sold = sum(act.map(function (d) { return d.soldCards != null ? d.soldCards : d.sales || 0; }));
+    var span = growSpan ? 'the last ' + growSpan + ' days, today so far included' : 'since launch';
+    var seg = '<div class="seg" role="group" aria-label="Period">' + GROW_SPANS.map(function (x) {
+      return '<button type="button" class="seg-btn' + (growSpan === x[0] ? ' active' : '') + '" data-oc-grow="' + x[0] + '"' + (x[0] && L - 1 < x[0] ? ' disabled title="Not that many days yet"' : '') + '>' + x[1] + '</button>';
+    }).join('') + '</div>';
+    var noMk = '<span class="muted">Marketplace data unavailable</span>';
+    var tilesHtml = '<div class="dtiles oc-gtiles">' +
+      tile('Cards in existence', fmtG(gC), n(sum(base.supply)) + ' → ' + n(sum(last.supply)) + ' since the end of ' + esc(dayLong(base.date))) +
+      tile('Holders', fmtG(gH), n(base.holders) + ' → ' + n(last.holders) + ' wallets') +
+      tile('Who grows faster', esc(growVerdict(gC, gH)), 'cards vs holders over the same days') +
+      tile('New money in packs', kUsd(packsUsd), span + ' · all pack money ' + fmtG(gP) + ' since the end of ' + esc(dayLong(base.date))) +
+      tile('Marketplace volume', mk.ok ? kUsd(vol) : '—', mk.ok ? span + ' · players trading cards, the same money can change hands again' : noMk) +
+      tile('Spend per paying wallet', mk.ok && payers ? usd(payerUsd / payers) : '—', mk.ok ? (payers ? n(payers) + ' different wallets paid for packs or Marketplace buys, ' + span : 'no paying wallets') : noMk) +
+      tile('Marketplace turnover', mk.ok && cardDays ? (sold / cardDays * 100).toFixed(2) + '%' : '—', mk.ok ? 'of the cards in existence sold a day, on average' : noMk) +
+      '</div>';
+    var COL_M = '#C9A3FF'; // not gold: the start line is gold
+    var idx = lines(part, [
+      { label: 'Cards in existence', color: CYAN, get: function (d) { var b = sum(base.supply); return b ? Math.round(sum(d.supply) / b * 1000) / 10 : null; } },
+      { label: 'Holders', color: PINK, get: function (d) { return base.holders ? Math.round(d.holders / base.holders * 1000) / 10 : null; } },
+      { label: 'Money put into packs', color: COL_M, get: function (d) { var i = days.indexOf(d); return packIn[bi] ? Math.round(packIn[i] / packIn[bi] * 1000) / 10 : null; } }
+    ], {
+      label: 'Cards, holders and money put into packs, indexed to 100 at the start', dots: true, fmt: function (v) { return String(v); },
+      ref: { v: 100, label: 'Start = 100' },
+      tip: function (d) { var i = days.indexOf(d); return tipHead(d) + '<b>' + n(sum(d.supply)) + ' cards · ' + n(d.holders) + ' holders</b><span>' + kUsd(packIn[i]) + ' put into packs since launch</span><span>vs the start: cards ' + fmtG(grow(sum(base.supply), sum(d.supply))) + ' · holders ' + fmtG(grow(base.holders, d.holders)) + ' · pack money ' + fmtG(grow(packIn[bi], packIn[i])) + '</span>'; }
+    });
+    var mini = function (title, color, get, fmtV, tipV) {
+      return '<div class="oc-mini"><h4 class="pk-sub">' + title + '</h4>' + lines(act, [{ label: title, color: color, get: get }], {
+        label: title + ' per day', small: true, dots: true, fmt: fmtV, left: 44,
+        tip: function (d) { return tipHead(d) + tipV(d); }
+      }) + '</div>';
+    };
+    var demand = !mk.ok ? '<p class="muted">' + noMk + '.</p>' : '<div class="oc-minis oc-minis2">' +
+      mini('Money per card', CYAN, function (d) { var c = sum(d.supply); return c ? Math.round(((d.packUsd || 0) + (d.volume || 0)) / c * 100) / 100 : null; }, function (v) { return '$' + v; },
+        function (d) { var c = sum(d.supply), m = (d.packUsd || 0) + (d.volume || 0); return '<b>' + (c ? usd2(m / c) : '—') + '</b><span>' + kUsd(d.packUsd || 0) + ' on packs + ' + kUsd(d.volume || 0) + ' on the Marketplace, over ' + n(c) + ' cards in existence</span>'; }) +
+      mini('Spend per paying wallet', GOLD, function (d) { return d.payers ? Math.round((d.payerUsd || 0) / d.payers) : null; }, function (v) { return '$' + v; },
+        function (d) { return '<b>' + (d.payers ? usd((d.payerUsd || 0) / d.payers) : '—') + '</b><span>' + kUsd(d.payerUsd || 0) + ' by ' + n(d.payers) + ' paying ' + (d.payers === 1 ? 'wallet' : 'wallets') + '</span>'; }) +
+      '</div>';
+    return block('Who grows faster', 'Cards in existence, the wallets holding them, and the new money players put into Starter Packs, all set to 100 at the start of the period. When the cards line runs ahead of the money line, each new card brought in less money than before.',
+      tilesHtml + legend([{ label: 'Cards in existence', color: CYAN }, { label: 'Holders', color: PINK }, { label: 'Money put into packs', color: COL_M }]) + idx +
+      '<h4 class="pk-sub oc-gsub">Demand, day by day</h4><p class="muted oc-gnote">Money per card: what players spent that day on packs and Marketplace buys, for each card in existence. Spend per paying wallet: what that day’s paying wallets (a pack bought or a Marketplace buy) spent each.</p>' + demand +
+      '<p class="muted ch-note">Marketplace money isn’t new money: a card sold three times counts three times, and a seller can spend the same dollars again. A wallet isn’t always a player: some players use several. Free promo packs add cards with no money behind them. Trade-ins burn 12 cards for each 7-card pack, so cards in existence grow slower than cards minted. The Official seller’s wallet isn’t counted as a paying wallet. Days are UTC.</p>', seg);
   }
 
   function revenueBlock(days, T) {
@@ -250,39 +307,49 @@
     }).join('');
     var seg = '<div class="seg" role="group" aria-label="Sort creators">' + CAP_SORTS.map(function (x) { return '<button type="button" class="seg-btn' + (capSort === x[0] ? ' active' : '') + '" data-oc-sort="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>';
     var chart = lines(days, [{ label: 'Market cap', color: CYAN, get: function (d) { return d.cap; } }], {
-      label: 'All cards in existence × their rarity’s median sale price, per day', dots: true, fmt: kUsd, left: 56,
+      label: 'Market cap by rarity: all cards in existence × their rarity’s median sale price, per day', dots: true, fmt: kUsd, left: 56,
       tip: function (d) { return tipHead(d) + '<b>' + (d.cap == null ? '—' : usd(d.cap)) + '</b><span>' + n(sum(d.supply)) + ' cards × rarity medians</span>'; }
     });
-    return block('Market cap', 'Every card in existence × what it sells for. The chart uses each rarity’s median sale, day by day. The table prices each creator’s cards by their own median sale over 14 days (* = no sale in 14 days, so the rarity’s median). Total now: ' + usd(total) + '.', chart) +
+    var capNowRar = days[days.length - 1].cap;
+    return block('Market cap', 'Every card in existence × what it sells for, two ways. By rarity (the chart): each card at its rarity’s median sale, day by day; now ' + (capNowRar == null ? '—' : usd(capNowRar)) + '. By creator (the table): each creator’s cards at their own median sale over 14 days (* = no sale in 14 days, so the rarity’s median); now ' + usd(total) + '. They differ because some creators’ cards sell well above or below their rarity’s median; the difference shows how much the estimate depends on the pricing method.', chart) +
       block('Creators by market cap', 'Cards in existence per rarity with the price used, holders (wallets with any of the creator’s cards), cards burned in trade-ins, and the market cap with its share of the total.',
         '<div class="oc-tablewrap"><table class="oc-caps"><thead><tr><th></th><th>Creator</th><th>Common</th><th>Rare</th><th>Epic</th><th>Legendary</th><th>Holders</th><th>Burned</th><th>Market cap</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         (list.length > 15 ? '<button type="button" class="btn oc-more" data-oc-capall><span>' + (capAll ? 'Show the top 15' : 'Show all ' + list.length) + '</span></button>' : ''), seg);
   }
 
   /* ---------- a wallet: what it holds, what it paid, what it got ---------- */
+  // a card's price from the latest data: its own median, else its rarity's; null when neither is known
+  function walletPrice(c) {
+    var cr = null, i = RAR.indexOf(c.rarity);
+    (data.creators || []).some(function (x) { if (x.id === c.id) { cr = x; return true; } return false; });
+    var p = cr && cr.price && cr.price[i] != null ? cr.price[i] : data.ev && data.ev.price ? data.ev.price[i] : null;
+    return p > 0 ? p : null;
+  }
   function walletBlock() {
     var r = wal.res, body = '';
     if (wal.busy) body = '<p class="muted">Reading the wallet…</p>';
     else if (wal.error) body = '<p class="err-text">' + esc(wal.error) + '</p>';
     else if (r && data.priced === false) body = '<p class="muted">' + NO_PRICES + '</p>';
     else if (r) {
-      var held = sum(r.cards.map(function (c) { return c.n; })), value = sum(r.cards.map(function (c) { return c.n * c.price; }));
+      r.cards.forEach(function (c) { var cr = (data.creators || []).filter(function (x) { return x.id === c.id; })[0]; c.price = walletPrice(c); c.name = cr ? cr.name : 'Unknown creator'; });
+      var unpriced = sum(r.cards.filter(function (c) { return c.price == null; }).map(function (c) { return c.n; }));
+      var held = sum(r.cards.map(function (c) { return c.n; })), value = sum(r.cards.map(function (c) { return c.n * (c.price || 0); }));
       var P = r.packs || { packs: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0] }, T = r.trades;
-      var soldNet = T.sold - T.fees, spent = P.usd + T.bought, pnl = value + soldNet - spent;
+      var fee = data.ev && data.ev.fee != null ? data.ev.fee : 0.03, soldNet = T.sold - T.fees, spent = P.usd + T.bought, pnl = value * (1 - fee) + soldNet - spent;
       var byR = [0, 0, 0, 0]; r.cards.forEach(function (c) { byR[RAR.indexOf(c.rarity)] += c.n; });
       var pulledN = sum(P.pulled), price = data.ev.price;
       var got = sum(P.pulled.map(function (v, i) { return v * (price[i] || 0); })), exp = sum(DOCS_RARITY.map(function (p, i) { return pulledN * p / 100 * (price[i] || 0); }));
       var luck = pulledN && exp ? Math.round(got / exp * 100) : null;
-      var best = r.cards.slice().sort(function (a, b) { return b.price * b.n - a.price * a.n; }).slice(0, 6).map(function (c) {
+      var best = r.cards.filter(function (c) { return c.price != null; }).sort(function (a, b) { return b.price * b.n - a.price * a.n; }).slice(0, 6).map(function (c) {
         return '<li><span style="color:' + RAR_COLOR[RAR.indexOf(c.rarity)] + '">' + esc(c.name) + ' · ' + c.rarity + (c.n > 1 ? ' ×' + c.n : '') + '</span><b>' + usd2(c.price * c.n) + '</b></li>';
       }).join('');
       body = '<p class="muted oc-w-head">Wallet <span class="pk-w oc-w">' + esc(r.wallet) + '</span></p>' +
         '<div class="dtiles oc-wtiles">' +
           tile('Cards held', n(held), esc(rarLines(byR)) || 'none') +
-          tile('Worth now', usd(value), 'at each card’s recent median sale') +
+          tile('Worth now', (unpriced ? 'at least ' : '') + usd(value), 'at recent median sales (the card’s own, else its rarity’s) · ' + usd(value * (1 - fee)) + ' after the ' + Math.round(fee * 100) + '% fee' + (unpriced ? ' · ' + n(unpriced) + ' card' + (unpriced === 1 ? '' : 's') + ' with no price yet, left out' : '')) +
           tile('Spent', usd(spent), 'packs ' + usd(P.usd) + ' + bought ' + usd(T.bought)) +
           tile('Got from sales', usd(soldNet), T.sells + ' sold · after ' + usd2(T.fees) + ' in fees') +
-          tile('Profit / loss', (pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl)), 'worth now + sales − spent') +
+          tile('Profit / loss', unpriced || T.partial ? '—' : (pnl >= 0 ? '+' : '−') + usd(Math.abs(pnl)), T.partial ? 'some Marketplace trades couldn’t be read just now; try again in a minute' : unpriced ? 'needs a price for every card' : 'worth now after the fee + sales − spent') +
           tile('Pack luck', luck == null ? '—' : luck + '%', luck == null ? 'no packs opened' : n(pulledN) + ' cards from ' + n(P.packs) + (P.packs === 1 ? ' pack' : ' packs') + ' vs the docs’ odds') +
         '</div>' +
         (best ? '<h4 class="pk-sub">Most valuable cards</h4><ol class="oc-wbest">' + best + '</ol>' : '') +
@@ -310,17 +377,14 @@
     addr = String(addr || '').trim();
     if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) { wal.error = 'That doesn’t look like a wallet address: it starts with 0x and has 42 characters.'; wal.res = null; redrawWallet(); return; }
     if (!MS.wallet) { wal.error = 'The wallet reader didn’t load. Reload the page and try again.'; redrawWallet(); return; }
+    var gen = ++walGen;
     wal.addr = addr; lsSet(LS_WALLET, addr); wal.busy = true; wal.error = null; redrawWallet();
-    var base = URL.replace('?onchain=1', '');
+    var base = URL.split('?')[0];
     Promise.all([MS.wallet.read(addr), fetch(base + '?wallet=' + addr.toLowerCase(), { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })]).then(function (got) {
-      var byId = {}; (data.creators || []).forEach(function (c) { byId[c.id] = c; });
-      var cards = got[0].map(function (c) {
-        var cr = byId[c.id], i = RAR.indexOf(c.rarity);
-        return { id: c.id, name: cr ? cr.name : 'Unknown creator', rarity: c.rarity, n: c.n, price: (cr && cr.price[i] != null ? cr.price[i] : data.ev.price[i]) || 0 };
-      });
-      wal.res = Object.assign({ cards: cards }, got[1]);
-    }).catch(function (e) { wal.error = 'Couldn’t read that wallet right now (' + (e.message || e) + '). Try again in a minute.'; wal.res = null; })
-      .then(function () { wal.busy = false; redrawWallet(); });
+      var cards = got[0].map(function (c) { return { id: c.id, rarity: c.rarity, n: c.n }; }); // priced when drawn
+      if (gen === walGen) wal.res = Object.assign({ cards: cards }, got[1]);
+    }).catch(function (e) { if (gen !== walGen) return; wal.error = 'Couldn’t read that wallet right now (' + (e.message || e) + '). Try again in a minute.'; wal.res = null; })
+      .then(function () { if (gen !== walGen) return; wal.busy = false; redrawWallet(); });
   }
   function redrawWallet() { var el = $('oc-wallet'); if (el && data) el.innerHTML = walletBlock(); }
 
@@ -350,10 +414,15 @@
     if (!data) { el.innerHTML = '<div class="empty">' + (error ? 'Couldn’t read the blockchain right now. <button type="button" class="link-btn" data-oc-retry>Try again</button>' : 'Reading the blockchain…') + '</div>'; return; }
     var days = data.days.slice(), T = data.total, today = new Date().toISOString().slice(0, 10);
     days.forEach(function (d) { d.today = d.date === today; });
-    el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + holdersBlock(days, T) + revenueBlock(days, T) + volumeBlock(days, T, data.partial) +
+    // a refresh redraws the wallet form: keep what's being typed in it, and the cursor
+    var inp = $('oc-win'), draft = inp ? { v: inp.value, focus: document.activeElement === inp, a: inp.selectionStart, b: inp.selectionEnd } : null;
+    el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + '<div id="oc-grow">' + growBlock(days) + '</div>' + holdersBlock(days, T) + (data.market && !data.market.ok ? block('Revenue and Marketplace volume', '', '<p class="muted">Motion’s Marketplace didn’t answer just now, so its sales, fees and volume are missing; Starter Pack money is in the tiles above. This fills in again within a few minutes.</p>') : revenueBlock(days, T) + volumeBlock(days, T, data.partial || (data.market && data.market.partial))) +
       priceBlock(days) + walletsBlock(days) + topBlock(data.top, data.topWallets, T) +
       '<p class="muted ch-note">From the Fluent blockchain and Motion’s Marketplace, as of ' + esc(new Date(data.asOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) +
       ' your time; updated every 10 minutes. Days are UTC. Pull rates are under Insights → Starter Packs.</p>';
+    var inp2 = $('oc-win');
+    if (draft && inp2 && draft.v !== inp2.value) inp2.value = draft.v;
+    if (draft && draft.focus && inp2) { inp2.focus(); try { inp2.setSelectionRange(draft.a, draft.b); } catch (e) { /* fine */ } }
   }
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH)) return;
@@ -369,21 +438,27 @@
     });
   }
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-oc-retry],[data-oc-r],[data-oc-sort],[data-oc-capall],[data-oc-wclear],[data-oc-tall]');
+    var t = e.target.closest && e.target.closest('[data-oc-grow],[data-oc-retry],[data-oc-r],[data-oc-sort],[data-oc-capall],[data-oc-wclear],[data-oc-tall]');
     if (!t) return;
+    if (t.hasAttribute('data-oc-grow')) { growSpan = +t.getAttribute('data-oc-grow'); $('oc-grow').innerHTML = growBlock(data.days); var gb = document.querySelector('[data-oc-grow="' + growSpan + '"]'); if (gb) gb.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-oc-retry')) { error = null; render(); load(true); return; }
     if (t.hasAttribute('data-oc-sort') || t.hasAttribute('data-oc-capall')) {
       if (t.hasAttribute('data-oc-sort')) capSort = t.getAttribute('data-oc-sort'); else capAll = !capAll;
       var y = window.scrollY; render(); window.scrollTo(0, y); return;
     }
     if (t.hasAttribute('data-oc-tall')) { walTradesAll = !walTradesAll; redrawWallet(); var tb = document.querySelector('[data-oc-tall]'); if (tb) tb.focus({ preventScroll: true }); return; }
-    if (t.hasAttribute('data-oc-wclear')) { wal = { addr: '', busy: false, error: null, res: null }; lsSet(LS_WALLET, ''); redrawWallet(); return; }
+    if (t.hasAttribute('data-oc-wclear')) { walGen++; wal = { addr: '', busy: false, error: null, res: null }; lsSet(LS_WALLET, ''); redrawWallet(); return; }
     var N = (data && data.holding || []).length, r = t.getAttribute('data-oc-r');
     if (r === 'lo-') slice.lo -= 5; else if (r === 'lo+') slice.lo += 5;
     else if (r === 'hi-') slice.hi = slice.hi === N && N % 5 ? N - N % 5 : slice.hi - 5; else if (r === 'hi+') slice.hi = Math.min(N, slice.hi + 5);
     $('oc-slice').innerHTML = sliceHtml();
     var again = $('oc-slice').querySelector('[data-oc-r="' + r + '"]:not([disabled])'); if (again) again.focus(); // keep the keyboard on the same button
   });
+  setInterval(function () {
+    var a = document.activeElement;
+    if (document.hidden || document.body.getAttribute('data-tab') !== 'onchain' || (a && a.closest && a.closest('[data-oc-wform]'))) return;
+    load(); // does nothing until the 10 minutes are up
+  }, 60e3);
   document.addEventListener('submit', function (e) {
     if (!e.target.closest || !e.target.closest('[data-oc-wform]')) return;
     e.preventDefault();

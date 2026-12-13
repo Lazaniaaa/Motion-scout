@@ -261,9 +261,9 @@ async function build(opts) {
     return byHash[hash];
   };
 
-  // 3. token ids: version-1 cards of every creator, plus any card that appears in a lineup
+  // 3. token ids: every card version (CARD_VERSIONS) of every creator, plus any card that appears in a lineup
   const tokens = {}; // tokenId -> { hash, rarity }
-  Object.keys(byHash).forEach((h) => { for (let r = 1; r <= 4; r++) tokens[tokenIdFor(h, r, 1)] = { hash: h, rarity: r }; });
+  Object.keys(byHash).forEach((h) => { for (let r = 1; r <= 4; r++) for (const v of CARD_VERSIONS) tokens[tokenIdFor(h, r, v)] = { hash: h, rarity: r }; });
 
   // 4. tournaments and what is locked in each
   const tourById = {};
@@ -298,12 +298,12 @@ async function build(opts) {
     (owners[T.id] = owners[T.id] || {})[L.owner] = 1;
     (starsSum[T.id] = starsSum[T.id] || []).push(L.stars);
     const seen = {};
-    let pts = 0;
+    let units = 0; // Motion Score in tenths × boost in halves, as integers (js/lineup.js adds up a deck the same way)
     const cards = [];
     L.entries.forEach((e) => {
       const who = person(e.talent);
       if (e.rarity >= 1 && e.rarity <= 4) {
-        pts += (who.score || 0) * BOOST[e.rarity - 1] * e.amount;
+        units += Math.round((who.score || 0) * 10) * Math.round(BOOST[e.rarity - 1] * 2) * e.amount;
         for (let k = 0; k < e.amount; k++) cards.push({ id: who.id, rarity: RARITY[e.rarity - 1], stars: e.stars });
       }
       const p = person(e.talent), r = e.rarity - 1;
@@ -315,8 +315,9 @@ async function build(opts) {
       if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; }
       if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
     });
+    const pts = Math.round(units / 2) / 10;
     (deckPts[T.id] = deckPts[T.id] || []).push(pts);
-    (decks[T.id] = decks[T.id] || []).push({ wallet: L.owner, points: Math.round(pts * 10) / 10, cards });
+    (decks[T.id] = decks[T.id] || []).push({ wallet: L.owner, points: pts, cards });
   });
   tourList.forEach((T) => {
     T.owners = Object.keys(owners[T.id] || {}).length;
@@ -407,7 +408,7 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');
@@ -415,4 +416,7 @@ module.exports = async function (req, res) {
   }
 };
 module.exports._test = { keccak256, tokenIdFor, talentHash, uuidOf, build };
-module.exports.shared = { tokenIdFor, talentHash, talents, RARITY, getJson, prizesOf }; // used by api/sales.js and api/tournament.js
+// card versions every catalog tries (a token id is a hash of creator, rarity and version). Only version 1 exists so far;
+// a version that isn't tried here makes its cards unknown everywhere
+const CARD_VERSIONS = [1, 2, 3];
+module.exports.shared = { tokenIdFor, talentHash, talents, RARITY, getJson, prizesOf, CARD_VERSIONS }; // used by api/sales.js and api/tournament.js

@@ -34,6 +34,33 @@ function cells(line) {
   return out;
 }
 
+/* The cheapest listing of each creator + rarity as it stood at the lock, from the floors log.
+ * The log has two kinds of saves: full ones (every listed card) and, since 13 Dec 2026, saves in between that hold only
+ * the cards whose listing changed, with an empty-price, listed-0 row for a card no longer listed. So replay every save up
+ * to the lock, token by token: a full save starts over, a save of changes updates only its cards. The CSV doesn't mark a
+ * full save; one is told apart by its size (a full save lists nearly every listed card, a save of changes a handful).
+ * Since 14 Dec 2026 floors-saves-YYYY-MM.csv marks each save full or delta with the number of cards listed; a marked save
+ * is replayed by its mark, and only older ones fall back to the size rule.
+ * Returns { at: the last save used (null if none within MAX_AGE of the lock), floors: { "<creator id>|<rarity>": price },
+ * listed / expected: cards listed after the replay and the count the save recorded (null if unmarked) }. */
+function floorsAt(rows, lock, modes) {
+  modes = modes || {};
+  const saves = {};
+  rows.forEach((r) => { if (r.at && r.token && Date.parse(r.at) <= lock) (saves[r.at] = saves[r.at] || []).push(r); });
+  const order = Object.keys(saves).sort();
+  let live = new Map();
+  order.forEach((at) => {
+    const save = saves[at];
+    const mode = modes[at] && modes[at].mode;
+    if (mode ? mode === 'full' : !live.size || save.length >= 0.6 * live.size) live = new Map(); // a full save
+    save.forEach((r) => { if (r.listed > 0 && r.price > 0 && r.id && r.rarity) live.set(r.token, r); else live.delete(r.token); });
+  });
+  const at = order.length && Date.parse(order[order.length - 1]) > lock - MAX_AGE ? order[order.length - 1] : null;
+  const floors = {};
+  if (at) live.forEach((r) => { const k = r.id + '|' + r.rarity; if (!(floors[k] <= r.price)) floors[k] = r.price; });
+  return { at, floors, listed: at ? live.size : null, expected: at && modes[at] ? modes[at].listed : null };
+}
+
 async function build(id) {
   const all = await get(API + '/tournaments/all', true);
   const t = (Array.isArray(all) ? all : []).find((x) => x && x.tournamentId === id);
@@ -45,14 +72,15 @@ async function build(id) {
     const text = await get(LOG + 'floors-' + m + '.csv', false);
     const lines = text.split('\n').filter(Boolean), head = cells(lines[0] || '');
     const col = (k) => head.indexOf(k);
-    lines.slice(1).forEach((l) => { const c = cells(l); rows.push({ at: c[col('savedAt')], id: c[col('talentId')], rarity: c[col('rarity')], price: Number(c[col('price')]) }); });
+    lines.slice(1).forEach((l) => { const c = cells(l); rows.push({ at: c[col('savedAt')], token: c[col('token')], id: c[col('talentId')], rarity: c[col('rarity')], price: Number(c[col('price')]), listed: Number(c[col('listed')]) }); });
   }
-  const before = rows.map((r) => r.at).filter((at) => Date.parse(at) <= lock && Date.parse(at) > lock - MAX_AGE).sort().pop() || null;
-  const floors = {};
-  if (before) rows.filter((r) => r.at === before && r.id && r.rarity && r.price > 0).forEach((r) => {
-    const k = r.id + '|' + r.rarity;
-    if (!(floors[k] <= r.price)) floors[k] = r.price;
-  });
+  const modes = {};
+  for (const m of months) {
+    const lines = (await get(LOG + 'floors-saves-' + m + '.csv', false)).split('\n').filter(Boolean), head = cells(lines[0] || '');
+    lines.slice(1).forEach((l) => { const c = cells(l); modes[c[head.indexOf('savedAt')]] = { mode: c[head.indexOf('mode')], listed: Number(c[head.indexOf('listed')]) }; });
+  }
+  const { at: before, floors, listed, expected } = floorsAt(rows, lock, modes);
+  if (expected != null && listed !== expected) console.warn('prelock: replay has ' + listed + ' cards listed, the save recorded ' + expected);
   // stars: every save up to STARS_BEFORE ahead of the lock, the latest wins
   const until = lock - STARS_BEFORE, snaps = {};
   for (const m of months) {
@@ -82,4 +110,4 @@ module.exports = async function (req, res) {
     res.status(503).json({ error: 'couldn’t read the saved prices right now' });
   }
 };
-module.exports._test = { build, cells };
+module.exports._test = { floorsAt, build, cells };

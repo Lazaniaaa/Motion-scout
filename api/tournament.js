@@ -27,7 +27,7 @@ function rarityOf(talentId, uid) {
   uid = String(uid || '').toLowerCase();
   if (!(uid in rarityCache)) {
     let hit = 0;
-    for (let v = 1; v <= 3 && !hit; v++) for (let r = 1; r <= 4 && !hit; r++) if (L.tokenIdFor(L.talentHash(talentId), r, v).toLowerCase() === uid) hit = r;
+    for (const v of L.CARD_VERSIONS) for (let r = 1; r <= 4 && !hit; r++) if (L.tokenIdFor(L.talentHash(talentId), r, v).toLowerCase() === uid) hit = r;
     rarityCache[uid] = hit;
   }
   return rarityCache[uid];
@@ -72,7 +72,7 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=600, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');

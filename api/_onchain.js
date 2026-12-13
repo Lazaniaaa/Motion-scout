@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const { tokenIdFor, talentHash, talents } = require('./locks.js').shared;
+const { tokenIdFor, talentHash, talents, CARD_VERSIONS } = require('./locks.js').shared;
 
 const RPC = 'https://rpc.fluent.xyz';
 const CARDS = '0xbA02b13aEA8930af9F49d1dAD8c3aC2615FF6778';
@@ -26,7 +26,7 @@ const BATCH = '0x4a39dc06d4c0dbc64b70af90fd698a233a518aa5d07e595d983b8c0526c8f7f
 const ZERO = '0x0000000000000000000000000000000000000000';
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 const RAR = ['common', 'rare', 'epic', 'legendary'];
-const PACK_FORMAT = 2; // see packFormat below
+const PACK_FORMAT = 3; // see packFormat below
 
 async function rpc(method, params) {
   let last;
@@ -66,7 +66,7 @@ async function build(packsBuild, salesBuild) {
   const firstDay = new Date(t0 * 1000).toISOString().slice(0, 10), lastDay = new Date(t1 * 1000).toISOString().slice(0, 10);
 
   const rarityOf = {}, cardOf = {}; // token id (64 hex) -> 0..3 / { id, r }
-  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) { const k = tokenIdFor(h, r, v).slice(2).toLowerCase(); rarityOf[k] = r - 1; cardOf[k] = { id: t.talentId, r: r - 1 }; } });
+  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (const v of CARD_VERSIONS) { const k = tokenIdFor(h, r, v).slice(2).toLowerCase(); rarityOf[k] = r - 1; cardOf[k] = { id: t.talentId, r: r - 1 }; } });
   const tokSupply = {}, tokBurned = {}, own = {}; // per token: in existence, burned; own: address -> token -> count
 
   const logs = [].concat.apply([], parts).filter((l) => !l.removed)
@@ -77,7 +77,7 @@ async function build(packsBuild, salesBuild) {
   for (let t = Date.parse(firstDay + 'T00:00:00Z'); t <= Date.parse(lastDay + 'T00:00:00Z'); t += 86400000) {
     const date = new Date(t).toISOString().slice(0, 10);
     order.push(date);
-    days[date] = { date, minted: [0, 0, 0, 0], burned: [0, 0, 0, 0], supply: [0, 0, 0, 0], holders: 0, newHolders: 0, active: 0, packs: 0, bought: 0, free: 0, exchange: 0, packUsd: 0, sales: 0, volume: 0, fees: 0, revenue: 0, median: [null, null, null, null] };
+    days[date] = { date, minted: [0, 0, 0, 0], burned: [0, 0, 0, 0], supply: [0, 0, 0, 0], holders: 0, newHolders: 0, active: 0, packs: 0, bought: 0, free: 0, exchange: 0, packUsd: 0, sales: 0, soldCards: 0, volume: 0, fees: 0, revenue: 0, payers: 0, payerUsd: 0, median: [null, null, null, null] };
   }
 
   const bal = {}; // address -> cards held (all kinds)
@@ -132,17 +132,26 @@ async function build(packsBuild, salesBuild) {
   });
 
   // Marketplace: volume, the 3% seller fee, median price per rarity
-  const buys = {}, byDay = {};
+  const buys = {}, byDay = {}, payDay = {};
   const sales = (market && market.sales) || [];
   sales.forEach((s) => {
     const date = s.t.slice(0, 10), d = days[date];
     if (!d || !(s.price > 0)) return;
     const usd = s.price * (s.qty || 1), fee = s.fee != null ? s.fee : usd * FEE;
-    d.sales += 1; d.volume += usd; d.fees += fee;
+    d.sales += 1; d.soldCards += s.qty || 1; d.volume += usd; d.fees += fee;
+    if (s.buyer && s.buyer !== OFFICIAL) d.payerUsd += usd;
     const r = RAR.indexOf(s.rarity);
     if (r >= 0 && s.price >= 1) ((byDay[date] = byDay[date] || [[], [], [], []])[r]).push(s.price); // under $1 is a transfer between own accounts
-    if (s.buyer) buys[s.buyer] = (buys[s.buyer] || 0) + usd;
+    if (s.buyer) { buys[s.buyer] = (buys[s.buyer] || 0) + usd; (payDay[date] = payDay[date] || {})[s.buyer] = 1; }
   });
+  // paying players a day: wallets that paid for a pack or bought on the Marketplace (the Official seller left out)
+  Object.keys(packs.payersByDay || {}).forEach((date) => { Object.keys(packs.payersByDay[date]).forEach((a) => { (payDay[date] = payDay[date] || {})[a] = 1; }); });
+  order.forEach((date) => { days[date].payers = Object.keys(payDay[date] || {}).filter((a) => a !== OFFICIAL).length; });
+  // payerUsd: what those paying wallets spent that day (packs + Marketplace buys), so spend per paying wallet divides like by like
+  Object.keys(packs.paidByDay || {}).forEach((date) => { if (days[date]) Object.keys(packs.paidByDay[date]).forEach((a) => { if (a !== OFFICIAL) days[date].payerUsd += packs.paidByDay[date][a]; }); });
+  // different paying wallets over the last 7 and 14 days (today so far included) and since launch
+  const payersOver = (n) => { const set = {}; order.slice(n ? -n : 0).forEach((date) => Object.keys(payDay[date] || {}).forEach((a) => { if (a !== OFFICIAL) set[a] = 1; })); return Object.keys(set).length; };
+  const payersSpan = { 7: payersOver(7), 14: payersOver(14), 0: payersOver(0) };
   order.forEach((date) => {
     const d = days[date];
     d.volume = round2(d.volume); d.fees = round2(d.fees); d.revenue = round2(d.packUsd + d.fees);
@@ -162,7 +171,7 @@ async function build(packsBuild, salesBuild) {
   const pulled = (packs.rarity || [0, 0, 0, 0]), pulledAll = pulled.reduce((a, b) => a + b, 0) || 1, PER_PACK = 7;
   const perPack = pulled.map((v) => v / pulledAll * PER_PACK);
   order.forEach((date) => {
-    const d = days[date], end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000);
+    const d = days[date], end = Math.min(Date.parse(date + 'T00:00:00Z') + 86400000, t1 * 1000 + 1);
     d.price = [0, 1, 2, 3].map((r) => { const v = rarityPrice(end, r); return v == null ? null : round2(v); });
     d.cap = d.price.every((v) => v != null) ? Math.round(d.supply.reduce((a, c, r) => a + c * d.price[r], 0)) : null;
   });
@@ -170,7 +179,7 @@ async function build(packsBuild, salesBuild) {
   // creators: cards in existence, burned and holders per rarity, a price per card, and a market cap
   const nowMs = t1 * 1000, floors = (market && market.floors) || [];
   const cr = {};
-  board.forEach((t) => { if (t.talentId) cr[t.talentId] = { id: t.talentId, name: t.talentName, rank: t.rank || null, stars: t.starScore || null, supply: [0, 0, 0, 0], burned: [0, 0, 0, 0], holders: 0, price: [null, null, null, null], src: ['', '', '', ''], floor: [null, null, null, null], listed: [0, 0, 0, 0], last: [null, null, null, null], cap: 0 }; });
+  board.forEach((t) => { if (t.talentId) cr[t.talentId] = { id: t.talentId, name: t.talentName, rank: Number(t.rank) > 0 ? Math.round(Number(t.rank)) : null, stars: Number(t.starScore) >= 1 && Number(t.starScore) <= 8 ? Math.round(Number(t.starScore)) : null, supply: [0, 0, 0, 0], burned: [0, 0, 0, 0], holders: 0, price: [null, null, null, null], src: ['', '', '', ''], floor: [null, null, null, null], listed: [0, 0, 0, 0], last: [null, null, null, null], cap: 0 }; });
   Object.keys(tokSupply).forEach((k) => { const c = cardOf[k]; if (c && cr[c.id]) { cr[c.id].supply[c.r] += tokSupply[k]; cr[c.id].burned[c.r] += tokBurned[k] || 0; } });
   Object.keys(own).forEach((a) => { const seenC = {}; Object.keys(own[a]).forEach((k) => { const c = cardOf[k]; if (c && own[a][k] > 0 && !seenC[c.id] && cr[c.id]) { seenC[c.id] = 1; cr[c.id].holders++; } }); });
   floors.forEach((f) => { const c = cr[f.id], r = RAR.indexOf(f.rarity); if (!c || r < 0) return; if (c.floor[r] == null || f.price < c.floor[r]) c.floor[r] = f.price; c.listed[r] += f.listed || 0; });
@@ -179,7 +188,7 @@ async function build(packsBuild, salesBuild) {
   Object.keys(cr).forEach((id) => {
     const c = cr[id];
     for (let r = 0; r < 4; r++) {
-      const wk = real.filter((x) => x.id === id && x.r === r && x.t >= nowMs - 14 * 86400000).map((x) => x.p);
+      const wk = real.filter((x) => x.id === id && x.r === r && x.t <= nowMs && x.t >= nowMs - 14 * 86400000).map((x) => x.p);
       if (wk.length) { c.price[r] = round2(median(wk)); c.src[r] = 'sales'; }
       else if (nowRarity[r] != null) { c.price[r] = round2(nowRarity[r]); c.src[r] = 'rarity'; }
       c.cap += (c.supply[r] || 0) * (c.price[r] || 0);
@@ -189,45 +198,53 @@ async function build(packsBuild, salesBuild) {
   const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
   const capNow = creators.reduce((a, c) => a + c.cap, 0);
 
-  // Pack value (Insights). Prices for three windows, 14, 7 and 3 days back: a card's median sale (from $1) in the window,
-  // else its rarity's median in the window (widened to 7 and 14 days, then all sales, when it has under 3 sales), after
-  // the 3% fee. Sent as a table of the card kinds the packs hold, and every pack open (newest first) as
-  // [packs in it, then the table index of each of its cards]. A buy of several packs is one open whose cards can't be
-  // told apart. Without Marketplace sales (Motion's feed down) there are no prices: nothing is sent rather than $0s.
-  const PRICE_DAYS = [14, 7, 3], PACK_WINDOWS = [100, 250, 500, 0], BAD = 75, GOOD = 125, TRADE_IN = 12, DAY = 86400000;
+  // Pack value (Insights): what past packs' cards would resell for, after the 3% fee, at prices from three windows (14, 7
+  // and 3 days back). A card's price blends its own median sale in the window with its rarity's median in the window:
+  // with n own sales the card's median weighs n / (n + K), so one odd sale can't set a card's price on its own. The
+  // rarity's median needs 3 sales; with fewer it widens to 7 and 14 days, then all sales (and is flagged low confidence).
+  // Sent as a table of the card kinds the packs hold (prices, own sale counts) and every complete pack open, newest first,
+  // as [packs in it, then the table index of each of its cards]. An open whose cards aren't 7 per pack, or include a card
+  // we can't place, is left out and counted. A buy of several packs is one open whose cards can't be told apart, so the
+  // spread (median, bad/average/good, percentiles) uses single-pack opens only. Without Marketplace sales nothing is sent.
+  const PRICE_DAYS = [14, 7, 3], PACK_WINDOWS = [100, 250, 500, 0], BAD = 75, GOOD = 125, TRADE_IN = 12, DAY = 86400000, K = 3, CARDS_PER_PACK = 7;
   const priced = real.length > 0 && nowRarity.every((v) => v != null);
   const salesOf = {}; // creator id + rarity -> its sales
   real.forEach((x) => { (salesOf[x.id + '|' + x.r] = salesOf[x.id + '|' + x.r] || []).push(x); });
-  const rarityAt = (end, r, D) => {
+  const rarityAt = (end, r, D) => { // [median, sales used, days looked back (0: all)]
     for (const span of [D, 7, 14].filter((v, i, arr) => v >= D && arr.indexOf(v) === i)) {
       const a = real.filter((x) => x.r === r && x.t < end && x.t >= end - span * DAY).map((x) => x.p);
-      if (a.length >= 3) return median(a);
+      if (a.length >= 3) return [median(a), a.length, span];
     }
     const all = real.filter((x) => x.r === r && x.t < end).map((x) => x.p);
-    return all.length ? median(all) : null;
+    return all.length ? [median(all), all.length, 0] : [null, 0, 0];
   };
-  const pricer = (end, D) => { // (id, r) -> [price after the fee or null, 1 when from the card's own sales]
+  const pricer = (end, D) => { // (id, r) -> [price after the fee or null, own sales in the window]
     const rar = [0, 1, 2, 3].map((r) => rarityAt(end, r, D)), memo = {};
-    return (id, r) => {
+    const fn = (id, r) => {
       const k = id + '|' + r;
       if (!(k in memo)) {
-        const own = (salesOf[k] || []).filter((x) => x.t < end && x.t >= end - D * DAY).map((x) => x.p);
-        const v = own.length ? median(own) : rar[r];
-        memo[k] = [v == null ? null : round2(v * (1 - FEE)), own.length ? 1 : 0];
+        const own = (salesOf[k] || []).filter((x) => x.t < end && x.t >= end - D * DAY).map((x) => x.p), base = rar[r][0];
+        const v = !own.length ? base : base == null ? median(own) : (own.length * median(own) + K * base) / (own.length + K);
+        memo[k] = [v == null ? null : round2(v * (1 - FEE)), own.length];
       }
       return memo[k];
     };
+    fn.rar = rar;
+    return fn;
   };
+  const complete = (o) => o.cards.reduce((a, c) => a + c.n, 0) === CARDS_PER_PACK * (o.packs || 1) && !o.unknown;
+  const allOpens = packs.all || [], goodOpens = allOpens.filter(complete);
   let packPrices = null, packCards = null;
   if (priced) {
     const keys = [], at = {};
-    (packs.all || []).forEach((o) => o.cards.forEach((c) => { const k = c.id + '|' + (c.rarity - 1); if (!(k in at)) { at[k] = keys.length; keys.push(k); } }));
-    packPrices = { days: PRICE_DAYS, p: {}, own: {} };
+    goodOpens.forEach((o) => o.cards.forEach((c) => { const k = c.id + '|' + (c.rarity - 1); if (!(k in at)) { at[k] = keys.length; keys.push(k); } }));
+    packPrices = { days: PRICE_DAYS, k: K, p: {}, n: {}, rar: {} };
     PRICE_DAYS.forEach((D) => {
       const pr = pricer(t1 * 1000 + 1, D), got = keys.map((k) => { const i = k.lastIndexOf('|'); return pr(k.slice(0, i), +k.slice(i + 1)); });
-      packPrices.p[D] = got.map((g) => g[0]); packPrices.own[D] = got.map((g) => g[1]);
+      packPrices.p[D] = got.map((g) => g[0]); packPrices.n[D] = got.map((g) => g[1]);
+      packPrices.rar[D] = pr.rar.map((x) => [x[0] == null ? null : round2(x[0] * (1 - FEE)), x[1], x[2]]); // [price after the fee, sales, days (0: all)]
     });
-    packCards = (packs.all || []).map((o) => {
+    packCards = goodOpens.map((o) => {
       const row = [o.packs || 1];
       o.cards.forEach((c) => { const i = at[c.id + '|' + (c.rarity - 1)]; for (let k = 0; k < c.n; k++) row.push(i); });
       return row;
@@ -235,12 +252,12 @@ async function build(packsBuild, salesBuild) {
   }
 
   // The same, day by day: the latest 100, 250 and 500 packs opened by the end of each day (and all of them), at that day's
-  // prices, selling every card or trading the cheap ones in (a card under 1/12 of the average pack counts at that 1/12).
-  // w[days][pack window] = [average, average with trade-ins, % bad, % average, % good, the same three with trade-ins, packs].
-  const opens = (packs.all || []).map((o) => ({ t: Date.parse(o.at), q: o.packs || 1, cards: o.cards })); // newest first
+  // prices. w[days][pack window] = [average selling every card, average trading cheap cards in (a card under 1/12 of the
+  // average pack counts at that 1/12), median single pack, % bad, % average, % good (single packs, selling), packs, single packs].
+  const opens = goodOpens.map((o) => ({ t: Date.parse(o.at), q: o.packs || 1, cards: o.cards })); // newest first
   const pct1 = (k, all) => (all ? Math.round(k / all * 1000) / 10 : 0);
   const packDays = !priced ? null : order.map((date) => {
-    const end = Math.min(Date.parse(date + 'T00:00:00Z') + DAY, t1 * 1000);
+    const end = Math.min(Date.parse(date + 'T00:00:00Z') + DAY, t1 * 1000 + 1); // + 1: the same cut as the table above
     const before = opens.filter((o) => o.t < end), w = {};
     PRICE_DAYS.forEach((D) => {
       const pr = pricer(end, D);
@@ -254,15 +271,17 @@ async function build(packsBuild, salesBuild) {
           for (let k = 0; k < o.q && (!N || list.length < N); k++) list.push({ q: o.q, cards });
         }
         if (!list.length) return null;
-        const at = (f) => list.map((pk) => pk.cards.reduce((a, c) => a + Math.max(c, f), 0) / pk.q);
-        const sell = at(0), floor = sell.reduce((a, b) => a + b, 0) / sell.length / TRADE_IN, trade = at(floor);
-        const split = (v) => { const bad = v.filter((x) => x < BAD).length, good = v.filter((x) => x > GOOD).length; return [pct1(bad, v.length), pct1(v.length - bad - good, v.length), pct1(good, v.length)]; };
+        const at = (f, l) => l.map((pk) => pk.cards.reduce((a, c) => a + Math.max(c, f), 0) / pk.q);
+        const sell = at(0, list), floor = sell.reduce((a, b) => a + b, 0) / sell.length / TRADE_IN, trade = at(floor, list);
+        const single = at(0, list.filter((pk) => pk.q === 1));
+        const bad = single.filter((x) => x < BAD).length, good = single.filter((x) => x > GOOD).length;
         const avg = (v) => round2(v.reduce((a, b) => a + b, 0) / v.length);
-        return [avg(sell), avg(trade)].concat(split(sell), split(trade), [list.length]);
+        return [avg(sell), avg(trade), single.length ? round2(median(single)) : null, pct1(bad, single.length), pct1(single.length - bad - good, single.length), pct1(good, single.length), list.length, single.length];
       });
     });
     return { date, w };
   });
+  const packSkipped = allOpens.length - goodOpens.length;
 
   // concentration: the share of all held cards in the biggest wallets
   const held = Object.keys(bal).filter((a) => bal[a] > 0).map((a) => ({ a, n: bal[a] })).sort((x, y) => y.n - x.n);
@@ -286,18 +305,20 @@ async function build(packsBuild, salesBuild) {
     total: {
       supply: supply.slice(), supplyAll: supply.reduce((a, b) => a + b, 0),
       minted: [0, 1, 2, 3].map((r) => sum((d) => d.minted[r])), burned: [0, 1, 2, 3].map((r) => sum((d) => d.burned[r])),
-      holders, heldTotal, perHolder: holders ? Math.round(heldTotal / holders * 10) / 10 : 0,
+      holders, heldTotal, perHolder: holders ? Math.round(supply.reduce((x, y) => x + y, 0) / holders * 10) / 10 : 0, // cards in existence / holders, like the chart
       packs: sum((d) => d.packs), exchange: sum((d) => d.exchange), packUsd: round2(sum((d) => d.packUsd)),
       sales: sum((d) => d.sales), volume: round2(sum((d) => d.volume)), fees: round2(sum((d) => d.fees)), revenue: round2(sum((d) => d.revenue)),
       payers: payers.length, packPayers, avgSpend: payers.length ? round2(payers.reduce((a, b) => a + b, 0) / payers.length) : 0, medianSpend: round2(median(payers) || 0),
       unknownCards: unknown
     },
-    top, topWallets,
+    top, topWallets, payersSpan,
+    market: { ok: !!market, partial: !!(market && market.partial && market.partial.sales), asOf: (market && market.asOf) || null }, // the Marketplace feed behind volume, fees and prices
+
     holding: held.map((h) => h.n), // every holder's card count, biggest first (no addresses): the page's rank-range picker
     ev: { perPack: perPack.map((v) => Math.round(v * 1000) / 1000), price: nowRarity.map((v) => (v == null ? null : round2(v))), packPrice: 100, tradeIn: 12, fee: FEE },
     // packFormat: raise it whenever packPrices / packCards / packDays change shape, so a page loaded before a release
     // (which keeps refreshing these) asks to be reloaded instead of misreading them
-    creators, capNow, packFormat: PACK_FORMAT, packPrices, packCards, packDays, priced,
+    creators, capNow, packFormat: PACK_FORMAT, packPrices, packCards, packDays, packSkipped, priced,
     partial: !market || !!(market.partial && market.partial.sales)
   };
 }
@@ -309,6 +330,51 @@ async function build(packsBuild, salesBuild) {
 const EXCHANGE = '0xcfde5dba228968a84c853552f1db5a228442b542';
 const STABLE = '0xd48e565561416de59da1050ed70b8d75e8ef28f9'; // 6 decimals, a dollar each
 const ERC20_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+/* One Marketplace transaction's buys and sells for wallet w. The cards move from seller to buyer (operator: the exchange)
+ * and the stablecoin moves from buyer to seller and to the fee wallet in the same transaction. Moves are grouped by
+ * buyer + seller first, so a payment is counted once however many transfer events carry the cards it paid for, then
+ * split over those cards by count in whole cents (the cents left over go to the first cards, so the parts add up to the total).
+ * Only the buyer's payments to this transaction's sellers count, plus a fee of at most 5% on top; any other stablecoin
+ * transfer by the buyer in the same transaction is left out. Per-card prices inside one group are an estimate. */
+function splitCents(cents, weights) {
+  const all = weights.reduce((a, x) => a + x, 0) || 1, parts = weights.map((x) => Math.floor(cents * x / all));
+  let left = cents - parts.reduce((a, x) => a + x, 0);
+  for (let i = 0; left > 0 && parts.length; i = (i + 1) % parts.length, left--) parts[i]++;
+  return parts;
+}
+function receiptTrades(rc, w, t, cardOf) {
+  const pays = [], moves = [], out = [];
+  rc.logs.forEach((l) => {
+    const a = l.address.toLowerCase();
+    if (a === STABLE && l.topics[0] === ERC20_TRANSFER) pays.push({ from: addrOf(l.topics[1]), to: addrOf(l.topics[2]), usd: parseInt(l.data, 16) / 1e6 });
+    else if (a === CARDS.toLowerCase() && (l.topics[0] === SINGLE || l.topics[0] === BATCH) && addrOf(l.topics[1]) === EXCHANGE) {
+      const wd = words(l.data), ids = l.topics[0] === SINGLE ? [wd.at(0)] : list(wd, 0), amts = l.topics[0] === SINGLE ? [wd.num(1)] : list(wd, 1).map((x) => parseInt(x, 16));
+      moves.push({ from: addrOf(l.topics[2]), to: addrOf(l.topics[3]), ids, amts });
+    }
+  });
+  const pairs = {};
+  moves.forEach((m) => {
+    if (m.from !== w && m.to !== w) return;
+    const g = pairs[m.to + '|' + m.from] = pairs[m.to + '|' + m.from] || { to: m.to, from: m.from, n: {} };
+    m.ids.forEach((id, i) => { g.n[id.toLowerCase()] = (g.n[id.toLowerCase()] || 0) + (m.amts[i] || 0); });
+  });
+  Object.keys(pairs).forEach((k) => {
+    const g = pairs[k], paid = pays.filter((x) => x.from === g.to);
+    const sellers = {}; moves.filter((x) => x.to === g.to).forEach((x) => { sellers[x.from] = 1; });
+    const toSellers = paid.filter((x) => sellers[x.to]).reduce((a, x) => a + x.usd, 0), toThis = paid.filter((x) => x.to === g.from).reduce((a, x) => a + x.usd, 0);
+    const other = paid.filter((x) => !sellers[x.to]).reduce((a, x) => a + x.usd, 0);
+    // the fee: what the buyer paid on top, if it looks like a fee (at most 5%); else the usual 3% of the seller's part
+    const fee = toSellers && other <= 0.05 * (toSellers + other) ? other * toThis / toSellers : toThis * FEE / (1 - FEE);
+    const ids = Object.keys(g.n), counts = ids.map((id) => g.n[id]);
+    const price = splitCents(Math.round((toThis + fee) * 100), counts), got = splitCents(Math.round(toThis * 100), counts);
+    ids.forEach((id, i) => {
+      const c = cardOf[id] || null;
+      out.push({ t, side: g.to === w ? 'buy' : 'sell', id: c ? c.id : null, name: c ? c.name : 'Unknown card', rarity: c ? RAR[c.r] : null, qty: g.n[id], price: price[i] / 100, got: got[i] / 100 });
+    });
+  });
+  return out;
+}
+
 async function trades(wallet) {
   const w = wallet.toLowerCase(), topic = '0x' + '0'.repeat(24) + w.slice(2);
   const latest = parseInt(await rpc('eth_blockNumber', []), 16) - 5;
@@ -322,44 +388,27 @@ async function trades(wallet) {
   ]);
   const t1 = parseInt(headBlk.timestamp, 16), t0 = parseInt(launchBlk.timestamp, 16), rate = (t1 - t0) / (latest - LAUNCH_BLOCK);
   const cardOf = {};
-  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) cardOf[tokenIdFor(h, r, v).slice(2).toLowerCase()] = { id: t.talentId, name: t.talentName, r: r - 1 }; });
+  board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (const v of CARD_VERSIONS) cardOf[tokenIdFor(h, r, v).slice(2).toLowerCase()] = { id: t.talentId, name: t.talentName, r: r - 1 }; });
   const txs = {};
   [].concat.apply([], outs.concat(ins)).forEach((l) => { if (!l.removed && addrOf(l.topics[1]) === EXCHANGE) txs[l.transactionHash] = parseInt(l.blockNumber, 16); });
   const hashes = Object.keys(txs), receipts = [];
-  for (let i = 0; i < hashes.length; i += 25) receipts.push.apply(receipts, await Promise.all(hashes.slice(i, i + 25).map((h) => rpc('eth_getTransactionReceipt', [h]))));
+  const receipt = (h) => rpc('eth_getTransactionReceipt', [h]).catch(() => null).then((rc) => rc || rpc('eth_getTransactionReceipt', [h]).catch(() => null)); // one retry
+  for (let i = 0; i < hashes.length; i += 25) receipts.push.apply(receipts, await Promise.all(hashes.slice(i, i + 25).map(receipt)));
   const out = [];
+  let missing = 0; // trades whose receipt didn't come back: the totals are then incomplete, and the page says so
   receipts.forEach((rc) => {
-    if (!rc || rc.status === '0x0') return;
-    const pays = [], moves = [];
-    rc.logs.forEach((l) => {
-      const a = l.address.toLowerCase();
-      if (a === STABLE && l.topics[0] === ERC20_TRANSFER) pays.push({ from: addrOf(l.topics[1]), to: addrOf(l.topics[2]), usd: parseInt(l.data, 16) / 1e6 });
-      else if (a === CARDS.toLowerCase() && (l.topics[0] === SINGLE || l.topics[0] === BATCH) && addrOf(l.topics[1]) === EXCHANGE) {
-        const wd = words(l.data), ids = l.topics[0] === SINGLE ? [wd.at(0)] : list(wd, 0), amts = l.topics[0] === SINGLE ? [wd.num(1)] : list(wd, 1).map((x) => parseInt(x, 16));
-        moves.push({ from: addrOf(l.topics[2]), to: addrOf(l.topics[3]), ids, amts });
-      }
-    });
+    if (!rc) { missing++; return; }
+    if (rc.status === '0x0') return;
     const t = new Date((t0 + (parseInt(rc.blockNumber, 16) - LAUNCH_BLOCK) * rate) * 1000).toISOString();
-    moves.forEach((m) => {
-      if (m.from !== w && m.to !== w) return;
-      const paid = pays.filter((x) => x.from === m.to), total = paid.reduce((a, x) => a + x.usd, 0);
-      const sellers = {}; moves.filter((x) => x.to === m.to).forEach((x) => { sellers[x.from] = 1; });
-      const toSellers = paid.filter((x) => sellers[x.to]).reduce((a, x) => a + x.usd, 0), toThis = paid.filter((x) => x.to === m.from).reduce((a, x) => a + x.usd, 0);
-      const gross = toSellers ? total * toThis / toSellers : total / moves.filter((x) => x.to === m.to).length;
-      const cards = m.amts.reduce((a, b) => a + b, 0) || 1;
-      m.ids.forEach((id, i) => {
-        const c = cardOf[id.toLowerCase()] || null, share = (m.amts[i] || 0) / cards;
-        out.push({ t, side: m.to === w ? 'buy' : 'sell', id: c ? c.id : null, name: c ? c.name : 'Unknown card', rarity: c ? RAR[c.r] : null, qty: m.amts[i] || 0, price: round2(gross * share), got: round2(toThis * share) });
-      });
-    });
+    out.push.apply(out, receiptTrades(rc, w, t, cardOf));
   });
   out.sort((a, b) => (a.t < b.t ? 1 : -1));
   const sum = (side, k) => round2(out.filter((x) => x.side === side).reduce((a, x) => a + x[k], 0));
   return {
-    list: out,
+    list: out, partial: missing > 0, missing,
     buys: out.filter((x) => x.side === 'buy').length, bought: sum('buy', 'price'),
     sells: out.filter((x) => x.side === 'sell').length, sold: sum('sell', 'price'), fees: round2(sum('sell', 'price') - sum('sell', 'got'))
   };
 }
 
-module.exports = { build, trades };
+module.exports = { build, trades, _test: { receiptTrades, splitCents } };

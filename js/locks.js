@@ -6,7 +6,7 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/locks' : 'https://motion-scout.vercel.app/api/locks';
-  var REFRESH = 120000;
+  var REFRESH = 300000; // the server keeps its answer 5 minutes
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
   var LS_VIEW = 'motionScout.locks.v1';
@@ -250,7 +250,8 @@
     return [p.usd ? '$' + n(p.usd) : '', p.blend ? n(p.blend) + ' BLEND' : ''].filter(Boolean).join(' + ');
   }
   // the score each prize step takes right now: top 3, top 10 and every place where the prize drops.
-  // To finish in the top K a new deck has to beat today's K-th lineup; with fewer than K lineups any score does.
+  // To finish in the top K a new deck has to reach today's K-th lineup (a tie shares the place); with fewer than K lineups any score does.
+  function tenths(v) { return Math.round(v * 10); } // scores compared in whole tenths, so float noise can't split a tie
   function tiersOf(t, points) {
     var ends = {};
     (t.prizes || []).forEach(function (p, i, all) {
@@ -260,7 +261,8 @@
     [3, 10].forEach(function (k) { if (prizeAt(t.prizes, k)) ends[k] = 1; });
     return Object.keys(ends).map(Number).sort(function (a, b) { return a - b; }).map(function (k) {
       var floor = t.points.length >= k ? t.points[k - 1] : 0;
-      return { top: k, floor: floor, prize: prizeText(prizeAt(t.prizes, k)), reached: points > floor, short: points > floor ? 0 : Math.max(1, Math.ceil(floor - points)) };
+      var reached = tenths(points) >= tenths(floor);
+      return { top: k, floor: floor, prize: prizeText(prizeAt(t.prizes, k)), reached: reached, short: reached ? 0 : Math.max(1, Math.ceil(floor - points)) }; // a tie shares the place (as standing() and Motion count it)
     });
   }
   // The score to beat for each prize step, on its own block: lowest step first. Once Motion's tournament scores
@@ -277,7 +279,7 @@
         (ph === 'open' || ph === 'soon' ? '<a class="status-refresh" href="#build">Check your deck →</a>' : '') + '</div>' +
       '<ol class="lk-steps">' + steps.map(function (x) {
         return '<li' + (x.top <= 3 ? ' class="lk-step-top"' : '') + '><span class="lk-splace">' + (x.top <= 3 ? '#' : 'Top ') + x.top + '</span>' +
-          '<b>' + (x.floor > 0 ? n(x.floor) : 'Any') + '</b><small>' + (x.floor > 0 ? 'pts to beat' : 'score is enough') + '</small>' +
+          '<b>' + (x.floor > 0 ? n(x.floor) : 'Any') + '</b><small>' + (x.floor > 0 ? 'pts to reach' : 'score is enough') + '</small>' +
           '<span class="lk-sprize">' + esc(x.prize) + '</span></li>';
       }).join('') + '</ol></div>';
   }
@@ -289,8 +291,10 @@
     var names = {};
     (data.creators || []).forEach(function (c) { names[c.id] = c; });
     var paid = t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0;
-    var rows = t.top.slice(0, topAll ? 50 : TOP_SHORT).map(function (d, i) {
-      var place = i + 1, prize = prizeAt(t.prizes, place);
+    var place = 0; // a tie shares the place (and its prize), as standing() counts it
+    var rows = t.top.slice(0, topAll ? 50 : TOP_SHORT).map(function (d, i, all) {
+      if (!i || tenths(d.points) !== tenths(all[i - 1].points)) place = i + 1;
+      var prize = prizeAt(t.prizes, place);
       var cards = d.cards.map(function (c) {
         var who = names[c.id] || {}, src = MS.pfp ? MS.pfp(c.id) : '', tip = (who.name || 'Unknown creator') + ' · ' + c.rarity + (c.stars ? ' · ' + c.stars + '★' : '');
         return '<span class="lk-tcard" style="--rc:' + RAR_COLOR[c.rarity] + '" title="' + esc(tip) + '">' +
@@ -395,7 +399,7 @@
     standing: function (points) {
       var t = data && current();
       if (!t || !t.points || !t.points.length || !(points >= 0)) return null;
-      var place = 1 + t.points.filter(function (p) { return p > points; }).length, prize = prizeAt(t.prizes, place);
+      var me = tenths(points), place = 1 + t.points.filter(function (p) { return tenths(p) > me; }).length, prize = prizeAt(t.prizes, place);
       // points still needed to pass the lineup just above (null in first place)
       var short = place > 1 ? Math.max(1, Math.ceil(t.points[place - 2] - points)) : null;
       return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt,

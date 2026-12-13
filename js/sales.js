@@ -8,7 +8,7 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/sales' : 'https://motion-scout.vercel.app/api/sales';
-  var REFRESH = 60000;
+  var REFRESH = 180000; // the server keeps its answer 3 minutes
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
 
@@ -276,7 +276,7 @@
     var nListed = list.reduce(function (a, l) { return a + l.listed; }, 0);
     var mood = mk.r === 'all' ? '' : ' ' + mk.r;
     box.innerHTML = '<div class="ins-card card-cut mk">' +
-      '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every minute. Cards and prices only. Click a card to open the creator.</p></div>' +
+      '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every few minutes. Cards and prices only. Click a card to open the creator.</p></div>' +
         rarBtns() + '</div>' +
       '<div class="mk-stats"><span><b>' + n(s24.length) + '</b> sale' + (s24.length === 1 ? '' : 's') + ' in 24h</span><span><b>' + usd(vol) + '</b> traded in 24h</span><span><b>' + n(nListed) + '</b> card' + (nListed === 1 ? '' : 's') + ' listed</span></div>' +
       '<div class="mk-cols">' +

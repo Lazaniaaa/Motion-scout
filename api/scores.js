@@ -23,16 +23,27 @@ function months(now) {
   return [d.toISOString().slice(0, 7), cur];
 }
 
-// Pure: the rows of one creator from the CSV texts, oldest first, one per asOf (names never contain commas here,
-// but a quoted field is still skipped safely because only the columns before it are read).
+// one CSV line; a field may be quoted and hold commas (the snapshot quotes names like "Smith, Bob")
+function cells(line) {
+  const out = [];
+  let cur = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) { if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === ',') { out.push(cur); cur = ''; } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+// Pure: the rows of one creator from the CSV texts, oldest first, one per asOf.
 function pointsOf(texts, id) {
   const seen = {}, out = [];
   texts.forEach((text) => {
-    const lines = String(text || '').split(/\r?\n/), head = (lines[0] || '').split(',');
+    const lines = String(text || '').split(/\r?\n/), head = cells(lines[0] || '');
     const iT = head.indexOf('asOf'), iId = head.indexOf('talentId'), iR = head.indexOf('rank'), iS = head.indexOf('score');
     if (iT < 0 || iId < 0 || iS < 0) return;
     for (let k = 1; k < lines.length; k++) {
-      const c = lines[k].split(',');
+      const c = cells(lines[k]);
       if (c[iId] !== id || seen[c[iT]]) continue;
       const s = Number(c[iS]), r = Number(c[iR]);
       if (!isFinite(s)) continue;

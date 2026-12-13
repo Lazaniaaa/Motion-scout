@@ -167,7 +167,11 @@ async function main() {
       fs.appendFileSync(salesFile, head + fresh.map((s) => [s.t, s.key, s.token, s.id, s.name, s.rarity, s.version, s.price, s.qty, s.official, s.bid].map(csv).join(',')).join('\n') + '\n');
       did.push('sales +' + fresh.length);
     }
-    if (market.floors && !(market.partial && market.partial.floors)) { // a partial list would read as cards being delisted
+    const wasListed = Object.keys(state.floorLast || {}).length;
+    // a partial list, or one that lost more than half the listings at once (an empty or broken reply from the Marketplace),
+    // would read as cards being delisted, and api/prelock.js would replay it as a full save with nothing listed
+    if (market.floors && wasListed >= 20 && market.floors.length < wasListed / 2) did.push('floors skipped: ' + market.floors.length + ' listed vs ' + wasListed + ' last time');
+    else if (market.floors && !(market.partial && market.partial.floors)) {
       const at = market.asOf, last = state.floorLast || {}, now = {};
       const full = !(Date.now() - Date.parse(state.floorsFullAt) < 115 * 60e3);
       const rows = [];
@@ -181,6 +185,9 @@ async function main() {
         const f = file('market', 'floors-' + at.slice(0, 7) + '.csv');
         const head = fs.existsSync(f) ? '' : 'savedAt,token,talentId,name,rarity,version,price,listed,official\n';
         fs.appendFileSync(f, head + rows.map((r) => r.map(csv).join(',')).join('\n') + '\n');
+        // which saves are full and how many cards were listed: api/prelock.js replays by this, and checks its count
+        const m = file('market', 'floors-saves-' + at.slice(0, 7) + '.csv');
+        fs.appendFileSync(m, (fs.existsSync(m) ? '' : 'savedAt,mode,listed,rows\n') + [at, full ? 'full' : 'delta', market.floors.length, rows.length].join(',') + '\n');
         did.push('floors ' + rows.length + (full ? ' (all)' : ' changed'));
       }
       state.floorLast = now;

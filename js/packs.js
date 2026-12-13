@@ -7,7 +7,7 @@
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
   var CARD_URL = URL.replace(/packs$/, 'card'); // a card's official picture (api/card.js)
-  var REFRESH = 60e3; // the server's answer is cached for a minute; new packs pop up at most about that late
+  var REFRESH = 180e3; // the server's answer is cached for a minute; new packs pop up at most about that late
   var LS_SEEN = 'motionScout.packs.seen.v1', LS_SEEN2 = 'motionScout.packs.seen.v2', LS_OFF = 'motionScout.packs.popup.off.v1';
   var FRESH = 30 * 60e3; // on a return visit, only packs opened in the last 30 minutes pop up
   var RAR = ['common', 'rare', 'epic', 'legendary'];
@@ -125,11 +125,15 @@
     var packs = total / CARDS_PER_PACK;
     if (!(packs > 0)) return '';
     var each = function (v) { return v >= 1 ? v.toFixed(2).replace(/0$/, '') : v.toFixed(2); };
-    var often = function (v) { return v >= 1 ? 'more than one a pack' : 'about 1 pack in ' + Math.round(1 / v); };
+    var often = function (v) { return v >= 1 ? 'more than one a pack' : v.toFixed(2) + ' a pack'; };
+    var atLeast = function (i) { // packs with at least one card of rarity i: pulled (single packs, from the server) and by the docs' rate (cards roll on their own)
+      var docs = 1 - Math.pow(1 - DOCS_RARITY[i] / 100, CARDS_PER_PACK), got = data.withRarity && data.singlePacks ? data.withRarity[i] / data.singlePacks : null;
+      return (got == null ? '' : Math.round(got * 1000) / 10 + '% of packs had at least one · ') + 'docs: ' + Math.round(docs * 1000) / 10 + '%';
+    };
     var plural = { rare: 'rares', epic: 'epics', legendary: 'legendaries' };
     return '<h4 class="pk-sub">Per pack, on average</h4><div class="pk-sum-nums pk-per">' + RAR.slice(1).map(function (r, k) {
       var i = k + 1, got = data.rarity[i] / packs, docs = CARDS_PER_PACK * DOCS_RARITY[i] / 100;
-      return '<div><b style="color:' + RAR_COLOR[r] + '">' + each(got) + ' <span>' + plural[r] + '</span></b><small>' + often(got) + '. Docs: ' + each(docs) + (docs >= 1 ? '' : ' (1 in ' + Math.round(1 / docs) + ')') + '.</small></div>';
+      return '<div><b style="color:' + RAR_COLOR[r] + '">' + each(got) + ' <span>' + plural[r] + '</span></b><small>' + often(got) + '. Docs: ' + each(docs) + '. ' + atLeast(i) + '.</small></div>';
     }).join('') + '</div><p class="muted pk-per-note">' + n(packs) + ' packs of ' + CARDS_PER_PACK + ' cards. An average, so one pack can hold two epics and the next none.</p>';
   }
 
@@ -181,7 +185,7 @@
         '<span class="pk-c" data-l="Share">' + fPct(share) + '</span>' +
         '<span class="pk-c" data-l="Docs">' + fPct(r.p) + '</span>' +
         '<span class="pk-c" data-l="Expected">' + n(exp) + '</span>' +
-        '<span class="pk-c pk-cmp" data-l="vs docs"><span class="pk-dual"><i class="pk-got" style="width:' + Math.min(100, share / rows.maxP * 100).toFixed(2) + '%"></i><i class="pk-want" style="left:' + Math.min(100, r.p / rows.maxP * 100).toFixed(2) + '%"></i></span>' + verdict(z, wide) + '</span>' +
+        '<span class="pk-c pk-cmp" data-l="vs docs"><span class="pk-dual"><i class="pk-got" style="width:' + Math.min(100, share / rows.maxP * 100).toFixed(2) + '%"></i><i class="pk-want" style="left:' + Math.min(100, r.p / rows.maxP * 100).toFixed(2) + '%"></i></span>' + (wide === 'noVerdict' ? '' : verdict(z, wide)) + '</span>' +
       '</div>';
     }).join('');
     return '<div class="card-cut pk-block">' +
@@ -199,11 +203,11 @@
   function starsBlock() {
     var total = sum(data.stars), rows = DOCS_STARS.map(function (p, i) { return { label: (i + 1) + '★', v: data.stars[i], p: p, color: 'var(--warn)' }; });
     rows.maxP = Math.max.apply(null, rows.map(function (r) { return Math.max(r.p, pct(r.v, total)); }));
-    return oddsTable('Creator stars vs the docs', 'The docs give these rates as approximate, for the first card of a pack (a pack never repeats a creator). Cards are grouped by their creator’s stars today, which move with the leaderboard.', rows, total, true);
+    return oddsTable('Creator stars vs the docs', 'The docs give these rates as approximate, for the first card of a pack (a pack never repeats a creator). Cards are grouped by their creator’s stars today, which move with the leaderboard, and the later cards of a pack depend on the earlier ones, so this is a rough comparison, not a test of the odds.', rows, total, 'noVerdict');
   }
 
   function creatorsBlock() {
-    var list = data.creators.filter(function (c) { return c.stars >= 1 && c.stars <= 8; });
+    var list = data.creators.filter(function (c) { return c.stars >= 1 && c.stars <= 8; }), pulledN = list.filter(function (c) { return c.n > 0; }).length;
     // a creator's expected share: their star group's docs rate, split evenly across the creators in that group
     var inTier = [0, 0, 0, 0, 0, 0, 0, 0];
     list.forEach(function (c) { inTier[c.stars - 1]++; });
@@ -229,7 +233,7 @@
       }).join('') + '</ul>' +
       (leg.length > TOP ? '<button type="button" class="link-btn pk-legmore" data-pk-legs="">' + (legAll ? 'Show fewer' : 'Show all ' + leg.length) + '</button>' : '') : '<p class="muted">None yet.</p>') + '</div>';
     return '<div class="card-cut pk-block">' +
-      '<div class="lk-bar"><div><h3>Creators</h3><p class="muted">All ' + list.length + ' creators have come out of packs. “Expected” splits each star group’s docs rate evenly across its creators, so it’s a rough guide. Click a creator to open their page.</p></div></div>' +
+      '<div class="lk-bar"><div><h3>Creators</h3><p class="muted">' + (pulledN === list.length ? 'All ' + list.length + ' creators have' : pulledN + ' of ' + list.length + ' creators have') + ' come out of packs. “Expected” splits each star group’s docs rate evenly across its creators, so it’s a rough guide. Click a creator to open their page.</p></div></div>' +
       '<div class="pk-cgrid">' +
         '<div class="wk-box up"><h4>Pulled the most</h4><ul class="wk-list">' + most.map(row).join('') + '</ul></div>' +
         '<div class="wk-box down"><h4>Pulled the least</h4><ul class="wk-list">' + least.map(row).join('') + '</ul></div>' +
@@ -341,7 +345,7 @@
   }
 
   /* ---------- "See all packs": every open since launch, in its own window that scrolls ---------- */
-  var ALL_URL = '/api/packs?all=1', allList = null, allOpeners = null, allAt = 0, allBusy = false, allErr = null, allR = 0; // allR: lowest rarity a pack must hold (0 = any)
+  var ALL_URL = URL + '?all=1', allList = null, allOpeners = null, allAt = 0, allBusy = false, allErr = null, allR = 0; // allR: lowest rarity a pack must hold (0 = any)
   var allW = '', opWant = false; // allW: wallet search (start or end of the address); opWant: the top 100 was asked for
   // what was typed, as it can match a wallet shown as 0x561e…bfc7: a full address becomes that form
   function wQuery(q) {
@@ -414,20 +418,21 @@
 
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
-      'Updated ' + esc(when(data.asOf)) + ', refreshes every minute. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
+      'Updated ' + esc(when(data.asOf)) + ', refreshes every few minutes. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
       'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
-  /* ---------- is a pack worth it: the latest packs' cards at today's prices ---------- */
-  // each pack's value comes with the Onchain numbers (api/_onchain.js): its 7 cards at each card's median sale over 14 days
-  // (else its rarity's median), after the 3% Marketplace fee
-  var VALUE_URL = URL + '?onchain=1&v=5', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
+  /* ---------- is a pack worth it: past packs' cards at recent sale prices ---------- */
+  // prices and pack opens come with the Onchain numbers (api/_onchain.js, "Pack value"): a table of card kinds with each
+  // one's price after the 3% fee (its own median sale blended with its rarity's) and own sale count, per price window
+  var VALUE_URL = URL + '?onchain=1&v=6', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
+  var CARDS_PER_PACK = 7;
   var pv = { opens: null, prices: null, common: null, at: 0, loading: false, err: null }, pvN = 0, pvTrade = false, pvDays = 7; // pvN 0: every pack since launch (the default: the steadiest numbers)
-  var PRICE_DAYS = [14, 7, 3]; // each card at its median sale over this many days
-  var PACK_FORMAT = 2; // the shape of packPrices / packCards / packDays this page reads (api/_onchain.js)
+  var PRICE_DAYS = [14, 7, 3]; // each card's price from its sales over this many days
+  var PACK_FORMAT = 3; // the shape of packPrices / packCards / packDays this page reads (api/_onchain.js)
   // the latest n packs (newest first) as their cards (indexes into the price table); a buy of several packs gives each the buy's cards / packs
   function latestPacks(n) {
     var out = [];
@@ -437,37 +442,75 @@
     }
     return out;
   }
-  // each pack's value. With trade-ins, a card that sells for less than 1/12 of an average pack's cards counts at that
-  // 1/12, since 12 of them get a new pack. One step only: the new pack's own cheap cards aren't traded in again, so it
-  // stays on the careful side.
-  function packValues(list, trade, D) {
-    var price = pv.prices.p[D], own = pv.prices.own[D];
-    var at = function (f) { return list.map(function (pk) { return sum(pk.cards.map(function (c) { return Math.max(price[c], f); })) / pk.q; }); };
-    var sell = at(0), floor = sell.length ? sum(sell) / sell.length / TRADE_IN : 0;
-    var cards = 0, ownN = 0, cheap = 0; // cards counted, priced by their own sales, under the trade-in value (per pack)
-    list.forEach(function (pk) { pk.cards.forEach(function (c) { cards += 1 / pk.q; if (own[c]) ownN += 1 / pk.q; if (price[c] < floor) cheap += 1 / pk.q; }); });
-    return { vals: trade ? at(floor) : sell, floor: floor, sellAvg: sell.length ? sum(sell) / sell.length : 0, ownShare: cards ? ownN / cards : 0, cheapPerPack: list.length ? cheap / list.length : 0 };
+  function sorted(v) { return v.slice().sort(function (a, b) { return a - b; }); }
+  // the p-th quantile of sorted values, between neighbours (p 0.5: the median)
+  function quantile(s, p) {
+    if (!s.length) return null;
+    var x = (s.length - 1) * p, i = Math.floor(x), j = Math.min(i + 1, s.length - 1);
+    return s[i] + (s[j] - s[i]) * (x - i);
+  }
+  // Each pack's resale value, and the same for single-pack opens only (a buy of several packs is one open whose cards
+  // can't be told apart: fine for the average, wrong for the spread). Trade-ins: a card that sells for less than 1/12 of an
+  // average pack counts at that 1/12, since 12 of them get a new pack. That needs 12 such cards, so it changes only the
+  // average (a long-run figure), never the split of one pack.
+  function packValues(list, D) {
+    var price = pv.prices.p[D], own = pv.prices.n[D];
+    var at = function (l, f) { return l.map(function (pk) { return sum(pk.cards.map(function (c) { return Math.max(price[c], f); })) / pk.q; }); };
+    var sell = at(list, 0), sellAvg = sell.length ? sum(sell) / sell.length : 0, floor = sellAvg / TRADE_IN, trade = at(list, floor);
+    var single = at(list.filter(function (pk) { return pk.q === 1; }), 0);
+    var cards = 0, by = [0, 0, 0], cheap = 0; // cards counted; by own sales: none, 1-2, 3+; under the trade-in value
+    list.forEach(function (pk) { pk.cards.forEach(function (c) { var w = 1 / pk.q; cards += w; by[own[c] >= 3 ? 2 : own[c] >= 1 ? 1 : 0] += w; if (price[c] < floor) cheap += w; }); });
+    return {
+      sellAvg: sellAvg, tradeAvg: trade.length ? sum(trade) / trade.length : 0, floor: floor, single: sorted(single), packs: list.length,
+      own: by.map(function (v) { return cards ? v / cards : 0; }), cheapPerPack: list.length ? cheap / list.length : 0
+    };
+  }
+  // the answer's shape and content, so a broken or partial answer shows an error instead of wrong numbers
+  function checkValues(j) {
+    var P = j.packPrices, rows = j.packCards;
+    if (!P || !Array.isArray(rows)) throw new Error('no pack prices in the answer');
+    var len = null;
+    PRICE_DAYS.forEach(function (D) {
+      var p = P.p && P.p[D], k = P.n && P.n[D];
+      if (!Array.isArray(p) || !Array.isArray(k) || p.length !== k.length || (len != null && p.length !== len)) throw new Error('the price table is incomplete');
+      len = p.length;
+      p.forEach(function (v) { if (!(typeof v === 'number' && isFinite(v) && v >= 0)) throw new Error('a price in the table is missing'); });
+      k.forEach(function (v) { if (!(Number.isInteger(v) && v >= 0)) throw new Error('a sales count in the table is wrong'); });
+    });
+    rows.forEach(function (r) {
+      if (!Array.isArray(r) || !Number.isInteger(r[0]) || r[0] < 1 || r.length !== 1 + CARDS_PER_PACK * r[0]) throw new Error('a pack open has the wrong number of cards');
+      for (var i = 1; i < r.length; i++) if (!(Number.isInteger(r[i]) && r[i] >= 0 && r[i] < len)) throw new Error('a pack open points outside the price table');
+    });
   }
   // without prices (the Marketplace feed down) the error shows only when there is no earlier copy to keep showing
   function loadValues() {
     if (pv.loading || (pv.opens && Date.now() - pv.at < VALUE_REFRESH)) return;
     pv.loading = true;
-    fetch(VALUE_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status); if (j.packFormat !== PACK_FORMAT) { pv.stale = true; throw new Error('Motion Scout was updated: reload the page to see pack values'); } if (!Array.isArray(j.packCards) || !j.packPrices) throw new Error('Motion’s Marketplace didn’t answer, so there are no prices yet'); return j; }); })
-      .then(function (j) { pv.opens = j.packCards; pv.prices = j.packPrices; pv.days = j.packDays || null; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.at = Date.now(); pv.err = null; })
+    fetch(VALUE_URL).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status);
+        if (j.packFormat !== PACK_FORMAT) { pv.stale = true; throw new Error('Motion Scout was updated: reload the page to see pack values'); }
+        if (j.priced === false) throw new Error('the Marketplace’s sales aren’t loading, so there are no prices');
+        checkValues(j);
+        return j;
+      });
+    })
+      .then(function (j) { pv.opens = j.packCards; pv.prices = j.packPrices; pv.days = j.packDays || null; pv.skipped = j.packSkipped || 0; pv.common = j.ev && j.ev.price ? j.ev.price[0] : null; pv.asOf = j.asOf || null; pv.at = Date.now(); pv.err = null; pv.stale = false; })
       .catch(function (e) { pv.err = e.message || String(e); })
       .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
   }
   function valueBlock() {
-    var intro = 'What the 7 cards of the latest packs would sell for on the Marketplace today, after the 3% fee: each card at its median sale over the last ' + pvDays + ' days (or its rarity’s median when it hasn’t sold in them). Every kind of pack counts: bought, promo, free and trade-in.';
+    var intro = 'An estimate of what past packs’ 7 cards would resell for on the Marketplace, after the 3% fee. Each card is priced from its own median sale over the last ' + pvDays + ' days, blended with its rarity’s median: the fewer sales a card has, the more its rarity counts. Real sales can go for less, and some cards rarely sell. Every kind of pack counts: bought, promo, free and trade-in.';
     var top = '<div class="lk-bar"><div><h3>Is a pack worth it?</h3><p class="muted">' + intro + '</p></div></div>';
     if (pv.stale) top += '<p class="pk-vwarn"><b>Motion Scout was updated.</b> Reload the page for the latest pack values.</p>';
     if (!pv.opens) return '<div class="card-cut pk-block">' + top + (pv.stale ? '' : pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
-    var total = latestPacks(0).length, got = packValues(latestPacks(pvN), pvTrade, pvDays), list = got.vals, N = list.length;
-    var sorted = list.slice().sort(function (a, b) { return a - b; });
-    var avg = sum(list) / (N || 1), med = N ? (N % 2 ? sorted[(N - 1) / 2] : (sorted[N / 2 - 1] + sorted[N / 2]) / 2) : 0;
-    var bad = list.filter(function (v) { return v < BAD; }).length, good = list.filter(function (v) { return v > GOOD; }).length, mid = N - bad - good;
-    var paid = list.filter(function (v) { return v >= PACK_PRICE; }).length;
-    var money = function (v) { return '$' + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, ''); };
+    // an earlier copy still showing after a failed refresh: say so, and how old it is
+    if (pv.err && !pv.stale) top += '<p class="pk-vwarn"><b>Couldn’t refresh prices</b> (' + esc(pv.err) + ').' + (pv.asOf ? ' Showing data from ' + esc(new Date(pv.asOf).toISOString().slice(11, 16)) + ' UTC, ' + esc(new Date(pv.asOf).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })) + '.' : '') + '</p>';
+    if (!pv.opens.length) return '<div class="card-cut pk-block">' + top + '<p class="muted">' + (pv.skipped ? n(pv.skipped) + ' pack ' + plural(pv.skipped, 'open') + ' so far, but none can be priced yet: not all of their cards could be placed.' : 'No pack opens to price yet.') + '</p></div>';
+    var total = latestPacks(0).length, got = packValues(latestPacks(pvN), pvDays), S = got.single, N = S.length;
+    var bad = S.filter(function (v) { return v < BAD; }).length, good = S.filter(function (v) { return v > GOOD; }).length, mid = N - bad - good;
+    var paid = S.filter(function (v) { return v >= PACK_PRICE; }).length, med = quantile(S, 0.5);
+    var money = function (v) { return v == null ? '—' : '$' + (Math.round(v * 100) / 100).toFixed(2).replace(/\.00$/, ''); };
     var seg = '<div class="seg pk-vseg" role="group" aria-label="Packs counted">' + VALUE_WINDOWS.map(function (w) {
       var off = w && total < w;
       return '<button type="button" class="seg-btn' + (pvN === w ? ' active' : '') + '" data-pk-vn="' + w + '"' + (off ? ' disabled' : '') + '>' + (w ? 'Last ' + w : 'All ' + n(total)) + '</button>';
@@ -475,52 +518,63 @@
       '<div class="seg pk-vseg" role="group" aria-label="Prices from">' + PRICE_DAYS.map(function (D) {
         return '<button type="button" class="seg-btn' + (pvDays === D ? ' active' : '') + '" data-pk-vd="' + D + '">Prices: ' + D + ' days</button>';
       }).join('') + '</div>' +
-      '<div class="seg pk-vseg" role="group" aria-label="Cheap cards">' + [[0, 'Sell every card'], [1, 'Trade in cheap cards']].map(function (x) {
+      '<div class="seg pk-vseg" role="group" aria-label="The average">' + [[0, 'Average: sell every card'], [1, 'Average: trade cheap cards in']].map(function (x) {
         return '<button type="button" class="seg-btn' + (+pvTrade === x[0] ? ' active' : '') + '" data-pk-vt="' + x[0] + '">' + x[1] + '</button>';
       }).join('') + '</div>';
     var tile = function (cls, k, v, sub) { return '<div class="dt' + (cls ? ' ' + cls : '') + '"><small>' + k + '</small><b>' + v + '</b><span>' + sub + '</span></div>'; };
-    var share = function (k) { return fPct(pct(k, N)); };
+    var share = function (k) { return N ? fPct(pct(k, N)) : '—'; }; // no single packs (only buys of several): no split to show
     var bar = [['pk-v-bad', bad, 'Bad'], ['pk-v-mid', mid, 'Average'], ['pk-v-good', good, 'Good']].filter(function (x) { return x[1]; }).map(function (x) {
       return '<i class="' + x[0] + '" style="flex:' + x[1] + '" title="' + x[2] + ': ' + share(x[1]) + ' (' + n(x[1]) + ' ' + plural(x[1], 'pack') + ')"></i>';
     }).join('');
+    // how sure the rarity prices are: few sales, or a window widened past the one picked, is low confidence
+    var rar = (pv.prices.rar && pv.prices.rar[pvDays]) || [];
+    var rarNote = rar.length ? ' Rarity medians after the fee: ' + rar.map(function (x, i) {
+      var low = x[1] < 5 || x[2] !== pvDays;
+      return RAR[i] + ' ' + money(x[0]) + ' (' + n(x[1]) + ' ' + plural(x[1], 'sale') + ' ' + (x[2] ? 'in ' + x[2] + ' days' : 'since launch') + (low ? ', <b class="pk-vlow">low confidence</b>' : '') + ')';
+    }).join(' · ') + '.' : '';
     var chart = '', L = MS.onchain && MS.onchain.lines, wi = VALUE_WINDOWS.indexOf(pvN), wd = function (d) { return d.w && d.w[pvDays] ? d.w[pvDays][wi] : null; };
     if (L && pv.days && pv.days.some(wd)) {
       var days = pv.days.map(function (d, i) { return { date: d.date, today: i === pv.days.length - 1, v: wd(d) }; });
-      var SELL_C = '#7AFDFD', TRADE_C = '#C9A3FF';
-      var split = function (a, k) { return 'bad ' + a[k] + '% · average ' + a[k + 1] + '% · good ' + a[k + 2] + '%'; };
-      chart = '<h4 class="pk-sub pk-vch">Pack value, day by day</h4>' +
-        MS.onchain.legend([{ label: 'Selling every card', color: SELL_C }, { label: 'Trading cheap cards in', color: TRADE_C }]) +
-        L(days, [
-          { label: 'Selling every card', color: SELL_C, get: function (d) { return d.v ? d.v[0] : null; } },
-          { label: 'Trading cheap cards in', color: TRADE_C, get: function (d) { return d.v ? d.v[1] : null; } }
-        ], {
-          label: 'What the latest packs were worth each day, at that day’s prices', dots: true, fmt: function (v) { return '$' + v; }, ref: { v: PACK_PRICE, label: 'Pack price $' + PACK_PRICE },
+      var AVG_C = '#7AFDFD', MED_C = '#FFC94D', TRADE_C = '#C9A3FF';
+      var lines = [
+        { label: 'Typical pack (median)', color: MED_C, get: function (d) { return d.v ? d.v[2] : null; } },
+        { label: 'Average, selling every card', color: AVG_C, get: function (d) { return d.v ? d.v[0] : null; } },
+        { label: 'Average, trading cheap cards in', color: TRADE_C, get: function (d) { return d.v ? d.v[1] : null; } }
+      ];
+      chart = '<h4 class="pk-sub pk-vch">Pack value, day by day</h4>' + MS.onchain.legend(lines) +
+        L(days, lines, {
+          label: 'What the packs were worth each day, at that day’s prices', dots: true, fmt: function (v) { return '$' + v; }, ref: { v: PACK_PRICE, label: 'Pack price $' + PACK_PRICE },
           tip: function (d) {
             if (!d.v) return MS.onchain.tipHead(d) + '<span>Not enough sales yet to price every rarity</span>';
-            return MS.onchain.tipHead(d) + '<b>' + money(d.v[0]) + '</b><span>selling every card · ' + split(d.v, 2) + '</span>' +
-              '<b>' + money(d.v[1]) + '</b><span>trading cheap cards in · ' + split(d.v, 5) + '</span><span>' + n(d.v[8]) + ' packs counted</span>';
+            return MS.onchain.tipHead(d) + '<b>' + money(d.v[2]) + '</b><span>typical pack · bad ' + d.v[3] + '% · average ' + d.v[4] + '% · good ' + d.v[5] + '% (' + n(d.v[7]) + ' single packs)</span>' +
+              '<b>' + money(d.v[0]) + '</b><span>average, selling every card</span><b>' + money(d.v[1]) + '</b><span>average, trading cheap cards in</span><span>' + n(d.v[6]) + ' packs counted</span>';
           }
         }) +
-        '<p class="muted pk-vnote">Each day: ' + (pvN ? 'the latest ' + pvN : 'all the') + ' packs opened by the end of that day, at that day’s prices (each card’s median sale over the ' + pvDays + ' days before). Hover or tap a day for the numbers.</p>';
+        '<p class="muted pk-vnote">Each day: ' + (pvN ? 'the latest ' + pvN : 'all the') + ' packs opened by the end of that day, at that day’s prices (sales over the ' + pvDays + ' days before). Hover or tap a day for the numbers.</p>';
     }
+    var avgNow = pvTrade ? got.tradeAvg : got.sellAvg;
     var tradeNote = pvTrade
-      ? ' With trade-ins, every card that sells for under ' + money(got.floor) + ' counts at ' + money(got.floor) + ' instead: any ' + TRADE_IN + ' cards trade in for a new pack, and these packs’ cards sell for ' + money(got.floor * TRADE_IN) + ' on average, so each is worth 1/' + TRADE_IN + ' of that.'
-      : '';
-    var need = got.cheapPerPack > 0 ? Math.ceil(TRADE_IN / got.cheapPerPack) : null;
-    var needNote = need ? ' A trade-in takes ' + TRADE_IN + ' cards, and these packs give about ' + (Math.round(got.cheapPerPack * 10) / 10) + ' cards a pack worth less than 1/' + TRADE_IN + ' of a pack (' + money(got.floor) + '), so on average it takes ' + need + ' packs opened to get one: with fewer, the cheap cards can only be sold.' : '';
-    var ownNote = ' With ' + pvDays + '-day prices, ' + Math.round(got.ownShare * 100) + '% of these cards are priced by their own sales and the rest by their rarity’s median.';
+      ? ' The trading average counts every card under ' + money(got.floor) + ' at ' + money(got.floor) + ': any ' + TRADE_IN + ' cards trade in for a new pack, worth ' + money(got.floor * TRADE_IN) + ' on average. That needs ' + TRADE_IN + ' such cards, so it’s a long-run figure for someone who opens many packs; the typical pack and the split always use sale values.'
+      : rar[0] && rar[0][0] != null ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * rar[0][0]) + ' after the fee.' : '';
+    var needNote = got.cheapPerPack > 0 ? ' These packs give about ' + (Math.round(got.cheapPerPack * 10) / 10) + ' cards a pack worth under ' + money(got.floor) + ' (1/' + TRADE_IN + ' of an average pack), so collecting ' + TRADE_IN + ' of them takes about ' + n(Math.round(TRADE_IN / got.cheapPerPack)) + ' packs.' : '';
+    var pc = function (v) { return Math.round(v * 100) + '%'; };
+    var ownNote = ' Of these cards, ' + pc(got.own[2]) + ' are priced with 3 or more of their own sales in ' + pvDays + ' days, ' + pc(got.own[1]) + ' with 1–2 (blended with their rarity’s median) and ' + pc(got.own[0]) + ' by their rarity’s median alone.';
+    var multi = got.packs > N ? ' Buys of several packs count in the average at the buy’s average; the typical pack, the split and the 1-in-10 figures use the ' + n(N) + ' single-pack opens only.' : '';
+    var skipped = pv.skipped ? ' ' + n(pv.skipped) + ' ' + plural(pv.skipped, 'open') + ' left out: not all of their cards could be placed.' : '';
     return '<div class="card-cut pk-block">' + top + '<div class="pk-vsegs">' + seg + '</div>' +
       '<div class="dtiles pk-vtiles">' +
-        tile('', 'A pack’s cards sell for', money(avg), 'on average · median ' + money(med) + ' · the pack costs $' + PACK_PRICE) +
-        tile('pk-v-bad', 'Bad pack', share(bad), 'worth under $' + BAD + ' · ' + n(bad) + ' of ' + n(N)) +
-        tile('pk-v-mid', 'Average pack', share(mid), '$' + BAD + ' to $' + GOOD + ' · ' + n(mid) + ' of ' + n(N)) +
-        tile('pk-v-good', 'Good pack', share(good), 'worth over $' + GOOD + ' · ' + n(good) + ' of ' + n(N)) +
+        tile('', 'Typical pack', N ? money(med) : '—', N ? 'the median of ' + n(N) + ' single packs · the pack costs $' + PACK_PRICE : 'needs single-pack opens; these were all buys of several packs') +
+        tile('', pvTrade ? 'Average, trading in' : 'Average', money(avgNow), pvTrade ? 'cheap cards counted at their trade-in value · selling every card ' + money(got.sellAvg) : 'over ' + n(got.packs) + ' packs · a few big pulls lift it above the typical pack') +
+        tile('pk-v-bad', 'Bad pack', share(bad), 'worth under $' + BAD + (N ? ' · ' + n(bad) + ' of ' + n(N) : ' · no single-pack opens here')) +
+        tile('pk-v-mid', 'Average pack', share(mid), '$' + BAD + ' to $' + GOOD + (N ? ' · ' + n(mid) + ' of ' + n(N) : ' · no single-pack opens here')) +
+        tile('pk-v-good', 'Good pack', share(good), 'worth over $' + GOOD + (N ? ' · ' + n(good) + ' of ' + n(N) : ' · no single-pack opens here')) +
       '</div>' +
       '<div class="pk-vbar" aria-hidden="true">' + bar + '</div>' +
-      (N >= 10 ? '<p class="pk-vwarn"><b>These are averages over ' + n(N) + ' packs.</b> Open just a few and yours can land far from them, very bad or very good: in these packs, 1 in 10 was worth under ' + money(sorted[Math.floor((N - 1) * 0.1)]) + ' and 1 in 10 over ' + money(sorted[Math.ceil((N - 1) * 0.9)]) + '.</p>' : '') +
-      '<p class="muted pk-vnote">' + share(paid) + ' of these packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(sorted[N - 1] || 0) + '.' +
-        (pvTrade ? tradeNote : pv.common ? ' A trade-in gives up 12 cards; 12 commons sell for about ' + money(12 * pv.common * 0.97) + '.' : '') + needNote + ownNote +
-        ' A buy of several packs counts each at the buy’s average. Today’s prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' + chart +
+      (N >= 20 ? '<p class="pk-vwarn"><b>Open just a few packs and yours can land far from these numbers.</b> Of these ' + n(N) + ' single packs, 1 in 10 was worth under about ' + money(quantile(S, 0.1)) + ' and 1 in 10 over about ' + money(quantile(S, 0.9)) + '.</p>'
+        : N ? '<p class="pk-vwarn"><b>Only ' + n(N) + ' single ' + plural(N, 'pack') + ' here:</b> too few to say how far one pack can land from these numbers.</p>' : '') +
+      '<p class="muted pk-vnote">' + (N ? share(paid) + ' of these single packs are worth the $' + PACK_PRICE + ' price or more; the best is worth ' + money(S[N - 1]) + '.' : '') +
+        tradeNote + needNote + ownNote + rarNote + multi + skipped +
+        ' Recent prices, not the prices on the day: a thin market moves them a lot. Not financial advice.</p>' + chart +
     '</div>';
   }
 

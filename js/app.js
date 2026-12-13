@@ -262,7 +262,8 @@
         stars: r.stars || mineStars(r.key) || (s && s.stars != null ? s.stars : null), estStars: est, predictedStars: est,
         starsFrom: r.stars ? 'game' : mineStars(r.key) ? 'yours' : (s && s.stars != null) ? 'game' : null,
         // real scores when Motion publishes them (scaled so the top creator = 1,000), else value from rank
-        points: hasScores ? Math.round(1000 * (r.score || 0) / topScore) : Math.round(1000 * (N - r.position + 1) / N), score: r.score,
+        points: hasScores ? Math.round(10000 * (r.score || 0) / topScore) / 10 : Math.round(1000 * (N - r.position + 1) / N), // tenths, like api/locks.js; rounded only on screen
+        score: r.score,
         platforms: s ? s.platforms : [], x: x, yt: yt,
         perPost: x && x.posts > 0 ? x.views / x.posts : null,
         m: r.id && met[r.id] ? met[r.id] : null, reach: r.id && met[r.id] ? reachOf(met[r.id]) : null
@@ -418,7 +419,7 @@
           if (lu.stars - p.stars + stars > lu.cap) return;
           if (ri && caps[r] != null && lu.count[ri] - (p.ri === ri ? 1 : 0) + 1 > caps[r]) return;
           var gain = deckPoints(c) * b - deckPoints(p.c) * p.boost, today = c.points * b - p.c.points * p.boost;
-          if (gain >= 20) all.push({ c: c, r: r, out: p.c, price: f[r].price, gain: gain, today: today });
+          if (gain >= 20) all.push({ c: c, r: r, out: p.c, outPick: p, boost: b, price: f[r].price, gain: gain, today: today });
         });
       });
     });
@@ -432,7 +433,9 @@
     if (front.length > 1) pick.push(front[front.length - 1]);
     var was = MS.locks && MS.locks.standing ? MS.locks.standing(lu.score) : null;
     return '<div class="lineup-pack lineup-swaps"><p><b>One-card swaps</b> at today’s cheapest listings, up to $' + SWAP_MAX + ':</p><ul>' + pick.map(function (s) {
-      var st = was ? MS.locks.standing(lu.score + s.today) : null;
+      // the whole deck after the swap, added up the one way every page does (not today's score + the difference)
+      var after = MS.lineup.score(lu.picks.map(function (p) { return p === s.outPick ? { points: s.c.points, boost: s.boost } : { points: p.c.points, boost: p.boost }; }));
+      var st = was ? MS.locks.standing(after) : null;
       return '<li><b>$' + fUsd(s.price) + '</b> ' + esc(rarityLabel(s.r)) + ' @' + esc(s.c.handle) + (s.c === s.out ? ' instead of your ' : ' for ') + (s.c === s.out ? 'current card' : '@' + esc(s.out.handle)) +
         ' <em>+' + fInt(s.gain) + ' pts</em>' + (st && st.place < was.place ? ' · #' + was.place + ' → #' + st.place : '') + '</li>';
     }).join('') + '</ul><p>What the numbers say right now, not advice: scores and listings change. <b>DYOR.</b></p></div>';
@@ -456,7 +459,7 @@
       budget: budget, floors: floorsReady ? function (c) { return c.id ? MS.sales.floors(c.id) : null; } : null });
     var owned = list.filter(function (c) { return myCards[c.key] && myCards[c.key].r; }).length;
     var histReady = list.some(function (c) { return c.usual != null; }), hw = histReady ? state.histWeight : 0;
-    $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★' + (budget ? ' · $' + fUsd(budget) : '');
+    $('lineup-title').textContent = 'Build a deck · ≤' + cfg.lineup.starCap + '★' + (budget != null ? ' · $' + fUsd(budget) : '');
     $('lineup-sub').textContent = 'Set a star cap and, if you like, how many dollars you’ll spend: the builder drafts the ' + cfg.lineup.size + ' creators with the best ' + (state.board.hasScores ? 'Motion Score' : 'rank-based value') + ' that fit, with card boosts and the tournament’s rarity limits. A planning draft: submit your lineup in Motion’s Homebase.';
     // The controls are drawn once, so dragging the slider isn't interrupted by re-rendering.
     if (!$('cap-range')) {
@@ -475,7 +478,7 @@
         '<label class="cap-ctl hist-ctl" title="0 = today’s Motion Scores only. Further right = each creator’s usual level counts more."><span>History</span><input type="range" id="hist-range" min="0" max="100" step="25" aria-label="How much each creator’s history counts, percent"><b id="hist-out"></b></label>' +
         '<button type="button" class="btn btn-ghost" id="btn-config"><span>Boosts</span></button>' +
         '<span class="muted" id="lineup-mode"></span></div><div id="lineup-rules"></div><div id="lineup-body"></div></div>';
-      if (budget) $('budget-num').value = budget;
+      if (budget != null) $('budget-num').value = budget;
     }
     $('lineup-rules').innerHTML = rulesHtml(rules, cfg.lineup.starCap);
     if (String($('cap-range').value) !== String(cfg.lineup.starCap)) $('cap-range').value = cfg.lineup.starCap;
@@ -492,9 +495,11 @@
     if (Number($('hist-range').value) !== state.histWeight) $('hist-range').value = state.histWeight;
     $('hist-range').disabled = !histReady;
     $('hist-out').textContent = !histReady ? '…' : hw ? hw + '%' : 'Off';
-    $('only-mine').checked = state.onlyMine && !budget;
-    $('only-mine').disabled = !useCards || !!budget;
-    $('lineup-mode').textContent = budget
+    $('only-mine').checked = state.onlyMine && budget == null;
+    $('only-mine').disabled = !useCards || budget != null;
+    $('lineup-mode').textContent = budget === 0
+      ? 'Budget $0: only the cards you own.'
+      : budget != null
       ? 'Buying at today’s cheapest Marketplace listings' + (useCards ? ', plus the cards you own (free)' : '') + '. The builder picks which rarity to buy for each creator.' + (floorsReady ? '' : ' Loading prices…')
       : !useCards
       ? 'No cards loaded, so every creator counts with a Common 1× card.'
@@ -502,7 +507,7 @@
       : 'Picking from everyone: your cards add their boosts, the rest count as Common 1×.';
     state.lastPicks = lu.error ? [] : lu.picks.map(function (p) { return p.c.key; });
     state.lastLu = lu.error ? null : lu;
-    if (budget && !floorsReady) {
+    if (budget && !floorsReady) { // $0 buys nothing, so it needs no prices
       $('lineup-body').innerHTML = '<div class="empty">' + (MS.sales && MS.sales.failed && MS.sales.failed()
         ? 'Couldn’t read Marketplace prices right now. Clear the budget to draft without prices, or try again in a minute.' : 'Loading Marketplace prices…') + '</div>';
       state.lastPicks = []; state.lastLu = null;
@@ -523,23 +528,23 @@
           '<span class="lp-top">' + avatarHtml(p.c, 34) + '<span class="lp-rank">#' + p.c.position + '</span></span>' +
           '<span class="lp-handle">@' + esc(p.c.handle) + '</span>' +
           '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' +
-            (p.rarity && (budget || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
-          (budget ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
+            (p.rarity && (budget != null || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
+          (budget != null ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
           (p.c.usual != null ? '<span class="lp-hist">' + (hw && p.c.risk ? '<i class="rk rk-' + p.c.risk + '" title="At this level or higher ' + Math.round(p.c.share * 100) + '% of the last ' + histDays() + ' days">' + p.c.risk + ' risk</i>' : '') +
             '<span>now ' + fInt(p.c.points) + ' · avg ' + fInt(p.c.usual) + '</span></span>' : '') +
         '</button>';
       }).join('') + '</div>' +
       '<div class="lineup-total"><span>' + (lu.usesPredicted ? 'Estimated stars' : 'Stars') + ' <b>' + (lu.usesPredicted ? '≈' : '') + lu.stars + ' / ' + lu.cap + '</b></span>' +
-        (budget ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value' + (avg != null ? ' now' : '') + ' <b>' + fInt(lu.score) + '</b></span>' +
+        (budget != null ? '<span>Cost <b>$' + fUsd(lu.cost) + ' / $' + fUsd(budget) + '</b></span>' : '') + '<span>Deck value' + (avg != null ? ' now' : '') + ' <b>' + fInt(lu.score) + '</b></span>' +
         (avg != null ? '<span title="The same deck at each creator’s average over the last ' + histDays() + ' days: every past rank counts as what that rank scores today">' + histDays() + '-day average <b>' + fInt(avg) + '</b>' + (avgDiff ? ' <small class="muted">' + (avgDiff > 0 ? '+' : '−') + Math.abs(avgDiff) + '%</small>' : '') + '</span>' : '') +
         (hw && hw < 100 ? '<span>With history <b>' + fInt(lu.valued) + '</b></span>' : '') +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
       standingHtml(lu.score) +
-      (!budget && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
-      (budget ? packValueHtml() : '') +
+      (budget == null && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
+      (budget ? packValueHtml() : '') + // not for $0
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show with <b>Edit cards</b>. ' : '') +
-      (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every minute; a listing can sell or change before you buy. ' : '') +
+      (budget ? 'Prices are the cheapest listing of each rarity on Motion’s Marketplace right now, checked every few minutes; a listing can sell or change before you buy. ' : '') +
       (avg != null ? 'The average is an estimate from saved ranks: every rank a creator held in the last ' + histDays() + ' days counts as what that rank scores today. If it’s well below the value now, the deck is riding a hot streak. ' : '') +
       'Rarity limits come from the tournament’s rules.</p>';
   }
@@ -578,7 +583,7 @@
         });
       });
     });
-    return covered >= 0.5 ? { pack: ev / covered * d.cards, price: d.price, cards: d.cards } : null;
+    return covered >= 0.5 ? { pack: ev / covered * d.cards, price: d.price, cards: d.cards, covered: covered } : null;
   }
   // where this deck would land among the lineups already locked for the tournament (all valued on today's
   // Motion Scores, the same way the game adds up a lineup), and that place's prize from Motion's table
@@ -590,7 +595,7 @@
     // what each prize step takes today, and how far this deck is from it
     var tiers = (st.tiers || []).map(function (x) {
       return '<li class="' + (x.reached ? 'is-in' : '') + '"><b>Top ' + x.top + '</b>' +
-        '<span class="lt-floor">' + (x.floor > 0 ? 'over ' + fInt(x.floor) + ' pts' : 'any score') + '</span>' +
+        '<span class="lt-floor">' + (x.floor > 0 ? fInt(x.floor) + '+ pts' : 'any score') + '</span>' +
         '<span class="lt-prize">' + esc(x.prize) + '</span>' +
         '<span class="lt-me">' + (x.reached ? '✓ in' : '−' + fInt(x.short) + ' pts') + '</span></li>';
     }).join('');
@@ -602,14 +607,14 @@
   function packValueHtml() {
     var v = packValue();
     if (!v) return '';
-    return '<p class="lineup-pack"><b>Packs:</b> a Starter Pack is $' + v.price + ' for ' + v.cards + ' random cards. At the cheapest listings right now (updates as they change) those cards would cost about <b>$' +
-      fInt(v.pack) + '</b> on average, but you can’t choose the creators, much of that comes from the chance of a rare or better, and thin listings may not sell at these prices. <b>DYOR.</b></p>';
+    return '<p class="lineup-pack"><b>Packs:</b> a Starter Pack is $' + v.price + ' for ' + v.cards + ' random cards. Their replacement cost, buying the same cards at the cheapest listings right now (updates as they change), is about <b>$' +
+      fInt(v.pack) + '</b> on average (' + Math.round(v.covered * 100) + '% of the pack odds have a listing; the rest are left out). That’s what the cards cost to buy, not what they resell for: Insights → Is a pack worth it? estimates resale. And you can’t choose the creators, much of that comes from the chance of a rare or better, and thin listings may not sell at these prices. <b>DYOR.</b></p>';
   }
   function fUsd(v) { v = +v || 0; return v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
   function setBudget(v) {
-    v = Number(v);
-    state.budget = v > 0 ? Math.min(1e6, v) : null;
-    if (state.budget) lsSet(LS_BUDGET, String(state.budget)); else lsDel(LS_BUDGET);
+    // an empty field: no budget; 0: buy nothing, use only your cards; more: buy at today's cheapest listings
+    state.budget = String(v).trim() === '' || !(Number(v) >= 0) ? null : Math.min(1e6, Number(v));
+    if (state.budget != null) lsSet(LS_BUDGET, String(state.budget)); else lsDel(LS_BUDGET);
     renderLineup();
   }
 
@@ -1277,7 +1282,7 @@
     return '<section class="dsec"><h3>Last 3 days <span class="muted">from Motion · updated ' + esc(fDay(state.metrics.asOf)) + '</span></h3><div class="dtiles">' + tiles + '</div>' +
       '<p class="muted ch-note">Motion’s own analytics, updated once a day. Percentages compare with the 3 days before.</p></section>';
   }
-  MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget || Object.keys(myCards).length) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
+  MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget != null || Object.keys(myCards).length) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
   MS.onLocks = function () { if (state.board) renderLineup(); }; // the tournament's rules arrived (js/locks.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
@@ -2203,7 +2208,8 @@
     var d = e.target.dataset || {}, key = d.card || d.stars;
     if (!key) return;
     var m = myCards[key] || { r: '', s: null };
-    if (d.card) { m.r = e.target.value; delete m.all; } else m.s = e.target.value ? Number(e.target.value) : null;
+    // a rarity the wallet holds keeps the wallet's other rarities for the builder; one it doesn't hold replaces them
+    if (d.card) { m.r = e.target.value; if (!m.r || !m.all || m.all.indexOf(m.r) < 0) delete m.all; } else m.s = e.target.value ? Number(e.target.value) : null;
     if (m.r || m.s) myCards[key] = m; else delete myCards[key];
     saveCards();
   });
@@ -2241,7 +2247,7 @@
   try { applySaved(JSON.parse(lsGet(LS_SET) || '{}') || {}); } catch (e) { /* ignore bad settings */ }
   state.onlyMine = lsGet('motionScout.onlyMine.v1') !== '0';
   state.histWeight = [25, 50, 75, 100].indexOf(Number(lsGet(LS_HISTW))) >= 0 ? Number(lsGet(LS_HISTW)) : 0;
-  state.budget = Number(lsGet(LS_BUDGET)) > 0 ? Number(lsGet(LS_BUDGET)) : null;
+  state.budget = lsGet(LS_BUDGET) != null && lsGet(LS_BUDGET) !== '' && Number(lsGet(LS_BUDGET)) >= 0 ? Number(lsGet(LS_BUDGET)) : null;
   state.cfg.lineup.starCap = Math.round(Math.min(CAP_MAX, Math.max(CAP_MIN, state.cfg.lineup.starCap)));
   ['motionScout.data.v1', 'motionScout.source.v1', 'motionScout.self.v1'].forEach(lsDel); // left over from older versions
   renderHow();
@@ -2257,6 +2263,9 @@
         if (!state.board || !$('wallet-in') || !$('wallet-go')) return;
         clearInterval(wt);
         $('wallet-in').value = wm[1];
+        // a link shouldn't wipe cards someone set by hand without asking; with nothing saved it loads straight away
+        var have = Object.keys(myCards).length;
+        if (have && !window.confirm('Load the cards of ' + wm[1].slice(0, 6) + '…' + wm[1].slice(-4) + '? This replaces the ' + have + ' creator' + (have === 1 ? '' : 's') + ' saved in My cards.')) return;
         importWallet();
       }, 500);
     }

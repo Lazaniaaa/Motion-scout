@@ -8,7 +8,7 @@
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/tournament' : 'https://motion-scout.vercel.app/api/tournament';
   var HISTORY = URL.replace('/api/tournament', '/api/data?mode=tournament'), PRELOCK = URL.replace('/api/tournament', '/api/prelock?t=');
-  var REFRESH = 60000, STEP = 50, LS = 'motionScout.board.v1';
+  var REFRESH = 120000, STEP = 50, LS = 'motionScout.board.v1';
   var BOARDS = [['global', 'Global'], ['tournament', 'Tournament'], ['lineups', 'Lineups']];
   var RAR = ['common', 'rare', 'epic', 'legendary'], RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857'];
   var NETS = [['X', '#D6E0F0'], ['YT', '#FF6B6B'], ['IG', '#C9A3FF'], ['TT', '#7AFDFD']]; // the order of a creator's `by`
@@ -174,8 +174,8 @@
     return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000.' + (split ? ' The bar shows which network the points come from.' : '')) + (running() && split ? thinNote(list) : '') + raceChart(list) +
       bestDeck(list) +
       '<div class="cs" data-cs="tour"><input type="text" class="cs-input" id="tb-cfind" placeholder="Find a creator: name or @handle" aria-label="Find a creator by name or X handle" autocomplete="off" spellcheck="false" maxlength="40" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tb-cfind-list" value="' + esc(cfind) + '"><ul class="cs-list" id="tb-cfind-list" role="listbox" aria-label="Matching creators" hidden></ul></div>' +
-      (pre && pre.stars ? '<p class="muted tb-since"><b>Stars at lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
-      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars at lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
+      (pre && pre.stars ? '<p class="muted tb-since"><b>Stars before lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
+      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars before lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
       '<div id="tb-crows">' + creatorRows(list, best, total, prev, was) + '</div></div>';
   }
   function creatorRows(list, best, total, prev, was) {
@@ -274,21 +274,21 @@
   }
   function deckCost(l) {
     if (!MS.sales || !MS.sales.ready || !MS.sales.ready()) return null;
-    var now = priceDeck(l, null), then = pre && pre.at ? priceDeck(l, pre) : null;
-    return now ? { now: now, then: then, base: then || now } : null; // base: what the sorts use
+    var now = priceDeck(l, null), then = pre && pre.at ? priceDeck(l, pre) : null, base = pre && pre.at ? then : now;
+    return now || then ? { now: now, then: then, base: base } : null; // base: what the sorts use, the same moment for every deck (null: sorted last)
   }
   function money(c) { return (c.guessed ? '≈' : '') + '$' + n(c.usd); }
   function costCell(l) {
     var c = l.cost;
     if (!c) return '';
-    return '<span class="tb-cost" title="' + esc('Cheapest listing of each card, else its last sale' + (c.base.guessed ? '; ≈ = some cards had neither, so their price is estimated' : '')) + '">' +
-      (c.then ? '<span><small>' + esc(shortDay(pre.locksAt)) + '</small> <b>' + money(c.then) + '</b></span>' : '') + '<span><small>now</small> <b>' + money(c.now) + '</b></span>' +
-      (sortBy === 'value' && c.base.usd > 0 ? '<i>' + n(l.score / c.base.usd) + ' pts/$</i>' : '') + '</span>';
+    return '<span class="tb-cost" title="' + esc('Cheapest listing of each card, else its last sale' + (c.base && c.base.guessed ? '; ≈ = some cards had neither, so their price is estimated' : '')) + '">' +
+      (c.then ? '<span><small>' + esc(shortDay(pre.locksAt)) + '</small> <b>' + money(c.then) + '</b></span>' : '') + (c.now ? '<span><small>now</small> <b>' + money(c.now) + '</b></span>' : '') +
+      (sortBy === 'value' && c.base && c.base.usd > 0 ? '<i>' + n(l.score / c.base.usd) + ' pts/$</i>' : '') + '</span>';
   }
   function shortDay(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
 
   function lineupRow(l, was) {
-    var isOpen = !!open[l.wallet], panel = 'tb-deck-' + l.wallet, prize = prizeText(l.place);
+    var isOpen = !!open[l.wallet], panel = esc('tb-deck-' + l.wallet), prize = prizeText(l.place);
     var cards = l.cards.slice().sort(function (a, b) { return b[2] - a[2]; });
     return '<li class="lk-titem' + (isOpen ? ' is-open' : '') + '"><div class="lk-trow' + (l.rank <= 3 ? ' lk-podium' : '') + '">' +
       '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(l.wallet) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + l.rank + '</span></button>' +
@@ -311,11 +311,13 @@
     var list = q ? data.lineups.filter(function (l) { return l.wallet.indexOf(q) >= 0; }) : data.lineups;
     data.lineups.forEach(function (l) { l.cost = deckCost(l); });
     if (sortBy !== 'place') {
-      if (!data.lineups[0] || !data.lineups[0].cost) return '<p class="empty">Loading Marketplace prices…</p>';
-      var key = { cheap: function (l) { return l.cost.base.usd; }, dear: function (l) { return -l.cost.base.usd; }, value: function (l) { return l.cost.base.usd > 0 ? -l.score / l.cost.base.usd : 0; } }[sortBy];
+      if (!data.lineups.some(function (l) { return l.cost; })) return '<p class="empty">Loading Marketplace prices…</p>';
+      // a deck without a price yet goes last, whatever the order
+      var usdOf = function (l) { return l.cost && l.cost.base && l.cost.base.usd != null ? l.cost.base.usd : null; };
+      var key = { cheap: function (l) { var u = usdOf(l); return u == null ? Infinity : u; }, dear: function (l) { var u = usdOf(l); return u == null ? Infinity : -u; }, value: function (l) { var u = usdOf(l); return u == null ? Infinity : u > 0 ? -l.score / u : 0; } }[sortBy];
       var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0;
       if (paidOnly && paid) list = list.filter(function (l) { return l.place <= paid; });
-      list = list.slice().sort(function (a, b) { return key(a) - key(b) || a.place - b.place; });
+      list = list.slice().sort(function (a, b) { var ka = key(a), kb = key(b); return (ka === kb ? 0 : ka < kb ? -1 : 1) || a.place - b.place; });
     }
     return (was ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') + (list.length ? '<ol class="lk-tlist">' + list.slice(0, shown).map(function (l) { return lineupRow(l, was); }).join('') + '</ol>' : '<p class="empty">No lineup from this wallet in the tournament.</p>') +
       (list.length > shown ? '<button type="button" class="link-btn lk-tmore" data-tb-more="">Show ' + Math.min(STEP, list.length - shown) + ' more of ' + n(list.length) + '</button>' : '');

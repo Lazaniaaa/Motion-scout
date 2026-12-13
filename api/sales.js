@@ -10,7 +10,7 @@
  */
 'use strict';
 
-const { tokenIdFor, talentHash, talents, RARITY } = require('./locks.js').shared;
+const { tokenIdFor, talentHash, talents, RARITY, CARD_VERSIONS } = require('./locks.js').shared;
 
 const FEED = 'https://motion.game/api/marketplace/union/activities/search';
 const ITEMS = 'https://motion.game/api/marketplace/union/items/byCollection';
@@ -52,7 +52,8 @@ async function allItems() {
   let cont = null;
   for (let p = 0; p < MAX_ITEM_PAGES; p++) {
     const j = await itemsPage(cont);
-    const list = (j && j.items) || [];
+    if (!j || !Array.isArray(j.items)) throw new Error('Marketplace listings: unexpected reply'); // not the same as nothing listed
+    const list = j.items;
     out.push(...list);
     cont = j && j.continuation;
     if (!cont || list.length < PAGE) break;
@@ -72,7 +73,8 @@ async function build(opts) {
     let cursor = null;
     for (let p = 0; p < MAX_PAGES; p++) {
       const j = await feedPage(cursor);
-      const list = (j && j.activities) || [];
+      if (!j || !Array.isArray(j.activities)) throw new Error('Marketplace sales: unexpected reply'); // not the same as no sales
+      const list = j.activities;
       out.push(...list);
       cursor = j && j.cursor;
       // newest first: stop once a page reaches back past the cut-off
@@ -82,12 +84,12 @@ async function build(opts) {
     return out;
   })()]);
 
-  // token id (decimal) -> creator + rarity; versions 1-2 cover the cards out so far
+  // token id (decimal) -> creator + rarity, for every card version tried (locks.js CARD_VERSIONS)
   const names = {};
   board.forEach((t) => {
     if (!t.talentId) return;
     const h = talentHash(t.talentId);
-    for (let r = 1; r <= 4; r++) for (let v = 1; v <= 2; v++) {
+    for (let r = 1; r <= 4; r++) for (const v of CARD_VERSIONS) {
       names[BigInt(tokenIdFor(h, r, v)).toString()] = { id: t.talentId, name: t.talentName || null, stars: num(t.starScore), rarity: RARITY[r - 1], version: v };
     }
   });
@@ -125,7 +127,7 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, stale-while-revalidate=300, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=180, stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');

@@ -25,8 +25,8 @@
     opts = opts || {};
     var size = cfg.lineup.size, cap = cfg.lineup.starCap, cb = cfg.cardBoosts || {};
     var owned = boosts && Object.keys(boosts).length ? boosts : null;
-    var budget = opts.budget > 0 ? opts.budget : null;
-    var onlyOwned = !budget && !!owned && opts.onlyOwned !== false;
+    var budget = typeof opts.budget === 'number' && opts.budget >= 0 ? opts.budget : null; // 0: nothing to spend, so only cards you own
+    var onlyOwned = budget == null && !!owned && opts.onlyOwned !== false;
     var rOf = opts.rarity || {}, allOf = opts.ownedAll || {}, value = opts.value || function (c) { return c.points; };
     var caps = opts.caps || {};
     var lim = RAR.map(function (r, i) { return i === 0 || caps[r] == null ? size : Math.max(0, Math.min(size, caps[r])); });
@@ -48,8 +48,8 @@
         (allOf[c.key] || []).forEach(function (r) { if (r !== rOf[c.key] && cb[r] > 0) o.push(mk(r, cb[r], 0, true)); });
       }
       else if (onlyOwned) return;
-      else if (!budget) o.push(mk(null, 1, 0, false));
-      if (budget) { // also a rarer card of a creator you already own
+      else if (budget == null) o.push(mk(null, 1, 0, false));
+      if (budget > 0) { // also a rarer card of a creator you already own (a $0 budget buys nothing, however cheap)
         var f = opts.floors ? opts.floors(c) : null;
         if (f) RAR.forEach(function (r) {
           if (f[r] && f[r].price > 0) o.push(mk(r, cb[r] || 1, Math.round(f[r].price * 100), false, f[r]));
@@ -63,16 +63,16 @@
 
     var nCreators = groups.length;
     if (nCreators < size) {
-      return { error: budget
+      return { error: budget != null
         ? 'Only ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' can go in a deck right now (cards you own, plus creators with a card listed on the Marketplace' + (opts.floors ? '' : ', which is still loading') + '). A deck needs ' + size + '.'
         : owned && onlyOwned
         ? 'Your cards cover ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' in this data. A lineup needs ' + size + ' different creators: add more with Edit cards, or turn off “Only creators I own”.'
         : 'Need at least ' + size + ' creators for a lineup.' };
     }
 
-    var res = solve(groups, size, cap, lim, budget ? Math.round(budget * 100) : Infinity);
+    var res = solve(groups, size, cap, lim, budget != null ? Math.round(budget * 100) : Infinity);
     if (!res) {
-      if (budget) {
+      if (budget != null) {
         var free = solve(groups, size, cap, lim, Infinity, true);
         return { error: free
           ? 'No ' + size + '-creator deck fits $' + fmt(budget) + ' and ' + cap + '★ with today’s listings. The cheapest one that fits the rules costs about $' + fmt(free.cents / 100) + '.'
@@ -84,8 +84,8 @@
         ? 'No ' + size + '-creator deck fits under ' + cap + '★: the ' + size + ' lowest-star creators here already add up to ' + cheapest + '★. Raise the cap to at least ' + cheapest + '★.'
         : 'No ' + size + '-creator deck fits ' + cap + '★ and the tournament’s rarity limits with your cards.' };
     }
-    var today = 0;
-    res.picks.forEach(function (p) { p.contribution = p.c.points * p.boost; today += p.contribution; });
+    res.picks.forEach(function (p) { p.contribution = p.c.points * p.boost; });
+    var today = score(res.picks.map(function (p) { return { points: p.c.points, boost: p.boost }; }));
     var picks = res.picks.sort(function (a, b) { return b.contribution - a.contribution; });
     var count = [0, 0, 0, 0];
     picks.forEach(function (p) { if (p.ri >= 0) count[p.ri]++; });
@@ -94,6 +94,13 @@
       cost: res.cents / 100, count: count, caps: lim,
       usesPredicted: picks.some(function (p) { return p.predicted; })
     };
+  }
+  // A deck's Lineup Score from its cards ({ points, boost }): Motion Score in tenths × boost in halves, summed as integers,
+  // then rounded to tenths. api/locks.js adds a locked lineup up the same way, so a deck scores the same on every page.
+  function score(cards) {
+    var units = 0;
+    cards.forEach(function (c) { units += Math.round(c.points * 10) * Math.round(c.boost * 2); });
+    return Math.round(units / 2) / 10;
   }
   function fmt(v) { return v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2); }
 
@@ -174,5 +181,5 @@
     return va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : null;
   }
 
-  MS.lineup = { best: best, spearman: spearman };
+  MS.lineup = { best: best, score: score, spearman: spearman };
 })(typeof window !== 'undefined' ? window : globalThis);
