@@ -38,18 +38,18 @@
   function when(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' your time'; }
 
   /* ---------- data ---------- */
-  var staleTries = 0;
-  function load(force) {
+  var staleTries = 0, lastMark = null; // lastMark: the pack mark of the answer shown (see poll)
+  function load(force, mark) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var stale = false;
-    fetch(URL, { cache: 'no-store' }).then(function (r) {
+    fetch(mark ? URL + '?m=' + encodeURIComponent(mark) : URL, { cache: 'no-store' }).then(function (r) {
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
       if (!data || !(j.block < data.block)) data = j; // never step back to an older count
-      error = null; loadedAt = Date.now();
+      error = null; loadedAt = Date.now(); if (mark) lastMark = mark;
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render(); if (data) popupCheck();
       staleTries = stale ? staleTries + 1 : 0;
@@ -418,7 +418,7 @@
 
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
-      'Updated ' + esc(when(data.asOf)) + ', refreshes every few minutes. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
+      'Updated ' + esc(when(data.asOf)) + ', refreshes within a minute of a new pack. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
       'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
@@ -737,9 +737,19 @@
     scrollTo = !data;
     setTimeout(function () { render(); if (data && $('packs')) $('packs').scrollIntoView(); }, 50); // after the app has switched tabs
   });
-  // packs are checked on every tab (for the popup), once a minute while the page is in view
-  setTimeout(function () { load(); }, 2500);
-  timer = setInterval(function () { if (!document.hidden) load(); }, REFRESH);
+  // packs are checked on every tab (for the popup), once a minute while the page is in view: first the server's cheap
+  // mark of the newest pack event, and the full answer only when that mark has changed (api/packs.js packMark)
+  function poll() {
+    fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      var m = j && typeof j.mark === 'string' ? j.mark : null;
+      if (!m) return load(); // couldn't tell: the regular few-minute refresh
+      if (m === lastMark && data) return;
+      if (loading) { setTimeout(poll, 3000); return; } // another load is under way: ask again once it's done
+      load(true, m); // lastMark moves only once that answer is in (a busy load is tried again next minute)
+    }).catch(function () { load(); });
+  }
+  setTimeout(poll, 2500);
+  timer = setInterval(function () { if (!document.hidden) poll(); }, 60e3);
 
   MS.packs = {
     show: function () {

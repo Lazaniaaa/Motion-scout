@@ -163,6 +163,18 @@ async function build() {
   };
 }
 
+/* The newest PackMinter event of the last ~30 minutes as "block-position"; without one, "q" + the half hour, so a quiet
+ * stretch still moves on now and then. Cheap: two RPC calls and a few events (Vercel bills CPU time, not the wait).
+ * The page asks this every minute and loads the full answer at ?m=<mark> only when it changes: one full build per
+ * new pack event, shared by every visitor through the CDN, instead of one every few minutes. */
+const MARK_SPAN = 1800; // blocks, about 30 minutes
+async function packMark() {
+  const head = parseInt(await rpc('eth_blockNumber', []), 16);
+  const logs = await rpc('eth_getLogs', [{ address: PACK_MINTER, fromBlock: '0x' + (head - MARK_SPAN).toString(16), toBlock: '0x' + head.toString(16) }]);
+  const l = (logs || []).filter((x) => !x.removed).pop();
+  return l ? parseInt(l.blockNumber, 16) + '-' + parseInt(l.logIndex, 16) : 'q' + Math.floor(head / MARK_SPAN);
+}
+
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
@@ -172,6 +184,17 @@ module.exports = async function (req, res) {
       // without Marketplace prices, keep the copy only a minute so the next visit tries again
       res.setHeader('Cache-Control', body.priced ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400' : 'public, max-age=0, s-maxage=60');
       return res.status(200).json(body);
+    }
+    if (req.query && req.query.mark === '1') {
+      const mark = await packMark();
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=30');
+      return res.status(200).json({ mark });
+    }
+    const m = String(req.query && req.query.m || '');
+    if (m) { // the full answer for one mark: built once, kept an hour (a later event gets a new mark, so a new copy)
+      // a mark that isn't today's (made up, or already passed) never builds: it goes to the regular copy
+      if (!/^(\d+-\d+|q\d+)$/.test(m) || m !== await packMark()) { res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30'); res.setHeader('Location', '/api/packs'); return res.status(307).end(); }
     }
     const wq = String(req.query && req.query.wallet || '').toLowerCase();
     if (wq) { // one wallet's packs and Marketplace trades, for the Onchain tab's wallet lookup (the address isn't kept)
@@ -190,7 +213,7 @@ module.exports = async function (req, res) {
     const out = await build(), all = req.query && req.query.all === '1';
     const body = all ? { asOf: out.asOf, block: out.block, recent: out.all, openers: out.openersAll } : Object.assign({}, out, { all: undefined, openersAll: undefined, spenders: undefined, payersByDay: undefined, paidByDay: undefined, byWallet: undefined });
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (all ? 300 : 180) + ', stale-while-revalidate=600, stale-if-error=86400');
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (m ? 3600 : all ? 300 : 180) + ', stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(body);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
