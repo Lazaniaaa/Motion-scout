@@ -809,6 +809,7 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .fb-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .fb-status { min-height: 1.2em; margin: 0; font-size: 14px; color: var(--muted); }
 .fb-status.err-text { color: var(--pink); }
+.fb-status.ok-text { color: var(--cyan); }
 .fb-done { margin: 8px 0; font: 400 22px/1.2 var(--f-head); text-transform: uppercase; color: var(--cyan); }
 @media (max-width: 640px) { .fb-float { right: 10px; bottom: 10px; padding: 9px 13px; } }
 
@@ -887,6 +888,17 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
   .ch-ax { font-size: 20px; }
   .ch-cnt { font-size: 20px; }
 }
+
+/* ---------- shared controls: segmented switches and text buttons ---------- */
+.seg { display: inline-flex; border: 1px solid var(--line); }
+.seg-btn {
+  padding: 7px 16px; cursor: pointer; background: transparent; border: 0; color: var(--muted);
+  font: 700 14px/1 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase;
+}
+.seg-btn + .seg-btn { border-left: 1px solid var(--line); }
+.seg-btn:hover { color: var(--text); }
+.seg-btn.active { color: var(--navy); background: var(--cyan); }
+.link-btn { padding: 0; cursor: pointer; color: var(--cyan); background: none; border: 0; font: inherit; text-decoration: underline; }
 
 /* ---------- insights: Week in Motion, steady vs swingy, X vs rank ---------- */
 .dh-copy { display: block; margin-top: 2px; font: 600 13px/1.4 var(--f-cond); letter-spacing: 0.04em; color: var(--muted); }
