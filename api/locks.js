@@ -340,6 +340,9 @@ async function build(opts) {
     const all = (decks[T.id] || []).sort((a, b) => b.points - a.points || a.wallet.localeCompare(b.wallet));
     T.points = all.map((d) => d.points);
     T.top = all.slice(0, 50).map((d) => Object.assign(d, { cards: d.cards.sort((a, b) => BOOST[RARITY.indexOf(b.rarity)] - BOOST[RARITY.indexOf(a.rarity)]) }));
+    // from the lock until the tournament is over, every deck in short form (wallet, [creator, rarity 1-4]), for
+    // api/tournament.js: Motion's own board stays empty for hours after the start, and the decks are final at the lock
+    if (Date.now() >= Date.parse(T.locksAt) && T.status !== 'finalized') T.decks = all.map((d) => ({ wallet: d.wallet, points: d.points, cards: d.cards.map((c) => [c.id, RARITY.indexOf(c.rarity) + 1]) }));
   });
 
   // 5. supply of every card

@@ -39,8 +39,12 @@ function pick(list, now) {
     .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0] || null;
 }
 
+// The newest tournament whose lineups are locked: its decks are final from the lock, while Motion posts its boards
+// only hours after the start (about 12 h for the first one). Until then the lineups come from the chain (chainDecks).
 async function build() {
-  const t = pick(await L.getJson(API + '/tournaments/all'), Date.now());
+  const list = await L.getJson(API + '/tournaments/all'), now = Date.now();
+  const t = (Array.isArray(list) ? list : []).filter((x) => x && x.tournamentId && Date.parse(x.lineupLocksAt || x.startsAt) <= now)
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0];
   if (!t) return { tournament: null, scored: false, creators: [], lineups: [] };
   const [talents, users, full] = await Promise.all([
     allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public'), // Motion's public copy (11 Dec 2026): totals only, no split by network
@@ -59,12 +63,29 @@ async function build() {
     })
   })).sort((a, b) => (a.rank || 1e9) - (b.rank || 1e9) || b.score - a.score || a.wallet.localeCompare(b.wallet));
   lineups.forEach((l, i) => { l.place = i && l.score === lineups[i - 1].score ? lineups[i - 1].place : i + 1; }); // Motion's rank counts a tie as one place (49, 49, 50), so prizes go by this
+  // Motion hasn't counted yet: every locked deck from the chain, without tournament points, in `locked` (not `lineups`,
+  // which the Telegram bot reads as scored places). now: what the deck would score on today's Motion Scores
+  const locked = lineups.length ? null : ((await chainDecks(t.tournamentId)) || []).map((d) => ({
+    wallet: String(d.wallet || '').toLowerCase(), now: d.points,
+    cards: d.cards.map((c) => { if (at[c[0]] == null) { at[c[0]] = creators.length; creators.push({ id: c[0], name: null, rank: null, score: null, by: null, picks: 0 }); } creators[at[c[0]]].picks++; return [at[c[0]], c[1]]; })
+  })).sort((a, b) => b.now - a.now || a.wallet.localeCompare(b.wallet));
   return {
     tournament: { id: t.tournamentId, startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
     asOf: talents.head.asOf || null, status: users.head.calculationStatus || null,
     scored: !!talents.head.asOf && lineups.some((l) => l.score > 0), // false until Motion's first count
-    prizes: full ? L.prizesOf(full) : null, creators, lineups
+    prizes: full ? L.prizesOf(full) : null, creators, lineups, locked
   };
+}
+
+// a locked tournament's decks: from the copy the snapshot Action saves (see api/locks.js SAVED), else a full build
+async function chainDecks(id) {
+  const find = (body) => { const T = body && (body.tournaments || []).find((x) => x.id === String(id).toLowerCase()); return T && T.decks; };
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/static/locks.json', { signal: AbortSignal.timeout(5000) });
+    const d = r.ok ? find(await r.json()) : null;
+    if (d) return d;
+  } catch (e) { /* the build below */ }
+  try { return find(await require('./locks.js')._test.build()); } catch (e) { return null; }
 }
 
 module.exports = async function (req, res) {
@@ -72,7 +93,8 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=120, stale-while-revalidate=600, stale-if-error=86400');
+    // before Motion's first count nothing changes but the count itself: ask Motion every 10 minutes, not 2
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (out.scored || !out.tournament ? 120 : 600) + ', stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30');

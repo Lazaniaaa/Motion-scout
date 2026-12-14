@@ -36,7 +36,7 @@
     return d ? d + 'd ' + h + 'h' : h ? h + 'h ' + m + 'm' : Math.max(1, m) + 'm';
   }
   function visible() { return document.body.getAttribute('data-tab') === 'leaderboard' && board !== 'global'; }
-  function running() { return !!(data && data.tournament && Date.now() < Date.parse(data.tournament.endsAt)); }
+  function running() { return !!(data && data.tournament && Date.now() >= Date.parse(data.tournament.startsAt) && Date.now() < Date.parse(data.tournament.endsAt)); }
 
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
@@ -47,6 +47,10 @@
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !Array.isArray(j.creators) || !Array.isArray(j.lineups)) throw new Error('unexpected answer');
+      if (!j.lineups.length && Array.isArray(j.locked) && j.locked.length) { // locked decks before Motion's first count: no points yet
+        j.decksOnly = true;
+        j.lineups = j.locked.map(function (l, i) { return { wallet: l.wallet, rank: null, place: null, score: null, now: l.now, order: i + 1, cards: l.cards.map(function (c) { return [c[0], c[1], null]; }) }; });
+      }
       // never step back to an older count of the same tournament
       if (!(data && data.tournament && j.tournament && data.tournament.id === j.tournament.id && (j.asOf || '') < (data.asOf || ''))) data = j;
       error = null; loadedAt = Date.now();
@@ -113,7 +117,7 @@
     return '<div class="lk-bar"><div><span class="wk-tag">Tournament · ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + '</span>' +
       '<h3>' + title + (live ? ' <em class="wk-live">LIVE</em>' : '') + '</h3><p class="muted">' + text + '</p></div>' +
       '<p class="muted tb-when">' + (data.asOf ? 'Scores from ' + esc(when(data.asOf)) + ' your time<br>' : '') +
-        (live ? 'Ends in ' + span(Date.parse(t.endsAt) - Date.now()) : 'Tournament over') + '</p></div>' +
+        (live ? 'Ends in ' + span(Date.parse(t.endsAt) - Date.now()) : Date.now() < Date.parse(t.startsAt) ? 'Starts in ' + span(Date.parse(t.startsAt) - Date.now()) : 'Tournament over') + '</p></div>' +
       (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '');
   }
   function face(id, size) {
@@ -290,45 +294,49 @@
   function lineupRow(l, was) {
     var isOpen = !!open[l.wallet], panel = esc('tb-deck-' + l.wallet), prize = prizeText(l.place);
     var cards = l.cards.slice().sort(function (a, b) { return b[2] - a[2]; });
-    return '<li class="lk-titem' + (isOpen ? ' is-open' : '') + '"><div class="lk-trow' + (l.rank <= 3 ? ' lk-podium' : '') + '">' +
-      '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(l.wallet) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + l.rank + '</span></button>' +
-      '<span class="lk-tplace">#' + l.rank + (was ? move(was[l.wallet.slice(0, 10)], l.rank) : '') + '</span>' +
+    var at = l.rank || l.order;
+    return '<li class="lk-titem' + (isOpen ? ' is-open' : '') + '"><div class="lk-trow' + (l.rank && l.rank <= 3 ? ' lk-podium' : '') + '">' +
+      '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(l.wallet) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + at + '</span></button>' +
+      '<span class="lk-tplace">' + (l.rank ? '#' : '') + at + (was ? move(was[l.wallet.slice(0, 10)], l.rank) : '') + '</span>' +
       '<span class="lk-twho" title="' + esc(l.wallet) + '">' + esc(shortWallet(l.wallet)) + '</span>' +
       '<span class="lk-tcards">' + cards.map(function (c) {
         var who = data.creators[c[0]];
-        return '<span class="lk-tcard" style="--rc:' + (RAR_COLOR[c[1] - 1] || RAR_COLOR[0]) + '" title="' + esc(nameOf(who) + ' · ' + (RAR[c[1] - 1] || 'card') + ' · ' + pts(c[2]) + ' pts') + '">' + face(who.id, 30) + '</span>';
+        return '<span class="lk-tcard" style="--rc:' + (RAR_COLOR[c[1] - 1] || RAR_COLOR[0]) + '" title="' + esc(nameOf(who) + ' · ' + (RAR[c[1] - 1] || 'card') + (c[2] == null ? '' : ' · ' + pts(c[2]) + ' pts')) + '">' + face(who.id, 30) + '</span>';
       }).join('') + '</span>' +
-      '<span class="lk-tpts"><b>' + pts(l.score) + '</b><small>pts</small>' + costCell(l) + '</span>' +
-      '<span class="lk-tprize">' + (prize ? esc(prize) : '<span class="muted">no prize</span>') + '</span>' +
+      (l.score == null ? '<span class="lk-tpts" title="What this deck would score on today’s Motion Scores, not tournament points"><b>' + pts(l.now) + '</b><small>today</small>' + costCell(l) + '</span><span class="lk-tprize"></span>'
+        : '<span class="lk-tpts"><b>' + pts(l.score) + '</b><small>pts</small>' + costCell(l) + '</span>' +
+      '<span class="lk-tprize">' + (prize ? esc(prize) : '<span class="muted">no prize</span>') + '</span>') +
       '<span class="pk-feed-arrow" aria-hidden="true">▾</span></div>' +
       (isOpen && MS.packs && MS.packs.card ? '<div class="pk-feed-cards lk-tdeck" id="' + panel + '">' + cards.map(function (c) {
         var who = data.creators[c[0]];
-        return MS.packs.card({ id: who.id, rarity: c[1] || 1, name: nameOf(who), live: { points: c[2], rank: who.rank } });
+        return MS.packs.card({ id: who.id, rarity: c[1] || 1, name: nameOf(who), live: c[2] == null ? null : { points: c[2], rank: who.rank } });
       }).join('') + '</div>' : '') + '</li>';
   }
   function lineupsList() {
     var q = find.trim().toLowerCase(), prev = before(), was = prev && Object.keys(prev.lineups || {}).length ? placesOf(prev.lineups, true) : null;
     var list = q ? data.lineups.filter(function (l) { return l.wallet.indexOf(q) >= 0; }) : data.lineups;
     data.lineups.forEach(function (l) { l.cost = deckCost(l); });
+    if (data.decksOnly && sortBy === 'value') sortBy = 'place';
     if (sortBy !== 'place') {
       if (!data.lineups.some(function (l) { return l.cost; })) return '<p class="empty">Loading Marketplace prices…</p>';
       // a deck without a price yet goes last, whatever the order
       var usdOf = function (l) { return l.cost && l.cost.base && l.cost.base.usd != null ? l.cost.base.usd : null; };
       var key = { cheap: function (l) { var u = usdOf(l); return u == null ? Infinity : u; }, dear: function (l) { var u = usdOf(l); return u == null ? Infinity : -u; }, value: function (l) { var u = usdOf(l); return u == null ? Infinity : u > 0 ? -l.score / u : 0; } }[sortBy];
       var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0;
-      if (paidOnly && paid) list = list.filter(function (l) { return l.place <= paid; });
+      if (paidOnly && paid && data.scored) list = list.filter(function (l) { return l.place <= paid; });
       list = list.slice().sort(function (a, b) { var ka = key(a), kb = key(b); return (ka === kb ? 0 : ka < kb ? -1 : 1) || a.place - b.place; });
     }
     return (was ? '<p class="muted tb-since">▲▼ places since ' + esc(when(prev.asOf)) + '</p>' : '') + (list.length ? '<ol class="lk-tlist">' + list.slice(0, shown).map(function (l) { return lineupRow(l, was); }).join('') + '</ol>' : '<p class="empty">No lineup from this wallet in the tournament.</p>') +
       (list.length > shown ? '<button type="button" class="link-btn lk-tmore" data-tb-more="">Show ' + Math.min(STEP, list.length - shown) + ' more of ' + n(list.length) + '</button>' : '');
   }
   function lineupsBoard() {
-    var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0, cut = paid && data.lineups[paid - 1];
-    return '<div class="card-cut lk-top">' + head(n(data.lineups.length) + ' lineups', 'Each creator’s tournament points × the card’s boost. ' +
+    var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0, cut = data.scored && paid && data.lineups[paid - 1];
+    var sorts = data.decksOnly ? SORTS.filter(function (s) { return s[0] !== 'value'; }) : SORTS;
+    return '<div class="card-cut lk-top">' + head(n(data.lineups.length) + ' lineups', data.decksOnly ? 'Every deck locked for this tournament, read from the blockchain. Motion hasn’t posted tournament points yet, so the order is by what each deck would score on today’s Motion Scores (Global board), not a ranking. Click a lineup to see its deck.' : 'Each creator’s tournament points × the card’s boost. ' +
         (cut ? 'Top ' + paid + ' get paid: right now that takes <b>' + pts(cut.score) + ' pts</b>. ' : '') + 'Click a lineup to see its deck.') +
-      '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + SORTS.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + sorts.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<input type="search" class="tb-find" id="tb-find" placeholder="Find a wallet, 0x…" aria-label="Find a wallet" autocomplete="off" spellcheck="false" maxlength="42" value="' + esc(find) + '">' +
-      (sortBy !== 'place' && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
+      (sortBy !== 'place' && data.scored && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
       (sortBy !== 'place' ? '<p class="muted tb-since">' + (pre && pre.at ? 'What each deck cost to buy just before lineups locked (Marketplace listings saved ' + esc(when(pre.at)) + '), and what it costs now. Sorted by the price before the lock. ' : 'What each deck costs to buy now. ') + 'Each card at its cheapest listing; a card nobody listed counts at its last sale. ≈ means some cards had neither, so their price is estimated from similar cards (same rarity, creators with about as many stars). Cards from packs or offers cost their owners less. Not advice to buy.</p>' : '') +
       '<div id="tb-list">' + lineupsList() + '</div></div>';
   }
@@ -339,11 +347,12 @@
     if (!visible()) return;
     var el = $('board-tour'), typing = document.activeElement && document.activeElement.id === 'tb-find';
     if (document.activeElement && document.activeElement.id === 'tb-cfind' && data && data.scored && $('tb-crows')) { var ul = creatorsUpdate(); if (ul) return; } // keep the search box while it's in use
-    if (typing && data && data.scored && $('tb-list')) { $('tb-list').innerHTML = lineupsList(); return; } // keep the field while it's in use
+    if (typing && data && (data.scored || data.decksOnly) && $('tb-list')) { $('tb-list').innerHTML = lineupsList(); return; } // keep the field while it's in use
     if (!data) {
       el.innerHTML = error ? '<div class="err">Couldn’t load the tournament (' + esc(error) + '). <button type="button" class="link-btn" data-tb-retry="">Try again</button></div>' : '<div class="empty">Loading the tournament…</div>';
     } else if (!data.tournament) el.innerHTML = '<div class="empty">No tournament has started yet.</div>';
-    else if (!data.scored) el.innerHTML = '<div class="card-cut lk-table">' + head('Waiting for the first scores', n(data.lineups.length) + ' lineups are in. Motion publishes the first scores about 4 hours after the start, and this page fills in by itself.') + '</div>';
+    else if (!data.scored && !(data.decksOnly && board === 'lineups')) el.innerHTML = '<div class="card-cut lk-table">' + head('Waiting for the first scores', n(data.lineups.length) + ' lineups are in. Motion publishes the first scores some hours after the start (about 12 hours last time), and this page fills in by itself.' +
+      (data.decksOnly ? ' Every locked deck is on the <b>Lineups</b> board already.' : '')) + '</div>';
     else el.innerHTML = board === 'lineups' ? lineupsBoard() : creatorsBoard();
   }
 
