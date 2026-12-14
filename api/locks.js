@@ -413,9 +413,31 @@ async function build(opts) {
   };
 }
 
+/* The answer the snapshot Action builds every 30 minutes (site/.github/scripts/motion-snapshot.js), kept in the repo's
+ * "static" branch. Passed on as it is (a few ms of CPU instead of a full build) while it's under 45 minutes old and no
+ * lineup was submitted, changed or released since its block; otherwise the function builds its own as before.
+ * Card moves since then (holders, supply) show at the next Action run. */
+const SAVED = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/static/locks.json';
+async function savedAnswer() {
+  try {
+    const r = await fetch(SAVED, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return null;
+    const text = await r.text(), m = /^\{"asOf":"([^"]+)","block":(\d+)/.exec(text);
+    if (!m || !(Date.now() - Date.parse(m[1]) < 45 * 60e3)) return null;
+    const latest = parseInt(await rpc('eth_blockNumber', []), 16);
+    return (await lineupLogs(latest, Number(m[2]) + 1)).length ? null : text;
+  } catch (e) { return null; }
+}
+
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
+    const saved = await savedAnswer();
+    if (saved) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900, stale-if-error=86400');
+      return res.status(200).send(saved);
+    }
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=900, stale-if-error=86400');

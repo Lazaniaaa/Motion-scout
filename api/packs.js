@@ -176,8 +176,8 @@ async function packMark() {
 }
 
 /* The Onchain answer the snapshot Action saves every 30 minutes (site/.github/scripts/motion-snapshot.js) in the
- * motion-log branch. Used while it's under 75 minutes old; older or missing, the function builds its own as before. */
-const SAVED_ONCHAIN = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/motion-log/static/onchain.json';
+ * repo's "static" branch (one commit, replaced each run). Used while it's under 75 minutes old; older or missing, the function builds its own as before. */
+const SAVED_ONCHAIN = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/static/onchain.json';
 async function savedOnchain() {
   try {
     const r = await fetch(SAVED_ONCHAIN, { signal: AbortSignal.timeout(5000) });

@@ -4,7 +4,7 @@
  * Each part below is saved on its own: when Motion's API fails for one part, the others are still kept, and the run
  * only fails when nothing could be read at all.
  *
- *   node .github/scripts/motion-snapshot.js <out dir>
+ *   node .github/scripts/motion-snapshot.js <out dir> [<static dir>]
  *
  * <out>/scores/YYYY-MM.csv      the global creator leaderboard (7-day score, stars), one block per asOf
  * <out>/stars/YYYY-MM.jsonl     every creator's stars (Motion updates them every 30 min), one line per asOf, ids cut to 8 characters
@@ -14,7 +14,8 @@
  * <out>/market/floors-YYYY-MM.csv each card's cheapest listing and how many are listed: every card every 2 hours, and in the
  *                               runs between only the cards whose floor or count changed. A card that stopped being listed
  *                               gets a row with no price and listed 0. To read it: carry each token's last row forward.
- * <out>/static/onchain.json     the Onchain tab's answer (api/packs.js ?onchain=1 passes it on while it's fresh), each run
+ * <static>/onchain.json         the Onchain tab's answer (api/packs.js ?onchain=1 passes it on while it's fresh), each run
+ * <static>/locks.json           /api/locks's answer (api/locks.js passes it on while it's fresh and no lineup moved)
  * <out>/state.json              what was already saved
  * All sources are public and need no key: https://motion.game/api
  */
@@ -25,6 +26,9 @@ const path = require('path');
 const API = 'https://motion.game/api';
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 const OUT = path.resolve(process.argv[2] || 'log');
+// the API answers built here for Vercel to pass on (published to the repo's "static" branch, not kept in motion-log)
+const STATIC = path.resolve(process.argv[3] || path.join(OUT, 'static'));
+const staticFile = (name) => { fs.mkdirSync(STATIC, { recursive: true }); return path.join(STATIC, name); };
 
 // Motion's API has short outages: retry for about a minute (2+4+8+16+30 s), but not on answers that won't change (4xx).
 // Once a call has used up its retries the API counts as down and later calls try once, so the job ends well within its timeout.
@@ -205,8 +209,17 @@ async function main() {
     if (!body || !body.priced) { did.push('onchain skipped: no Marketplace prices'); return; }
     const text = JSON.stringify(body);
     if (/0x[0-9a-fA-F]{40}/.test(text)) throw new Error('onchain answer has a full wallet address: not saved');
-    fs.writeFileSync(file('static', 'onchain.json'), text);
+    fs.writeFileSync(staticFile('onchain.json'), text);
     did.push('onchain ' + body.asOf);
+  });
+
+  // 6. /api/locks's answer, for the same reason (a build is ~0.3 s of Vercel's CPU). It has the full wallets of the
+  // biggest holders, as the API does; the static branch keeps only the latest copy (one commit, replaced each run).
+  await part('locks', async () => {
+    const body = await require('../../api/locks.js')._test.build();
+    if (!body || !body.holders || body.burned == null) { did.push('locks skipped: partial answer'); return; }
+    fs.writeFileSync(staticFile('locks.json'), JSON.stringify(body));
+    did.push('locks ' + body.asOf);
   });
 
   state.lastRun = new Date().toISOString();

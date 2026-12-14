@@ -23,7 +23,7 @@ jobs:
         with:
           ref: motion-log
           path: log
-      - run: node .github/scripts/motion-snapshot.js log
+      - run: node .github/scripts/motion-snapshot.js log static-out
       - name: Save
         working-directory: log
         run: |
@@ -33,3 +33,19 @@ jobs:
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           git commit -q -m "snapshot $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q origin HEAD:motion-log
+      # the API answers for Vercel to pass on (api/packs.js ?onchain=1, api/locks.js): the "static" branch holds only the
+      # latest copy, one commit force-pushed each run, so the repo doesn't grow with every run
+      - name: Publish static answers
+        if: always()
+        run: |
+          if [ -z "$(ls static-out/*.json 2>/dev/null)" ]; then echo "nothing to publish"; exit 0; fi
+          mkdir -p pub
+          # keep last run's copy of a file this run couldn't build (the functions check each copy's age themselves)
+          if git fetch -q origin static 2>/dev/null; then git archive FETCH_HEAD | tar -x -C pub; fi
+          cp static-out/*.json pub/
+          cd pub
+          git init -q -b static
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "static $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:static
