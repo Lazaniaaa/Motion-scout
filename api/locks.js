@@ -84,7 +84,17 @@ function uuidOf(hash) {
   return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20, 32)].join('-');
 }
 // Cards.tokenIdFor: keccak256(abi.encode(talentIdHash, uint8 rarity, uint16 cardVersion))
-const tokenIdFor = (hash, rarity, version) => keccak256(word(hash) + word(rarity.toString(16)) + word(version.toString(16)));
+// Hashing is the costliest part of a build (~0.2 ms each, 948 per build), so the known ids come precomputed from
+// api/_token-ids.json (tools/token-ids.js) and any other is remembered once hashed, for as long as the instance lives.
+const tokenKey = (hash, rarity, version) => hash.replace(/^0x/, '').toLowerCase().slice(0, 32) + ':' + rarity + ':' + version;
+let KNOWN_IDS = {}; try { KNOWN_IDS = require('./_token-ids.json'); } catch (e) { /* not built yet: hash them all */ }
+const SEEN_IDS = new Map();
+function tokenIdFor(hash, rarity, version) {
+  const k = tokenKey(hash, rarity, version);
+  let id = KNOWN_IDS[k] || SEEN_IDS.get(k);
+  if (!id) { id = keccak256(word(hash) + word(rarity.toString(16)) + word(version.toString(16))); if (SEEN_IDS.size < 5000) SEEN_IDS.set(k, id); }
+  return id;
+}
 
 /* ---------- network ---------- */
 async function getJson(url, init) {
@@ -415,6 +425,7 @@ module.exports = async function (req, res) {
     res.status(503).json({ error: 'could not read the locks right now', detail: String(e && e.message || e).slice(0, 200) });
   }
 };
+module.exports.tokenKey = tokenKey;
 module.exports._test = { keccak256, tokenIdFor, talentHash, uuidOf, build };
 // card versions every catalog tries (a token id is a hash of creator, rarity and version). Only version 1 exists so far;
 // a version that isn't tried here makes its cards unknown everywhere

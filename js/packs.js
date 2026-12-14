@@ -43,13 +43,16 @@
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var stale = false;
+    var markOk = false;
     fetch(mark ? URL + '?m=' + encodeURIComponent(mark) : URL, { cache: 'no-store' }).then(function (r) {
+      markOk = !!mark && !r.redirected; // a mark that's already passed sends us to the regular copy, which may be older
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !Array.isArray(j.creators)) throw new Error('unexpected answer');
       if (!data || !(j.block < data.block)) data = j; // never step back to an older count
-      error = null; loadedAt = Date.now(); if (mark) lastMark = mark;
+      error = null; loadedAt = Date.now();
+      if (markOk && !(/^\d+-/.test(mark) && j.block < parseInt(mark, 10))) lastMark = mark; // only once the answer has the event
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render(); if (data) popupCheck();
       staleTries = stale ? staleTries + 1 : 0;
@@ -418,7 +421,7 @@
 
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
-      'Updated ' + esc(when(data.asOf)) + ', refreshes within a minute of a new pack. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
+      'Updated ' + esc(when(data.asOf)) + ', usually updates within a minute or two of a new pack. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
       'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
@@ -743,7 +746,7 @@
     fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       var m = j && typeof j.mark === 'string' ? j.mark : null;
       if (!m) return load(); // couldn't tell: the regular few-minute refresh
-      if (m === lastMark && data) return;
+      if (m === lastMark && data) { if (pv.opens && document.body.getAttribute('data-tab') === 'insights') loadValues(); return; } // the pack values keep their own 10-minute refresh
       if (loading) { setTimeout(poll, 3000); return; } // another load is under way: ask again once it's done
       load(true, m); // lastMark moves only once that answer is in (a busy load is tried again next minute)
     }).catch(function () { load(); });
