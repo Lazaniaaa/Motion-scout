@@ -445,7 +445,7 @@
   }, true);
   function sync() {
     if (!window.fetch) return;
-    fetch('/api/launch').then(function (r) { return r.ok ? r.json() : null; })
+    (window.MotionScout.apiFetch || fetch)('/api/launch').then(function (r) { return r.ok ? r.json() : null; })
       .then(function (j) { if (j && j.at) apply(j.at); }).catch(function () { /* keep the time we have */ });
   }
   show();

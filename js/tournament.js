@@ -42,7 +42,7 @@
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var stale = false;
-    fetch(URL, { cache: 'no-store' }).then(function (r) {
+    (window.MotionScout.apiFetch || fetch)(URL, { cache: 'no-store' }).then(function (r) {
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
@@ -66,7 +66,7 @@
     var id = data && data.tournament && data.tournament.id;
     if (!id || preFor === id || Date.now() - preAt < 300000) return;
     preAt = Date.now();
-    fetch(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    (window.MotionScout.apiFetch || fetch)(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (j && j.tournament === id) { pre = j.at || j.starsAt ? j : null; preFor = id; if (visible()) draw(); }
     }).catch(function () { /* asked again in 5 minutes */ });
   }
@@ -75,7 +75,7 @@
     if (!data || !data.scored || histBusy || (histFor === data.asOf && (before() || Date.now() - histAt < 290000)) || Date.now() - histAt < 50000) return;
     histBusy = true; histAt = Date.now();
     var asked = data.asOf;
-    fetch(HISTORY, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json().then(function (j) {
+    (window.MotionScout.apiFetch || fetch)(HISTORY, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json().then(function (j) {
       if (!j || !Array.isArray(j.updates)) throw new Error('unexpected answer');
       // an old CDN copy can miss the latest updates: keep what we have and ask again on the next refresh
       if (!hist || hist.tournament !== j.tournament || j.updates.length >= hist.updates.length) hist = j;

@@ -44,7 +44,7 @@
     loading = true;
     var stale = false;
     var markOk = false;
-    fetch(mark ? URL + '?m=' + encodeURIComponent(mark) : URL, { cache: 'no-store' }).then(function (r) {
+    (window.MotionScout.apiFetch || fetch)(mark ? URL + '?m=' + encodeURIComponent(mark) : URL, { cache: 'no-store' }).then(function (r) {
       markOk = !!mark && !r.redirected; // a mark that's already passed sends us to the regular copy, which may be older
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
@@ -403,7 +403,7 @@
   function loadAllPacks() {
     if (allBusy || (allList && Date.now() - allAt < 120e3)) return;
     allBusy = true; allErr = null;
-    fetch(ALL_URL, { cache: 'no-cache' }).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.recent)) throw new Error('HTTP ' + r.status); return j; }); })
+    (window.MotionScout.apiFetch || fetch)(ALL_URL, { cache: 'no-cache' }).then(function (r) { return r.json().then(function (j) { if (!r.ok || !j || !Array.isArray(j.recent)) throw new Error('HTTP ' + r.status); return j; }); })
       .then(function (j) { allList = j.recent; allOpeners = j.openers || null; allAt = Date.now(); })
       .catch(function (e) { allErr = e.message || String(e); })
       .then(function () {
@@ -489,7 +489,7 @@
   function loadValues() {
     if (pv.loading || (pv.opens && Date.now() - pv.at < VALUE_REFRESH)) return;
     pv.loading = true;
-    fetch(VALUE_URL).then(function (r) {
+    (window.MotionScout.apiFetch || fetch)(VALUE_URL).then(function (r) {
       return r.json().then(function (j) {
         if (!r.ok || !j) throw new Error(j && j.error || 'HTTP ' + r.status);
         if (j.packFormat !== PACK_FORMAT) { pv.stale = true; throw new Error('Motion Scout was updated: reload the page to see pack values'); }
@@ -770,7 +770,7 @@
     });
   }
   function serverMark() {
-    return fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && typeof j.mark === 'string' ? j.mark : null; });
+    return (window.MotionScout.apiFetch || fetch)(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && typeof j.mark === 'string' ? j.mark : null; });
   }
   function poll() {
     chainMark().catch(serverMark).then(function (m) {

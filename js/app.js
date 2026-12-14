@@ -112,7 +112,7 @@
   function loadMetrics() {
     if (!window.fetch) return;
     var g = ++gen.metrics;
-    withTimeout(fetch(METRICS_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); }), 30000)
+    withTimeout((window.MotionScout.apiFetch || fetch)(METRICS_URL).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); }), 30000)
       .then(function (j) {
         if (g !== gen.metrics) return;
         loadedAt.metrics = Date.now();
@@ -193,7 +193,7 @@
     // stars and Motion Scores come from the game's own leaderboard, relayed by /api/official (no CORS there);
     // if it fails, the page still works from ranks alone
     var extraUrl = /.vercel.app$/.test(location.hostname) || location.hostname === 'localhost' ? '/api/official' : 'https://motion-scout.vercel.app/api/official';
-    var extra = withTimeout(fetch(extraUrl, { cache: 'no-store' }), 15000)
+    var extra = withTimeout((window.MotionScout.apiFetch || fetch)(extraUrl, { cache: 'no-store' }), 15000)
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
     // if the leaderboard site is down, the game's own list (via /api/official, a different server) has the same ranks
     var mainErr = null;
@@ -958,7 +958,7 @@
   }
   function loadScores(id) {
     scoreHist[id] = 'loading';
-    fetch('/api/scores?id=' + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
+    (window.MotionScout.apiFetch || fetch)('/api/scores?id=' + encodeURIComponent(id)).then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
       .then(function (j) { scoreHist[id] = { points: (j && j.points) || [] }; })
       .catch(function () { scoreHist[id] = 'error'; })
       .then(function () { if (trendC && trendC.id === id && trendMode === 'score') redrawTrend(); });

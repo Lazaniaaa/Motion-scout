@@ -380,7 +380,7 @@
     var gen = ++walGen;
     wal.addr = addr; lsSet(LS_WALLET, addr); wal.busy = true; wal.error = null; redrawWallet();
     var base = URL.split('?')[0];
-    Promise.all([MS.wallet.read(addr), fetch(base + '?wallet=' + addr.toLowerCase(), { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })]).then(function (got) {
+    Promise.all([MS.wallet.read(addr), (window.MotionScout.apiFetch || fetch)(base + '?wallet=' + addr.toLowerCase(), { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); })]).then(function (got) {
       var cards = got[0].map(function (c) { return { id: c.id, rarity: c.rarity, n: c.n }; }); // priced when drawn
       if (gen === walGen) wal.res = Object.assign({ cards: cards }, got[1]);
     }).catch(function (e) { if (gen !== walGen) return; wal.error = 'Couldn’t read that wallet right now (' + (e.message || e) + '). Try again in a minute.'; wal.res = null; })
@@ -427,7 +427,7 @@
   function load(force) {
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH)) return;
     loading = true;
-    fetch(URL, { cache: 'no-store' }).then(function (r) {
+    (window.MotionScout.apiFetch || fetch)(URL, { cache: 'no-store' }).then(function (r) {
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
       if (!j || !j.total || !Array.isArray(j.days) || !j.days.length) throw new Error('unexpected answer');

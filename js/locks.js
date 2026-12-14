@@ -39,7 +39,7 @@
     if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var stale = false;
-    fetch(URL, { cache: 'no-store' }).then(function (r) {
+    (window.MotionScout.apiFetch || fetch)(URL, { cache: 'no-store' }).then(function (r) {
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {

@@ -47,5 +47,39 @@
     starBands: [0, 7, 18, 32, 50, 68, 82, 93]
   };
 
+  // The data answers (/api/sales, /api/packs, /api/locks …) come from our own server first, so Vercel's free plan isn't
+  // spent on them; if it doesn't answer (down, slow, 5xx), the same request goes to Vercel's /api as before, and the
+  // server is skipped for 5 minutes. The site and /api/card stay on Vercel. localStorage motionScout.dataServer = 'on' or
+  // 'off' overrides the default (on, except on localhost, which runs its own /api).
+  var DATA_SERVER = 'https://45-76-86-120.sslip.io', DATA_ROUTES = /\/api\/(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data)(?=[?#]|$)/;
+  var DOWN_KEY = 'motionScout.dataServerDown', DOWN_FOR = 5 * 60e3, downAt = 0;
+  function serverOn() {
+    var pick = null;
+    try { pick = root.localStorage.getItem('motionScout.dataServer'); downAt = Math.max(downAt, Number(root.sessionStorage.getItem(DOWN_KEY)) || 0); } catch (e) {}
+    if (pick === 'off' || Date.now() - downAt < DOWN_FOR) return false;
+    return pick === 'on' || !/^(localhost|127\.0\.0\.1)$/.test(root.location.hostname);
+  }
+  function markDown() { downAt = Date.now(); try { root.sessionStorage.setItem(DOWN_KEY, String(downAt)); } catch (e) {} }
+  MS.apiFetch = function (url, init) {
+    var m = DATA_ROUTES.exec(String(url));
+    if (!m || !serverOn()) return root.fetch(url, init);
+    var own = DATA_SERVER + String(url).slice(m.index), ctl = root.AbortController ? new AbortController() : null, timer = 0;
+    var opts = Object.assign({}, init);
+    if (ctl) {
+      opts.signal = init && init.signal && root.AbortSignal && AbortSignal.any ? AbortSignal.any([init.signal, ctl.signal]) : (init && init.signal) || ctl.signal;
+      timer = setTimeout(function () { ctl.abort(); }, 15000);
+    }
+    var vercel = function () { return root.fetch(String(url).replace(/^https?:\/\/[^/]+(?=\/api\/)/, /\.vercel\.app$/.test(root.location.hostname) ? '' : 'https://motion-scout.vercel.app'), init); };
+    return root.fetch(own, opts).then(function (r) {
+      clearTimeout(timer);
+      if (r.status >= 500 || r.status === 429) { markDown(); return vercel(); }
+      return r;
+    }, function (e) {
+      clearTimeout(timer);
+      if (init && init.signal && init.signal.aborted) throw e; // the caller gave up, not the server
+      markDown(); return vercel();
+    });
+  };
+
   MS.clonePublicConfig = function () { return JSON.parse(JSON.stringify(MS.PUBLIC_CONFIG)); };
 })(typeof window !== 'undefined' ? window : globalThis);

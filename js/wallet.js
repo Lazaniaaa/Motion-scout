@@ -13,7 +13,7 @@
   function word(v) { v = String(v).replace(/^0x/, '').toLowerCase(); while (v.length < 64) v = '0' + v; return v; }
   function json(url, init) {
     var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
-    return fetch(url, Object.assign({ signal: ctl ? ctl.signal : undefined }, init)).then(function (r) {
+    return (window.MotionScout.apiFetch || fetch)(url, Object.assign({ signal: ctl ? ctl.signal : undefined }, init)).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (j) { clearTimeout(t); return j; }, function (e) { clearTimeout(t); throw e; });
