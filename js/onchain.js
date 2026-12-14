@@ -7,7 +7,7 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = (/\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs') + '?onchain=1&v=6'; // the same URL as Insights' pack value (js/packs.js VALUE_URL): one cached answer for both
-  var REFRESH = 10 * 60e3; // the server keeps its answer for 10 minutes
+  var REFRESH = 30 * 60e3; // the server keeps its answer for 30 minutes (a build costs over a second of CPU)
   var RAR = ['common', 'rare', 'epic', 'legendary'];
   var RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857']; // the same as the Starter Packs section
   var CYAN = '#7AFDFD', PINK = '#FF3977', GOLD = '#FFC94D';
@@ -419,7 +419,7 @@
     el.innerHTML = tiles(T, days) + '<div id="oc-wallet">' + walletBlock() + '</div>' + capBlock(days) + supplyBlock(days) + mintBurnBlock(days, T) + '<div id="oc-grow">' + growBlock(days) + '</div>' + holdersBlock(days, T) + (data.market && !data.market.ok ? block('Revenue and Marketplace volume', '', '<p class="muted">Motion’s Marketplace didn’t answer just now, so its sales, fees and volume are missing; Starter Pack money is in the tiles above. This fills in again within a few minutes.</p>') : revenueBlock(days, T) + volumeBlock(days, T, data.partial || (data.market && data.market.partial))) +
       priceBlock(days) + walletsBlock(days) + topBlock(data.top, data.topWallets, T) +
       '<p class="muted ch-note">From the Fluent blockchain and Motion’s Marketplace, as of ' + esc(new Date(data.asOf).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) +
-      ' your time; updated every 10 minutes. Days are UTC. Pull rates are under Insights → Starter Packs.</p>';
+      ' your time; updated every 30 minutes. Days are UTC. Pull rates are under Insights → Starter Packs.</p>';
     var inp2 = $('oc-win');
     if (draft && inp2 && draft.v !== inp2.value) inp2.value = draft.v;
     if (draft && draft.focus && inp2) { inp2.focus(); try { inp2.setSelectionRange(draft.a, draft.b); } catch (e) { /* fine */ } }
@@ -457,7 +457,7 @@
   setInterval(function () {
     var a = document.activeElement;
     if (document.hidden || document.body.getAttribute('data-tab') !== 'onchain' || (a && a.closest && a.closest('[data-oc-wform]'))) return;
-    load(); // does nothing until the 10 minutes are up
+    load(); // does nothing until the 30 minutes are up
   }, 60e3);
   document.addEventListener('submit', function (e) {
     if (!e.target.closest || !e.target.closest('[data-oc-wform]')) return;

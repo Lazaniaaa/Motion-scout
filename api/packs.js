@@ -182,13 +182,13 @@ module.exports = async function (req, res) {
       const body = await require('./_onchain.js').build(build, require('./sales.js')._test.build);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       // without Marketplace prices, keep the copy only a minute so the next visit tries again
-      res.setHeader('Cache-Control', body.priced ? 'public, max-age=0, s-maxage=600, stale-while-revalidate=1800, stale-if-error=86400' : 'public, max-age=0, s-maxage=60');
+      res.setHeader('Cache-Control', body.priced ? 'public, max-age=0, s-maxage=1800, stale-while-revalidate=3600, stale-if-error=86400' : 'public, max-age=0, s-maxage=60');
       return res.status(200).json(body);
     }
     if (req.query && req.query.mark === '1') {
       const mark = await packMark();
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=30');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=45, stale-while-revalidate=30');
       return res.status(200).json({ mark });
     }
     const m = String(req.query && req.query.m || '');

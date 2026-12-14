@@ -56,7 +56,7 @@
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false; render(); if (data) popupCheck();
       staleTries = stale ? staleTries + 1 : 0;
-      if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
+      if (stale && staleTries <= 3) setTimeout(function () { load(true, mark); }, 5000); // fetch the new copy instead of waiting for the next refresh
       if (scrollTo && data && document.body.getAttribute('data-tab') === 'insights') { scrollTo = false; $('packs').scrollIntoView(); }
     });
   }
@@ -428,7 +428,7 @@
   /* ---------- is a pack worth it: past packs' cards at recent sale prices ---------- */
   // prices and pack opens come with the Onchain numbers (api/_onchain.js, "Pack value"): a table of card kinds with each
   // one's price after the 3% fee (its own median sale blended with its rarity's) and own sale count, per price window
-  var VALUE_URL = URL + '?onchain=1&v=6', VALUE_REFRESH = 10 * 60e3; // v: a new answer shape skips copies the browser kept
+  var VALUE_URL = URL + '?onchain=1&v=6', VALUE_REFRESH = 30 * 60e3; // v: a new answer shape skips copies the browser kept
   var PACK_PRICE = 100, BAD = 75, GOOD = 125; // bad: worth under $75 (lost over a quarter); good: over $125
   var VALUE_WINDOWS = [100, 250, 500, 0]; // 0: every pack since launch
   var TRADE_IN = 12; // any 12 cards trade in for a new pack
@@ -581,6 +581,17 @@
     '</div>';
   }
 
+  // the pack values (?onchain=1) are the costliest answer on the server: ask for them only once their block is near the screen
+  var pvSeen = false, pvObs = null;
+  function watchValues() {
+    var el = $('pk-value');
+    if (!el) return;
+    if (!('IntersectionObserver' in window)) { pvSeen = true; return loadValues(); }
+    if (pvObs) pvObs.disconnect();
+    pvObs = new IntersectionObserver(function (es) { pvSeen = es.some(function (e) { return e.isIntersecting; }); if (pvSeen) loadValues(); }, { rootMargin: '400px 0px' });
+    pvObs.observe(el); // render() replaces the block, so it's watched again each time
+  }
+
   function render() {
     var box = $('packs');
     if (!box || document.body.getAttribute('data-tab') !== 'insights') return;
@@ -593,7 +604,7 @@
     var days = allDays(), st = streak(days), ch = box.querySelector('.pk-chart'), fromEnd = ch ? ch.scrollWidth - ch.scrollLeft : null;
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
       latestBlock() + openersBlock() + '<div id="pk-value">' + valueBlock() + '</div>' + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
-    loadValues();
+    watchValues();
     ch = box.querySelector('.pk-chart'); // when the days don't fit, start at today; a redraw keeps the place
     ch.scrollLeft = fromEnd == null ? ch.scrollWidth : ch.scrollWidth - fromEnd;
   }
@@ -733,7 +744,7 @@
     if (!e.target.hasAttribute || !e.target.hasAttribute('data-pk-wq')) return;
     allW = e.target.value; renderAllPacks(); var d = $('pk-dlg'); if (d) d.scrollTop = 0;
   });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
   // #packs links: Insights, scrolled to the pack stats
   window.addEventListener('hashchange', function () {
     if (location.hash !== '#packs') return;
@@ -746,7 +757,7 @@
     fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       var m = j && typeof j.mark === 'string' ? j.mark : null;
       if (!m) return load(); // couldn't tell: the regular few-minute refresh
-      if (m === lastMark && data) { if (pv.opens && document.body.getAttribute('data-tab') === 'insights') loadValues(); return; } // the pack values keep their own 10-minute refresh
+      if (m === lastMark && data) { if (pvSeen && document.body.getAttribute('data-tab') === 'insights') loadValues(); return; } // the pack values keep their own 30-minute refresh
       if (loading) { setTimeout(poll, 3000); return; } // another load is under way: ask again once it's done
       load(true, m); // lastMark moves only once that answer is in (a busy load is tried again next minute)
     }).catch(function () { load(); });
@@ -756,7 +767,7 @@
 
   MS.packs = {
     show: function () {
-      render(); load();
+      render(); if (!data && !loading) poll(); // through the mark, so the first answer is the same copy the next minute's check keeps
       if (scrollTo && data) { scrollTo = false; $('packs').scrollIntoView(); }
     },
     // the docs' drop rates, for the pack-value line in Build a deck
