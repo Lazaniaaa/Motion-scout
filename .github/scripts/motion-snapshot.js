@@ -14,6 +14,7 @@
  * <out>/market/floors-YYYY-MM.csv each card's cheapest listing and how many are listed: every card every 2 hours, and in the
  *                               runs between only the cards whose floor or count changed. A card that stopped being listed
  *                               gets a row with no price and listed 0. To read it: carry each token's last row forward.
+ * <out>/static/onchain.json     the Onchain tab's answer (api/packs.js ?onchain=1 passes it on while it's fresh), each run
  * <out>/state.json              what was already saved
  * All sources are public and need no key: https://motion.game/api
  */
@@ -194,6 +195,18 @@ async function main() {
       if (full) state.floorsFullAt = new Date().toISOString();
     }
     state.marketAt = new Date().toISOString();
+  });
+
+  // 5. the Onchain tab's whole answer (api/packs.js ?onchain=1), built here so Vercel only passes it on: one build costs
+  // over a second of Vercel's CPU, and the Hobby plan has 4 hours a month. Only a priced answer is kept (the function
+  // builds its own when this copy is missing or old). Same public fields as the API; no full wallet addresses.
+  await part('onchain', async () => {
+    const body = await require('../../api/_onchain.js').build(require('../../api/packs.js')._test.build, require('../../api/sales.js')._test.build);
+    if (!body || !body.priced) { did.push('onchain skipped: no Marketplace prices'); return; }
+    const text = JSON.stringify(body);
+    if (/0x[0-9a-fA-F]{40}/.test(text)) throw new Error('onchain answer has a full wallet address: not saved');
+    fs.writeFileSync(file('static', 'onchain.json'), text);
+    did.push('onchain ' + body.asOf);
   });
 
   state.lastRun = new Date().toISOString();

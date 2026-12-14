@@ -175,10 +175,28 @@ async function packMark() {
   return l ? parseInt(l.blockNumber, 16) + '-' + parseInt(l.logIndex, 16) : 'q' + Math.floor(head / MARK_SPAN);
 }
 
+/* The Onchain answer the snapshot Action saves every 30 minutes (site/.github/scripts/motion-snapshot.js) in the
+ * motion-log branch. Used while it's under 75 minutes old; older or missing, the function builds its own as before. */
+const SAVED_ONCHAIN = 'https://raw.githubusercontent.com/Lazaniaaa/Motion-scout/motion-log/static/onchain.json';
+async function savedOnchain() {
+  try {
+    const r = await fetch(SAVED_ONCHAIN, { signal: AbortSignal.timeout(5000) });
+    if (!r.ok) return null;
+    const text = await r.text(), m = /"asOf":"([^"]+)"/.exec(text.slice(0, 200)); // asOf is the answer's first field
+    return m && Date.now() - Date.parse(m[1]) < 75 * 60e3 && /"priced":true/.test(text) ? text : null;
+  } catch (e) { return null; }
+}
+
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
     if (req.query && req.query.onchain === '1') { // the Onchain tab (a mode here: the Hobby plan allows 12 functions)
+      const saved = await savedOnchain();
+      if (saved) { // built by the snapshot Action: passed on as it is, a few ms of CPU instead of over a second
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=900, stale-while-revalidate=1800, stale-if-error=86400');
+        return res.status(200).send(saved);
+      }
       const body = await require('./_onchain.js').build(build, require('./sales.js')._test.build);
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       // without Marketplace prices, keep the copy only a minute so the next visit tries again
