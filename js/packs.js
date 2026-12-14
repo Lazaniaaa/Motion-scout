@@ -753,9 +753,27 @@
   });
   // packs are checked on every tab (for the popup), once a minute while the page is in view: first the server's cheap
   // mark of the newest pack event, and the full answer only when that mark has changed (api/packs.js packMark)
+  // the mark straight from the Fluent RPC (it allows browsers), worked out as api/packs.js packMark does, so the minute's
+  // check costs Vercel nothing; the server's ?mark=1 is the fallback when the RPC can't be reached
+  var RPC = 'https://rpc.fluent.xyz', MINTER = '0x21737CC301f32F404e6EbCcA4454Ac55cBBa484A', OPENED = '0x6f69e5db1913880510f8f044b905ced8087333faf75a125cdeee63bb9fea8598', SPAN = 1800;
+  function rpc(method, params) {
+    return fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: method, params: params }) })
+      .then(function (r) { return r.json(); }).then(function (j) { if (!j || j.error || j.result == null) throw new Error('rpc'); return j.result; });
+  }
+  function chainMark() {
+    return rpc('eth_blockNumber', []).then(function (h) {
+      var head = parseInt(h, 16) - 5;
+      return rpc('eth_getLogs', [{ address: MINTER, topics: [OPENED], fromBlock: '0x' + (head - SPAN).toString(16), toBlock: '0x' + head.toString(16) }]).then(function (logs) {
+        var l = (logs || []).filter(function (x) { return !x.removed; }).pop();
+        return l ? parseInt(l.blockNumber, 16) + '-' + parseInt(l.logIndex, 16) : 'q' + Math.floor(head / SPAN);
+      });
+    });
+  }
+  function serverMark() {
+    return fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { return j && typeof j.mark === 'string' ? j.mark : null; });
+  }
   function poll() {
-    fetch(URL + '?mark=1', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      var m = j && typeof j.mark === 'string' ? j.mark : null;
+    chainMark().catch(serverMark).then(function (m) {
       if (!m) return load(); // couldn't tell: the regular few-minute refresh
       if (m === lastMark && data) { if (pvSeen && document.body.getAttribute('data-tab') === 'insights') loadValues(); return; } // the pack values keep their own 30-minute refresh
       if (loading) { setTimeout(poll, 3000); return; } // another load is under way: ask again once it's done

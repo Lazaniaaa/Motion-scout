@@ -1523,7 +1523,13 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .mk-price { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; white-space: nowrap; }
 .mk-price b { color: #F2F6FC; font: 400 18px/1.1 var(--f-head); }
 .mk-price b i { font-style: normal; color: var(--muted); font-size: 13px; }
-.mk-price small { color: var(--muted); font-size: 12px; }
+.mk-price small { color: var(--muted); font-size: 12px; white-space: normal; text-align: right; }
+.mk-price small span { white-space: nowrap; }
+.mk-price small i.mk-sep { font-style: normal; }
+@media (max-width: 520px) { /* on a phone the stats take two lines instead of squeezing the name */
+  .mk-price small span { display: block; }
+  .mk-price small i.mk-sep { display: none; }
+}
 .mk-all { margin-top: 12px; width: 100%; justify-content: center; }
 .mk-dlg-head { flex-wrap: wrap; }
 .mk-dlg-tools { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }

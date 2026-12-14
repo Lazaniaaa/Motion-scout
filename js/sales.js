@@ -232,9 +232,12 @@
       if (c && c.stars != null) l.stars = c.stars;
       l.pts = c && c.score ? c.score * (BOOST[l.rarity] || 1) : null; // the card's points at this week's Motion Score
       l.ppd = l.pts && l.price > 0 ? l.pts / l.price : null;
+      l.pps = l.pts && l.stars > 0 ? l.pts / l.stars : null; // points for each star of the deck's star cap
       return l;
     }).sort(function (a, b) {
-      return mk.sort === 'value' ? (b.ppd || 0) - (a.ppd || 0) || a.price - b.price : a.price - b.price || (b.ppd || 0) - (a.ppd || 0);
+      return mk.sort === 'value' ? (b.ppd || 0) - (a.ppd || 0) || a.price - b.price
+        : mk.sort === 'star' ? (b.pps || 0) - (a.pps || 0) || a.price - b.price
+        : a.price - b.price || (b.ppd || 0) - (a.ppd || 0);
     });
   }
   function saleRow(s) {
@@ -245,7 +248,8 @@
   }
   function listRow(l) {
     return mkRow(l.id, l.name, l.rarity, l.stars,
-      '<b>' + usd(l.price) + '</b><small>' + n(l.listed) + ' listed' + (l.pts ? ' · ' + n(Math.round(l.pts)) + ' pts' : '') + (l.ppd ? ' · ' + Math.round(l.ppd) + ' pts/$' : '') + '</small>',
+      '<b>' + usd(l.price) + '</b><small><span>' + n(l.listed) + ' listed' + (l.pts ? ' · ' + n(Math.round(l.pts)) + ' pts' : '') + '</span>' +
+        (l.ppd || l.pps ? '<span><i class="mk-sep"> · </i>' + [l.ppd ? Math.round(l.ppd) + ' pts/$' : '', l.pps ? Math.round(l.pps) + ' pts/★' : ''].filter(Boolean).join(' · ') + '</span>' : '') + '</small>',
       l.official ? '<em class="mk-tag">Motion Official</em>' : '');
   }
   function rarBtns() {
@@ -254,7 +258,7 @@
     }).join('') + '</div>';
   }
   function sortBtns() {
-    return '<div class="seg mk-sort" role="group" aria-label="Sort listings">' + [['price', 'Cheapest'], ['value', 'Points per $']].map(function (s) {
+    return '<div class="seg mk-sort" role="group" aria-label="Sort listings">' + [['price', 'Cheapest'], ['value', 'Points per $'], ['star', 'Points per ★']].map(function (s) {
       return '<button type="button" class="seg-btn' + (mk.sort === s[0] ? ' active' : '') + '" data-mk-sort="' + s[0] + '" aria-pressed="' + (mk.sort === s[0]) + '">' + s[1] + '</button>';
     }).join('') + '</div>';
   }
@@ -284,7 +288,7 @@
         '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4>' + sortBtns() + '</div>' +
           (list.length ? '<ul class="mk-list">' + list.slice(0, STEP).map(listRow).join('') + '</ul>' + allBtn('list', list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
       '</div>' +
-      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Pts = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5); points per $ = pts for each dollar of the price; past points don’t promise future ones. ' +
+      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Pts = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5); points per $ = pts for each dollar of the price; points per ★ = pts for each star the card takes from a deck’s star cap; past points don’t promise future ones. ' +
         'Sales under $4 (common), $8 (rare), $30 (epic) or $100 (legendary) are left out: they’re mostly cards moved between a player’s own wallets.' +
         (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales are read.' : '') + ' Not financial advice.</p>' +
     '</div>';

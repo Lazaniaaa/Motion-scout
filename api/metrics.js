@@ -70,7 +70,9 @@ module.exports = async function (req, res) {
   try {
     const out = await build();
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=1800, stale-while-revalidate=86400, stale-if-error=86400');
+    // Motion refreshes these once a day at 00:00 UTC: keep the copy until 00:15 UTC (one build a day per CDN region)
+    const now = Date.now(), next = Math.ceil((now - 15 * 60e3) / 864e5) * 864e5 + 15 * 60e3;
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + Math.max(600, Math.round((next - now) / 1000)) + ', stale-while-revalidate=86400, stale-if-error=86400');
     res.status(200).json(out);
   } catch (e) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60');
