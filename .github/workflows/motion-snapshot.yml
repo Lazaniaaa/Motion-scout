@@ -13,11 +13,17 @@ permissions:
 concurrency:
   group: motion-snapshot
   cancel-in-progress: false
+# About one run in ten lands on a runner that motion.game answers with its web page instead of data for as long as the
+# run lasts, while the next run works. So a failed first try doesn't fail the run: a second job repeats it
+# on a fresh machine, and only if that fails too does GitHub send its "Run failed" email.
 jobs:
   snapshot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    steps:
+    continue-on-error: true
+    outputs:
+      ok: ${{ steps.done.outputs.ok }}
+    steps: &steps
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
@@ -49,3 +55,14 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A && git commit -q -m "static $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:static
+      - name: Done
+        id: done
+        run: echo "ok=1" >> "$GITHUB_OUTPUT"
+  retry:
+    needs: snapshot
+    if: ${{ !cancelled() && needs.snapshot.outputs.ok != '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LAST_TRY: '1'
+    steps: *steps

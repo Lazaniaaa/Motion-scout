@@ -32,10 +32,13 @@ const staticFile = (name) => { fs.mkdirSync(STATIC, { recursive: true }); return
 
 // Motion's API has short outages: retry for about a minute (2+4+8+16+30 s), but not on answers that won't change (4xx).
 // Once a call has used up its retries the API counts as down and later calls try once, so the job ends well within its timeout.
+// A web page instead of data lasts the whole run, so the first job gives up on it after 3 tries and the workflow's second
+// job (LAST_TRY) starts over on another machine.
+const PAGE_TRIES = process.env.LAST_TRY ? 6 : 3;
 let down = false;
 async function getJson(url) {
-  let last;
-  for (let i = 0; i < (down ? 1 : 6); i++) {
+  let last, pages = 0;
+  for (let i = 0; i < (down ? 1 : 6) && pages < PAGE_TRIES; i++) {
     if (i) await new Promise((ok) => setTimeout(ok, Math.min(30000, 2000 * 2 ** (i - 1))));
     try {
       const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
@@ -44,7 +47,9 @@ async function getJson(url) {
         if (r.status >= 400 && r.status < 500 && r.status !== 408 && r.status !== 429) throw Object.assign(last, { final: true });
         continue;
       }
-      return await r.json();
+      const text = await r.text();
+      if (/^\s*</.test(text)) { pages++; last = new Error(url + ' answered with a web page instead of data'); continue; }
+      return JSON.parse(text);
     } catch (e) { if (e.final) throw e; last = e; }
   }
   down = true;
