@@ -26,7 +26,7 @@
       return j;
     });
   }
-  // Reads (scores, history) come from the cached copy on Vercel (api/data.js) when the page is served from there;
+  // Reads (scores, history) come from a cached copy (api/data.js, on our data server, else Vercel) when the page is on Vercel;
   // if that fails, or the page runs elsewhere (local server, file), straight from Apps Script.
   function cachedGet(cfg, mode) {
     var direct = function () {
@@ -34,7 +34,7 @@
     };
     var host = String(root.location && root.location.hostname || '');
     if (!cfg.dataUrl || !/\.vercel\.app$/.test(host) && host !== cfg.dataHost) return direct();
-    return fetch(cfg.dataUrl + '?mode=' + mode).then(parse).catch(direct);
+    return (MS.apiFetch || fetch)(cfg.dataUrl + '?mode=' + mode).then(parse).catch(direct);
   }
   function post(url, body) {
     // text/plain keeps it a "simple" request: no CORS preflight, which Apps Script can't answer.

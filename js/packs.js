@@ -6,7 +6,30 @@
   var MS = window.MotionScout = window.MotionScout || {};
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/packs' : 'https://motion-scout.vercel.app/api/packs';
-  var CARD_URL = URL.replace(/packs$/, 'card'); // a card's official picture (api/card.js)
+  var CARD_URL = URL.replace(/packs$/, 'card'); // a card's official picture (api/card.js), for creators js/card-images.js doesn't have
+  // A card's picture without a function call: its address on Motion's CDN (js/card-images.js, loaded once the page is idle)
+  // through Vercel's image optimizer; elsewhere (local dev) the picture itself.
+  function cardSrc(id, rarity) {
+    var set = MS.CARD_IMAGES && MS.CARD_IMAGES[String(id).toLowerCase()], at = (rarity - 1) * 128;
+    if (!set || set.length < at + 128) return cardFallback(id, rarity);
+    var png = 'https://cdn.motion.game/cards/0x' + set.slice(at, at + 64) + '/' + set.slice(at + 64, at + 128) + '.png';
+    return /\.vercel\.app$/.test(host) ? '/_vercel/image?url=' + encodeURIComponent(png) + '&w=384&q=80' : png;
+  }
+  function cardFallback(id, rarity) { return CARD_URL + '?id=' + encodeURIComponent(id) + '&r=' + rarity + '&w=384'; }
+  // the picture didn't load: ask /api/card once (it reads the address afresh), then show the plain card
+  function cardImgFailed(img) {
+    var card = img.parentNode.parentNode, next = img.getAttribute('data-next'), pts = card.querySelector('.pk-card-pts i');
+    img.removeAttribute('data-next');
+    if (next && img.getAttribute('src') !== next) { img.src = next; if (pts) pts.style.backgroundImage = "url('" + next + "')"; return; }
+    card.classList.add('pk-card-noart'); img.remove();
+  }
+  (function () {
+    if (MS.CARD_IMAGES) return;
+    var me = document.querySelector('script[src*="js/packs.js"]'), asked = false;
+    function load() { if (asked) return; asked = true; var s = document.createElement('script'); s.src = me ? me.getAttribute('src').replace('packs.js', 'card-images.js') : 'js/card-images.js'; document.head.appendChild(s); }
+    function idle() { if (window.requestIdleCallback) window.requestIdleCallback(load, { timeout: 3000 }); else setTimeout(load, 800); }
+    if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle);
+  })();
   var REFRESH = 180e3; // the server's answer is cached for a minute; new packs pop up at most about that late
   var LS_SEEN = 'motionScout.packs.seen.v1', LS_SEEN2 = 'motionScout.packs.seen.v2', LS_OFF = 'motionScout.packs.popup.off.v1';
   var FRESH = 30 * 60e3; // on a return visit, only packs opened in the last 30 minutes pop up
@@ -244,7 +267,7 @@
       '</div></div>';
   }
 
-  // One card, big, laid out like the game's: the card's official picture (from its token metadata, via /api/card) with the
+  // One card, big, laid out like the game's: the card's official picture (cardSrc above) with the
   // live numbers the game puts on it. Top right: the card's points (Motion Score × boost) next to the game's mark, cut from
   // the picture itself. On the band: the creator's stars. In the empty bottom panel: rank move, rank and socials read.
   // If the picture can't load, a plain card with the face. c: { id, rarity 1-4, name?, stars?, n? }
@@ -253,7 +276,7 @@
   function bigCard(c) {
     var r = RAR[c.rarity - 1], live = MS.creatorById ? MS.creatorById(c.id) : null;
     var name = c.name || (live && live.name) || '', stars = live && live.stars || c.stars;
-    var src = CARD_URL + '?id=' + encodeURIComponent(c.id) + '&r=' + c.rarity + '&w=384';
+    var src = cardSrc(c.id, c.rarity);
     var pts = live && live.score != null ? Math.round(live.score * BOOST[c.rarity - 1]) : null;
     var move = live && live.delta != null ? (live.delta > 0 ? '▲' + live.delta : live.delta < 0 ? '▼' + -live.delta : '=') : '---';
     var place = live ? live.position : null;
@@ -267,10 +290,10 @@
       (place ? ', rank ' + place : '') + (c.n > 1 ? ', ' + c.n + ' copies' : '');
     var stat = function (v, k, cls) { return '<span class="' + (cls || '') + '"><b>' + v + '</b><small>' + k + '</small></span>'; };
     return '<button type="button" class="pk-card pk-r-' + r + '" data-pk-id="' + esc(c.id) + '" aria-label="' + esc(label + '. Open the creator') + '">' +
-      '<span class="pk-card-art"><img src="' + src + '" alt="" loading="lazy" width="1000" height="1400" onerror="this.parentNode.parentNode.classList.add(\'pk-card-noart\');this.remove()"></span>' +
+      '<span class="pk-card-art"><img src="' + esc(src) + '" data-next="' + esc(cardFallback(c.id, c.rarity)) + '" alt="" loading="lazy" width="1000" height="1400" onerror="MotionScout.packs.cardImgFailed(this)"></span>' +
       '<span class="pk-card-plain" aria-hidden="true">' + (face ? '<img src="' + face + '" alt="" loading="lazy" width="96" height="96" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '') +
         '<i>' + esc(r) + '</i><b>' + esc(name) + '</b></span>' +
-      (pts != null ? '<span class="pk-card-pts" aria-hidden="true"><i style="background-image:url(\'' + src + '\')"></i><b>' + pts + '</b></span>' : '') +
+      (pts != null ? '<span class="pk-card-pts" aria-hidden="true"><i style="background-image:url(\'' + esc(src) + '\')"></i><b>' + pts + '</b></span>' : '') +
       (stars ? '<span class="pk-card-stars" aria-hidden="true">' + new Array(stars + 1).join('★') + '</span>' : '') +
       '<span class="pk-card-stats" aria-hidden="true">' +
         stat(move, 'Move', move.charAt(0) === '▲' ? 'up' : move.charAt(0) === '▼' ? 'down' : '') + stat(place || '---', 'Rank') + stat(socials, 'Socials') +
@@ -790,6 +813,7 @@
     },
     // the docs' drop rates, for the pack-value line in Build a deck
     docs: { price: 100, cards: CARDS_PER_PACK, rarity: DOCS_RARITY, stars: DOCS_STARS },
+    cardImgFailed: cardImgFailed,
     card: bigCard, // one card drawn like the game's (the Top 50 decks on Locks use it too)
     _test: { streak: streak, popup: function (k) { popup(k && typeof k === 'object' ? [k] : (data.recent || []).slice(0, k || 1), false); } }
   };
