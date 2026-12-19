@@ -1400,12 +1400,27 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 
 /* ---------- leaderboard: Global / Tournament / Lineups ---------- */
 .board-switch { margin-bottom: 14px; }
+.tb-tours { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.tb-tours > span { flex: none; font: 700 12px/1 var(--f-cond); letter-spacing: 0.12em; text-transform: uppercase; }
+.board-switch .tb-tours .seg { display: inline-flex; flex-wrap: nowrap; min-width: 0; overflow-x: auto; }
+.board-switch .tb-tours .seg-btn { flex: 0 0 auto; padding: 8px 14px; white-space: nowrap; }
+#tb-tour { max-width: 100%; min-width: 0; padding: 9px 12px; font: 700 16px/1.2 var(--f-cond); letter-spacing: 0.04em; color: var(--text); background: var(--navy); border: 1px solid var(--line); cursor: pointer; }
+@media (max-width: 480px) { .board-switch .tb-tours .seg-btn { padding: 8px 9px; } }
 #board-tour .lk-bar { flex-wrap: nowrap; }
 .lk-bar .tb-when { flex: none; text-align: right; line-height: 1.5; }
 .tb-row {
   width: 100%; display: grid; grid-template-columns: 44px minmax(180px, 2fr) minmax(220px, 2.2fr) 70px 70px 80px; align-items: center; gap: 12px;
   padding: 8px 6px; text-align: left; color: inherit; font: inherit; background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; font-variant-numeric: tabular-nums;
 }
+.tb-has-past { grid-template-columns: 44px minmax(170px, 2fr) minmax(180px, 2fr) 70px 70px 80px 100px; }
+@media (max-width: 900px) { .tb-has-past { grid-template-columns: 44px minmax(120px, 2fr) minmax(130px, 2fr) 56px 56px 66px 84px; gap: 8px; } }
+.tb-past b { margin-right: 6px; font-weight: 600; }
+.dt-all { list-style: none; margin: 0; padding: 0; }
+.dt-all li { display: grid; grid-template-columns: 130px 44px 48px minmax(40px, 1fr) 84px; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; font-variant-numeric: tabular-nums; }
+.dt-all small { display: block; margin-top: 2px; font-size: 13px; }
+.dt-all li > b { font: 400 22px/1 var(--f-head); color: var(--cyan); }
+.dt-all li > span:last-child { text-align: right; }
+@media (max-width: 520px) { .dt-all li { grid-template-columns: 104px 40px minmax(20px, 1fr) 72px; gap: 8px; font-size: 14px; } .dt-all li > .muted { display: none; } }
 .tb-row:not(.tb-th):hover { background: var(--cyan-soft); }
 .tb-th { cursor: default; border-top: 0; color: var(--muted); font: 700 12px/1 var(--f-cond); letter-spacing: 0.12em; text-transform: uppercase; }
 .tb-top { color: #FFC857; }
@@ -1427,7 +1442,7 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
   .tb-row .tb-pts { grid-column: 2 / -1; }
   .tb-c { font-size: 13px; }
   .tb-c::before { content: attr(data-l) ' '; color: var(--muted); }
-  .tb-pts + .tb-c { grid-column: 2; }
+  .tb-pts + .tb-c, .tb-c[data-l="Picked by"] { grid-column: 2; }
 }
 
 /* place changes and the top 10 chart on the tournament boards */

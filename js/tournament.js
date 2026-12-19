@@ -8,6 +8,8 @@
   var host = location.hostname;
   var URL = /\.vercel\.app$/.test(host) || host === 'localhost' ? '/api/tournament' : 'https://motion-scout.vercel.app/api/tournament';
   var HISTORY = URL.replace('/api/tournament', '/api/data?mode=tournament'), PRELOCK = URL.replace('/api/tournament', '/api/prelock?t=');
+  var PAST = URL + '?past=1', old = null, oldAt = 0, oldBusy = false; // every finished tournament's places, oldest first
+  var latest = null, want = null, views = {}, viewBusy = {}, pres = {}; // latest: the newest tournament; want: the earlier one picked in the switch (null = the newest); `data` is the one on screen
   var REFRESH = 120000, STEP = 50, LS = 'motionScout.board.v1';
   var BOARDS = [['global', 'Global'], ['tournament', 'Tournament'], ['lineups', 'Lineups']];
   var RAR = ['common', 'rare', 'epic', 'legendary'], RAR_COLOR = ['#93A6C4', '#7AB8FF', '#C9A3FF', '#FFC857'];
@@ -39,41 +41,77 @@
   function running() { return !!(data && data.tournament && Date.now() >= Date.parse(data.tournament.startsAt) && Date.now() < Date.parse(data.tournament.endsAt)); }
 
   function load(force) {
-    if (loading || (!force && data && Date.now() - loadedAt < REFRESH - 5000)) return;
+    if (loading || (!force && latest && Date.now() - loadedAt < REFRESH - 5000)) return;
     loading = true;
     var stale = false;
     (window.MotionScout.apiFetch || fetch)(URL, { cache: 'no-store' }).then(function (r) {
       stale = r.headers.get('x-vercel-cache') === 'STALE'; // the CDN gave its old copy and is making a new one
       return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; });
     }).then(function (j) {
-      if (!j || !Array.isArray(j.creators) || !Array.isArray(j.lineups)) throw new Error('unexpected answer');
-      if (!j.lineups.length && Array.isArray(j.locked) && j.locked.length) { // locked decks before Motion's first count: no points yet
-        j.decksOnly = true;
-        j.lineups = j.locked.map(function (l, i) { return { wallet: l.wallet, rank: null, place: null, score: null, now: l.now, order: i + 1, cards: l.cards.map(function (c) { return [c[0], c[1], null]; }) }; });
-      }
+      ready(j);
       // never step back to an older count of the same tournament
-      if (!(data && data.tournament && j.tournament && data.tournament.id === j.tournament.id && (j.asOf || '') < (data.asOf || ''))) data = j;
-      error = null; loadedAt = Date.now();
-    }).catch(function (e) { error = e.message || String(e); }).then(function () {
-      loading = false; draw(); loadHistory(); loadPrelock();
+      if (!(latest && latest.tournament && j.tournament && latest.tournament.id === j.tournament.id && (j.asOf || '') < (latest.asOf || ''))) latest = j;
+      loadedAt = Date.now();
+      if (want && latest.tournament && want === latest.tournament.id) want = null;
+      if (!want) { data = latest; error = null; }
+    }).catch(function (e) { if (!want) error = e.message || String(e); }).then(function () {
+      loading = false; draw(); loadHistory(); loadPrelock(); loadPast();
       if (MS.refreshDetail) MS.refreshDetail(); // an open creator page shows their tournament place
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 4000); // fetch the new copy instead of waiting for the next refresh
     });
   }
+  function ready(j) {
+      if (!j || !Array.isArray(j.creators) || !Array.isArray(j.lineups)) throw new Error('unexpected answer');
+      if (!j.lineups.length && Array.isArray(j.locked) && j.locked.length) { // locked decks before Motion's first count: no points yet
+        j.decksOnly = true;
+        j.lineups = j.locked.map(function (l, i) { return { wallet: l.wallet, rank: null, place: null, score: null, now: l.now, order: i + 1, cards: l.cards.map(function (c) { return [c[0], c[1], null]; }) }; });
+      }
+      return j;
+  }
+  // an earlier tournament's boards: final, so each is read once
+  function loadView(id) {
+    if (views[id] || viewBusy[id]) return;
+    viewBusy[id] = true;
+    (window.MotionScout.apiFetch || fetch)(URL + '?t=' + id, { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.error || 'HTTP ' + r.status); return j; }); }).then(function (j) {
+      ready(j);
+      if (!j.tournament || j.tournament.id !== id) throw new Error('unexpected answer');
+      views[id] = j;
+      if (want === id) { data = j; error = null; }
+    }).catch(function (e) { if (want === id) error = e.message || String(e); }).then(function () {
+      viewBusy[id] = false;
+      if (want === id) { draw(); loadPrelock(); }
+    });
+  }
+  function pickTour(id) {
+    want = latest && latest.tournament && latest.tournament.id === id ? null : id;
+    data = want ? views[want] || null : latest;
+    error = null; shown = STEP; open = {};
+    draw();
+    if (want && !data) loadView(want); else loadPrelock();
+    if (!want) load();
+  }
+  // the newest tournament first, then every finished one
+  function tourList() {
+    var t = latest && latest.tournament, out = t ? [{ id: t.id, no: t.no, from: t.startsAt, to: t.endsAt }] : [];
+    return out.concat((old || []).filter(function (x) { return !t || x.id !== t.id; }).reverse());
+  }
+  // creator pages always speak of the newest tournament, whichever one the boards show
+  function onLatest(fn) { var d = data; data = latest; try { return fn(); } finally { data = d; } }
+
 
   function loadPrelock() {
     var id = data && data.tournament && data.tournament.id;
-    if (id && id !== preAsked) { pre = null; preFor = null; preAt = 0; preAsked = id; } // another tournament: the last one's prices and stars don't apply
+    if (id && id !== preAsked) { pre = pres[id] || null; preFor = pres[id] ? id : null; preAt = 0; preAsked = id; } // another tournament: the last one's prices and stars don't apply
     if (!id || preFor === id || Date.now() - preAt < 300000) return;
     preAt = Date.now();
     (window.MotionScout.apiFetch || fetch)(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (j && j.tournament === id && id === preAsked) { pre = j.at || j.starsAt ? j : null; preFor = id; if (visible()) draw(); }
+      if (j && j.tournament === id && id === preAsked) { pre = j.at || j.starsAt ? j : null; preFor = id; if (pre) pres[id] = pre; if (visible()) draw(); }
     }).catch(function () { /* asked again in 5 minutes */ });
   }
   // asked again when Motion publishes new scores, and every 5 minutes while the update before them is missing
   function loadHistory() {
-    if (!data || !data.scored || histBusy || (histFor === data.asOf && (before() || Date.now() - histAt < 290000)) || Date.now() - histAt < 50000) return;
+    if (want || !data || !data.scored || histBusy || (histFor === data.asOf && (before() || Date.now() - histAt < 290000)) || Date.now() - histAt < 50000) return;
     histBusy = true; histAt = Date.now();
     var asked = data.asOf;
     (window.MotionScout.apiFetch || fetch)(HISTORY, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json().then(function (j) {
@@ -84,6 +122,23 @@
       draw(); if (MS.refreshDetail) MS.refreshDetail();
     }); }).catch(function () { histFor = asked; }).then(function () { histBusy = false; });
   }
+  // every finished tournament: asked again each hour, after a failure in 5 minutes
+  function loadPast() {
+    if (oldBusy || Date.now() - oldAt < (old ? 36e5 : 3e5)) return;
+    oldBusy = true; oldAt = Date.now();
+    (window.MotionScout.apiFetch || fetch)(PAST, { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(function (j) {
+      if (!j || !Array.isArray(j.tournaments)) throw new Error('unexpected answer');
+      if (old && j.tournaments.length < old.length) return; // an older copy
+      old = j.tournaments;
+      draw();
+      if (MS.refreshDetail) MS.refreshDetail();
+    }).catch(function () { /* the boards work without it */ }).then(function () { oldBusy = false; });
+  }
+  // the finished tournaments before the one on the board, newest first
+  function earlier() { return (old || []).filter(function (t) { return data && data.tournament && Date.parse(t.from) < Date.parse(data.tournament.startsAt); }).reverse(); }
+  function dates(t) { var a = day(t.from), b = day(t.to); return a + '–' + (a.split(' ')[0] === b.split(' ')[0] ? b.split(' ')[1] : b); }
+  function numbered(t) { return t.no ? t.no + ' (' + dates(t) + ')' : dates(t); } // 2 (Dec 14–18)
+  function over() { return Date.now() >= Date.parse(data.tournament.endsAt); }
   // the saved updates of this tournament from before the scores on screen
   function past() { return hist && data && data.tournament && data.tournament.id.slice(0, 10) === hist.tournament ? hist.updates.filter(function (u) { return u.asOf < data.asOf; }) : []; }
   function before() { var p = past(); return p.length ? p[p.length - 1] : null; }
@@ -105,9 +160,19 @@
   function drawSwitch() {
     var el = $('board-switch');
     if (!el) return;
-    el.innerHTML = '<div class="seg" role="group" aria-label="Which leaderboard">' + BOARDS.map(function (b) {
+    var tours = board === 'global' ? [] : tourList(), on = want || (latest && latest.tournament && latest.tournament.id);
+    var tourName = function (t) { var now = Date.now(); return esc(numbered(t)) + (now >= Date.parse(t.from) && now < Date.parse(t.to) ? ' · live' : ''); };
+    var html = '<div class="seg" role="group" aria-label="Which leaderboard">' + BOARDS.map(function (b) {
       return '<button type="button" class="seg-btn' + (board === b[0] ? ' active' : '') + '" data-board="' + b[0] + '" aria-pressed="' + (board === b[0]) + '">' + b[1] + '</button>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' + (tours.length > 1 ? '<div class="tb-tours"><span class="muted" id="tb-tours-l">Tournament</span>' + (tours.length > 3 ? '<select id="tb-tour" aria-labelledby="tb-tours-l">' + tours.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === on ? ' selected' : '') + '>' + tourName(t) + '</option>'; }).join('') + '</select>' // a list once there are too many for buttons
+      : '<div class="seg" role="group" aria-labelledby="tb-tours-l">' + tours.map(function (t) {
+      return '<button type="button" class="seg-btn' + (t.id === on ? ' active' : '') + '" data-tour="' + esc(t.id) + '" aria-pressed="' + (t.id === on) + '">' + tourName(t) + '</button>';
+    }).join('') + '</div>') + '</div>' : '');
+    if (el._html !== html) {
+      var inList = document.activeElement && document.activeElement.id === 'tb-tour';
+      el.innerHTML = html; el._html = html;
+      if (inList && $('tb-tour')) $('tb-tour').focus({ preventScroll: true });
+    }
     $('board-global').hidden = board !== 'global';
     $('ranking-sub').hidden = board !== 'global';
     $('board-tour').hidden = board === 'global';
@@ -115,7 +180,7 @@
 
   function head(title, text) {
     var t = data.tournament, live = running();
-    return '<div class="lk-bar"><div><span class="wk-tag">Tournament · ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + '</span>' +
+    return '<div class="lk-bar"><div><span class="wk-tag">Tournament ' + (t.no || '') + ' · ' + esc(dates({ from: t.startsAt, to: t.endsAt })) + '</span>' +
       '<h3>' + title + (live ? ' <em class="wk-live">LIVE</em>' : '') + '</h3><p class="muted">' + text + '</p></div>' +
       '<p class="muted tb-when">' + (data.asOf ? 'Scores from ' + esc(when(data.asOf)) + ' your time<br>' : '') +
         (live ? 'Ends in ' + span(Date.parse(t.endsAt) - Date.now()) : Date.now() < Date.parse(t.startsAt) ? 'Starts in ' + span(Date.parse(t.startsAt) - Date.now()) : 'Tournament over') + '</p></div>' +
@@ -180,8 +245,14 @@
       bestDeck(list) +
       '<div class="cs" data-cs="tour"><input type="text" class="cs-input" id="tb-cfind" placeholder="Find a creator: name or @handle" aria-label="Find a creator by name or X handle" autocomplete="off" spellcheck="false" maxlength="40" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tb-cfind-list" value="' + esc(cfind) + '"><ul class="cs-list" id="tb-cfind-list" role="listbox" aria-label="Matching creators" hidden></ul></div>' +
       (pre && pre.stars ? '<p class="muted tb-since"><b>Stars before lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
-      '<div class="tb-row tb-th"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars before lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span></div>' +
+      '<div class="tb-row tb-th' + (earlier().length ? ' tb-has-past' : '') + '"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars before lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span>' + (earlier().length ? '<span title="Places in earlier tournaments, newest first">Past places</span>' : '') + '</div>' +
       '<div id="tb-crows">' + creatorRows(list, best, total, prev, was) + '</div></div>';
+  }
+  function pastCell(c, gone) { // the last 3, the rest on the creator's page
+    if (!gone.length) return '';
+    var k = c.id.slice(0, 8);
+    return '<span class="tb-c tb-past" data-l="Past" title="' + esc(gone.map(function (t) { var p = t.places[k]; return 'Tournament ' + numbered(t) + ': ' + (p ? '#' + p[0] : 'didn’t take part'); }).join(', ')) + '">' +
+      gone.slice(0, 3).map(function (t) { var p = t.places[k]; return p ? '<b>#' + p[0] + '</b>' : '<b class="muted">—</b>'; }).join(' ') + '</span>';
   }
   function creatorRows(list, best, total, prev, was) {
     if (cfind) {
@@ -190,14 +261,15 @@
       list = list.filter(function (c) { return hit[c.id] || nameOf(c).toLowerCase().indexOf(q) >= 0; });
       if (!list.length) return '<p class="empty">No creator matches “' + esc(cfind) + '”.</p>';
     }
+    var gone = earlier();
     return list.map(function (c) {
         var g = MS.creatorById ? MS.creatorById(c.id) : null;
-        return '<button type="button" class="tb-row" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
+        return '<button type="button" class="tb-row' + (gone.length ? ' tb-has-past' : '') + '" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
           '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b></span></span>' +
           '<span class="tb-pts"><b>' + pts(c.score) + '</b>' + netBar(c, best) + '</span>' +
           '<span class="tb-c tb-stars" data-l="Stars">' + starsCell(c, g) + '</span>' +
           '<span class="tb-c" data-l="Global">' + (g ? '#' + g.position : '—') + '</span>' +
-          '<span class="tb-c" data-l="Picked by">' + (total ? Math.round(c.picks / total * 100) + '%' : '—') + '</span></button>';
+          '<span class="tb-c" data-l="Picked by">' + (total ? Math.round(c.picks / total * 100) + '%' : '—') + '</span>' + pastCell(c, gone) + '</button>';
       }).join('');
   }
 
@@ -256,8 +328,8 @@
     var lead = data.lineups[0];
     return '<div class="tb-best"><h4>Best possible deck <span class="muted">· in hindsight</span></h4>' +
       deck('Rarest cards allowed', rarest, slots) + deck('All commons', plain, null) +
-      '<p class="muted tb-since">The five creators with the most points so far whose stars on ' + esc(when(pre.starsAt)) + (pre.locksAt ? ', ' + Math.round((Date.parse(pre.locksAt) - Date.parse(pre.starsAt)) / 36e5) + ' hours before lineups locked,' : '') + ' fit the ' + cap + '★ cap' +
-      (lead && lead.score ? '. The #1 lineup has ' + pts(lead.score) + ' pts' : '') + '. It changes with every update until the tournament ends.</p></div>';
+      '<p class="muted tb-since">The five creators with the most points' + (over() ? '' : ' so far') + ' whose stars on ' + esc(when(pre.starsAt)) + (pre.locksAt ? ', ' + Math.round((Date.parse(pre.locksAt) - Date.parse(pre.starsAt)) / 36e5) + ' hours before lineups locked,' : '') + ' fit the ' + cap + '★ cap' +
+      (lead && lead.score ? '. The #1 lineup has ' + pts(lead.score) + ' pts' : '') + '.' + (over() ? '' : ' It changes with every update until the tournament ends.') + '</p></div>';
   }
 
   /* ---------- lineups by Lineup Score ---------- */
@@ -335,7 +407,7 @@
     var paid = data.prizes && data.prizes.length ? data.prizes[data.prizes.length - 1].to : 0, cut = data.scored && paid && data.lineups[paid - 1];
     var sorts = data.decksOnly ? SORTS.filter(function (s) { return s[0] !== 'value'; }) : SORTS;
     return '<div class="card-cut lk-top">' + head(n(data.lineups.length) + ' lineups', data.decksOnly ? 'Every deck locked for this tournament, read from the blockchain. Motion hasn’t posted tournament points yet, so the order is by what each deck would score on today’s Motion Scores (Global board), not a ranking. Click a lineup to see its deck.' : 'Each creator’s tournament points × the card’s boost. ' +
-        (cut ? 'Top ' + paid + ' get paid: right now that takes <b>' + pts(cut.score) + ' pts</b>. ' : '') + 'Click a lineup to see its deck.') +
+        (cut ? 'Top ' + paid + ' ' + (over() ? 'got paid: that took' : 'get paid: right now that takes') + ' <b>' + pts(cut.score) + ' pts</b>. ' : '') + 'Click a lineup to see its deck.') +
       '<div class="tb-tools"><div class="seg" role="group" aria-label="Sort lineups">' + sorts.map(function (s) { return '<button type="button" class="seg-btn' + (sortBy === s[0] ? ' active' : '') + '" data-tb-sort="' + s[0] + '" aria-pressed="' + (sortBy === s[0]) + '">' + s[1] + '</button>'; }).join('') + '</div>' +
       '<input type="search" class="tb-find" id="tb-find" placeholder="Find a wallet, 0x…" aria-label="Find a wallet" autocomplete="off" spellcheck="false" maxlength="42" value="' + esc(find) + '">' +
       (sortBy !== 'place' && data.scored && data.prizes && data.prizes.length ? '<label class="only-mine"><input type="checkbox" id="tb-paid"' + (paidOnly ? ' checked' : '') + '> Prize places only</label>' : '') + '</div>' +
@@ -359,12 +431,13 @@
   }
 
   document.addEventListener('click', function (e) {
-    var t = e.target.closest && e.target.closest('[data-board],[data-tb-id],[data-tb-deck],[data-tb-more],[data-tb-retry],[data-tb-sort],[data-pk-id]');
+    var t = e.target.closest && e.target.closest('[data-board],[data-tour],[data-tb-id],[data-tb-deck],[data-tb-more],[data-tb-retry],[data-tb-sort],[data-pk-id]');
     if (!t || !$('ranking-section') || !$('ranking-section').contains(t)) return;
     if (t.hasAttribute('data-board')) { MS.tournament.show(t.getAttribute('data-board')); var b = $('board-switch').querySelector('.active'); if (b) b.focus({ preventScroll: true }); return; }
+    if (t.hasAttribute('data-tour')) { pickTour(t.getAttribute('data-tour')); var p = $('board-switch').querySelector('[data-tour].active'); if (p) p.focus({ preventScroll: true }); return; }
     if (t.hasAttribute('data-tb-more')) { shown += STEP; draw(); return; }
     if (t.hasAttribute('data-tb-sort')) { sortBy = t.getAttribute('data-tb-sort'); shown = STEP; draw(); var s = document.querySelector('[data-tb-sort="' + sortBy + '"]'); if (s) s.focus({ preventScroll: true }); waitPrices(); return; }
-    if (t.hasAttribute('data-tb-retry')) { error = null; draw(); load(true); return; }
+    if (t.hasAttribute('data-tb-retry')) { error = null; draw(); if (want) loadView(want); else load(true); return; }
     if (t.hasAttribute('data-tb-deck')) {
       var w = t.getAttribute('data-tb-deck');
       open[w] = !open[w]; $('tb-list').innerHTML = lineupsList();
@@ -373,6 +446,7 @@
     }
     if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-tb-id') || t.getAttribute('data-pk-id'));
   });
+  document.addEventListener('change', function (e) { if (e.target.id === 'tb-tour') pickTour(e.target.value); });
   document.addEventListener('input', function (e) {
     if (e.target.id === 'tb-paid') { paidOnly = e.target.checked; shown = STEP; $('tb-list').innerHTML = lineupsList(); return; }
     if (e.target.id !== 'tb-find') return;
@@ -397,8 +471,19 @@
       if (visible()) load();
     },
     redraw: function () { if (data && visible()) draw(); }, // global ranks and names arrived (js/app.js)
+    // every tournament one creator was in, newest first: { no, dates, from, to, of, place, score, live }, for their page (js/app.js)
+    history: function (id) { return onLatest(function () {
+      var k = id.slice(0, 8), out = [];
+      var cur = data && data.tournament && data.scored && !(old || []).some(function (t) { return t.id === data.tournament.id; }) ? data : null;
+      if (cur) {
+        var c = cur.creators.filter(function (x) { return x.id === id; })[0];
+        if (c && c.rank) out.push({ no: cur.tournament.no, dates: dates({ from: cur.tournament.startsAt, to: cur.tournament.endsAt }), from: cur.tournament.startsAt, to: cur.tournament.endsAt, of: cur.creators.filter(function (x) { return x.rank; }).length, place: c.rank, score: c.score, live: running() });
+      }
+      (old || []).slice().reverse().forEach(function (t) { var p = t.places[k]; if (p) out.push({ no: t.no, dates: dates(t), from: t.from, to: t.to, of: t.of, place: p[0], score: p[1], live: false }); });
+      return out;
+    }); },
     // one creator in the running tournament, for their page (js/app.js); null until the board loads (asking loads it)
-    creator: function (id) {
+    creator: function (id) { return onLatest(function () {
       if (!data) { if (!error) load(); return null; }
       if (!data.tournament || !data.scored) return null;
       var ranked = data.creators.filter(function (c) { return c.rank; }), c = data.creators.filter(function (x) { return x.id === id; })[0];
@@ -407,11 +492,11 @@
       path = path.filter(function (p, i) { return p && p !== path[i - 1]; });
       var prev = before(), was = prev ? placesOf(prev.creators)[k] || null : null;
       return {
-        from: data.tournament.startsAt, to: data.tournament.endsAt, asOf: data.asOf, live: running(), of: ranked.length,
+        no: data.tournament.no, dates: dates({ from: data.tournament.startsAt, to: data.tournament.endsAt }), from: data.tournament.startsAt, to: data.tournament.endsAt, asOf: data.asOf, live: running(), of: ranked.length,
         place: c ? c.rank : null, score: c ? c.score : null, was: was, path: path,
         by: c && c.by ? NETS.map(function (x, i) { return { net: x[0], color: x[1], pts: c.by[i] || 0 }; }) : null,
         picked: c && data.lineups.length ? c.picks / data.lineups.length : 0
       };
-    }
+    }); }
   };
 })();

@@ -440,6 +440,7 @@
         ' <em>+' + fInt(s.gain) + ' pts</em>' + (st && st.place < was.place ? ' · #' + was.place + ' → #' + st.place : '') + '</li>';
     }).join('') + '</ul><p>What the numbers say right now, not advice: scores and listings change. <b>DYOR.</b></p></div>';
   }
+  var LS_CAPFOR = 'motionScout.capFor.v1', capFor = lsGet(LS_CAPFOR); // the tournament whose star cap was applied last
   function setStarCap(v) {
     v = Math.round(Math.min(CAP_MAX, Math.max(CAP_MIN, Number(v) || state.cfg.lineup.starCap)));
     if (v === state.cfg.lineup.starCap) { $('cap-num').value = v; return; }
@@ -452,6 +453,12 @@
     var cfg = state.cfg, boosts = cardBoosts(), list = state.board.list;
     var useCards = Object.keys(boosts).length > 0;
     var rules = tourRules(), budget = state.budget;
+    // each new tournament starts the builder on its own star cap; a cap the visitor sets after that stays until the next one
+    if (rules.startsAt && capFor !== rules.startsAt) {
+      capFor = rules.startsAt; lsSet(LS_CAPFOR, capFor);
+      var tc = Math.min(CAP_MAX, Math.max(CAP_MIN, rules.starCap));
+      if (cfg.lineup.starCap !== tc) { cfg.lineup.starCap = tc; lsSet(LS_SET, JSON.stringify(savedSettings())); }
+    }
     var rarityOf = {};
     Object.keys(myCards).forEach(function (k) { if (myCards[k].r) rarityOf[k] = myCards[k].r; });
     var floorsReady = !!(MS.sales && MS.sales.ready && MS.sales.ready());
@@ -549,9 +556,9 @@
       'Rarity limits come from the tournament’s rules.</p>';
   }
 
-  // The coming tournament's deck rules (Motion's tournament API, via /api/locks); until they load, the
-  // first tournament's: 5 cards, 32★, at most 3 rare, 2 epic and 1 legendary.
-  var TOUR_DEFAULT = { label: null, size: 5, starCap: 32, caps: { rare: 3, epic: 2, legendary: 1 } };
+  // The coming tournament's deck rules (Motion's tournament API, via /api/locks); until they load,
+  // 5 cards, 30★, at most 3 rare, 2 epic and 1 legendary.
+  var TOUR_DEFAULT = { label: null, size: 5, starCap: 30, caps: { rare: 3, epic: 2, legendary: 1 } };
   var askedLocks = 0; // when the rules were last asked for: a failed load is retried a minute later on the next redraw
   function tourRules() {
     var r = MS.locks && MS.locks.rules ? MS.locks.rules() : null;
@@ -1392,7 +1399,7 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = tournamentHtml(tr) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
+    var body = tournamentHtml(tr) + tournamentsHtml(MS.tournament && MS.tournament.history && c.id ? MS.tournament.history(c.id) : []) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
       contentHtml(c) + trendSection(c);
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
@@ -1424,8 +1431,7 @@
   // the creator in the running tournament: its own points race, separate from the global leaderboard above
   function tournamentHtml(tr) {
     if (!tr) return '';
-    var day = function (iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }; // as on the tournament board
-    var title = '<h3>' + (tr.live ? 'This tournament' : 'Last tournament') + ' <span class="muted">' + esc(day(tr.from)) + '–' + esc(day(tr.to)) + ' · scores from ' + esc(shortTime(tr.asOf)) + '</span></h3>';
+    var title = '<h3>' + (tr.live ? 'This tournament' : 'Last tournament') + ' <span class="muted">' + esc((tr.no ? 'No. ' + tr.no + ' · ' : '') + tr.dates) + ' · scores from ' + esc(shortTime(tr.asOf)) + '</span></h3>';
     if (!tr.place) return '<section class="dsec">' + title + '<p class="muted">Not in the tournament’s top ' + tr.of + ' right now, so no points yet.</p></section>';
     var d = tr.was ? tr.was - tr.place : 0, best = Math.min.apply(null, tr.path);
     return '<section class="dsec">' + title + '<div class="dtiles">' +
@@ -1442,6 +1448,14 @@
   function creatorLink(id) {
     var base = location.protocol === 'file:' ? 'https://motion-scout.vercel.app/' : location.origin + location.pathname;
     return base + '#c/' + encodeURIComponent(id);
+  }
+  // every tournament so far, newest first; with a single one the section above says it all
+  function tournamentsHtml(list) {
+    if (list.length < 2) return '';
+    var places = list.map(function (t) { return t.place; }), avg = places.reduce(function (a, b) { return a + b; }, 0) / places.length;
+    return '<section class="dsec"><h3>All tournaments <span class="muted">best place #' + Math.min.apply(null, places) + ' · average #' + (Math.round(avg * 10) / 10) + '</span></h3><ol class="dt-all">' + list.map(function (t) {
+      return '<li><span>' + (t.no ? 'Tournament ' + t.no + '<small class="muted">' + esc(t.dates) + '</small>' : esc(t.dates)) + (t.live ? ' <em class="wk-live">LIVE</em>' : '') + '</span><b>#' + t.place + '</b><span class="muted">of ' + t.of + '</span><span class="lk-track"><i style="width:' + Math.min(100, (t.score || 0) / 10).toFixed(1) + '%"></i></span><span>' + fInt(t.score || 0) + ' pts</span></li>';
+    }).join('') + '</ol><p class="muted ch-note">The top creator of each tournament has 1,000 points.</p></section>';
   }
   // Average posts a day / week, tournament days vs weekends, and the busiest weekdays.
   function fAvg(n) { return n == null ? '—' : n < 10 ? n.toFixed(1).replace(/\.0$/, '') : fInt(n); }

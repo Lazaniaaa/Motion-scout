@@ -36,7 +36,7 @@
     windowDays: 14,
 
     // Official game rules (docs.motion.game): five different creators, star cap, card boosts.
-    lineup: { size: 5, starCap: 32 },
+    lineup: { size: 5, starCap: 30 },
     cardBoosts: { common: 1, rare: 1.5, epic: 2, legendary: 2.5 },
 
     // "Undervalued" = predicted stars at least this many above the creator's real stars.

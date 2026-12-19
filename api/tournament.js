@@ -1,5 +1,7 @@
 /* Vercel function: the running (or last) tournament's own leaderboards (GET /api/tournament).
  * Creators by tournament points and every lineup by Lineup Score, as Motion publishes them.
+ * ?t=<id>: the same boards for an earlier tournament.
+ * ?past=1: every finished tournament's creator places and points, oldest first.
  * motion.game's API can't be read from other sites (no CORS), so this relays it in a smaller form.
  */
 'use strict';
@@ -39,11 +41,16 @@ function pick(list, now) {
     .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0] || null;
 }
 
+// its number, counted from Motion's first tournament
+function numberOf(list, id) {
+  return list.filter((t) => t && t.tournamentId && t.startsAt).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).findIndex((t) => t.tournamentId === id) + 1 || null;
+}
+
 // The newest tournament whose lineups are locked: its decks are final from the lock, while Motion posts its boards
 // only hours after the start (about 12 h for the first one). Until then the lineups come from the chain (chainDecks).
-async function build() {
+async function build(id) {
   const list = await L.getJson(API + '/tournaments/all'), now = Date.now();
-  const t = (Array.isArray(list) ? list : []).filter((x) => x && x.tournamentId && Date.parse(x.lineupLocksAt || x.startsAt) <= now)
+  const t = (Array.isArray(list) ? list : []).filter((x) => x && x.tournamentId && (!id || String(x.tournamentId).toLowerCase() === id) && Date.parse(x.lineupLocksAt || x.startsAt) <= now)
     .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0];
   if (!t) return { tournament: null, scored: false, creators: [], lineups: [] };
   const [talents, users, full] = await Promise.all([
@@ -70,7 +77,7 @@ async function build() {
     cards: d.cards.map((c) => { if (at[c[0]] == null) { at[c[0]] = creators.length; creators.push({ id: c[0], name: null, rank: null, score: null, by: null, picks: 0 }); } creators[at[c[0]]].picks++; return [at[c[0]], c[1]]; })
   })).sort((a, b) => b.now - a.now || a.wallet.localeCompare(b.wallet));
   return {
-    tournament: { id: t.tournamentId, startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
+    tournament: { id: t.tournamentId, no: numberOf(list, t.tournamentId), startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
     asOf: talents.head.asOf || null, status: users.head.calculationStatus || null,
     scored: !!talents.head.asOf && lineups.some((l) => l.score > 0), // false until Motion's first count
     prizes: full ? L.prizesOf(full) : null, creators, lineups, locked
@@ -88,11 +95,42 @@ async function chainDecks(id) {
   try { return find(await require('./locks.js')._test.build()); } catch (e) { return null; }
 }
 
+// Finished tournaments: { id, no, from, to, of, places: { first 8 characters of a creator's id: [place, points] } }.
+// Final results don't change, so each is read from Motion once while this process lives.
+const finals = {};
+async function past() {
+  const list = await L.getJson(API + '/tournaments/all');
+  if (!Array.isArray(list)) throw new Error('no tournament list');
+  const done = list.filter((t) => t && t.tournamentId && t.finalizedAt).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  return { tournaments: (await Promise.all(done.map(async (t) => {
+    if (finals[t.tournamentId]) return finals[t.tournamentId];
+    const { head, rows } = await allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public');
+    const places = {};
+    rows.forEach((r) => { if (r.rank) places[String(r.talentId).slice(0, 8)] = [r.rank, r1(r.talentBaseScore)]; });
+    const of = Object.keys(places).length, out = { id: t.tournamentId, no: numberOf(list, t.tournamentId), from: t.startsAt, to: t.endsAt, of, places };
+    if (of && head.calculationStatus === 'final') finals[t.tournamentId] = out;
+    return out;
+  }))).filter((t) => t.of) };
+}
+
 module.exports = async function (req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   try {
-    const out = await build();
+    if (req && req.query && req.query.past === '1') {
+      const out = await past();
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800');
+      return res.status(200).json(out);
+    }
+    const id = String((req && req.query && req.query.t) || '').toLowerCase();
+    if (id && !/^0x[0-9a-f]{64}$/.test(id)) { res.setHeader('Cache-Control', 'no-store'); return res.status(400).json({ error: 'which tournament? ?t=0x…' }); }
+    const out = await build(id);
+    if (id && !out.tournament) { res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=300'); return res.status(404).json({ error: 'no such tournament' }); }
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    if (id && out.tournament.finalizedAt && out.scored) { // final: nothing changes any more
+      res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=86400, stale-while-revalidate=604800, stale-if-error=604800');
+      return res.status(200).json(out);
+    }
     // before Motion's first count nothing changes but the count itself: ask Motion every 10 minutes, not 2
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=' + (out.scored || !out.tournament ? 120 : 600) + ', stale-while-revalidate=600, stale-if-error=86400');
     res.status(200).json(out);
@@ -101,4 +139,4 @@ module.exports = async function (req, res) {
     res.status(503).json({ error: 'Motion’s tournament leaderboard is not answering right now' });
   }
 };
-module.exports._test = { build, pick };
+module.exports._test = { build, pick, past };
