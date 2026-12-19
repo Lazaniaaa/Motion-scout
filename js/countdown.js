@@ -335,7 +335,7 @@
     function fill(t, ph) { // the words, redrawn when the phase changes
       var x = TOUR_TEXT[ph.key];
       lbl.textContent = x.lbl;
-      d.querySelector('.cd-kicker').textContent = 'Mogathon · tournament ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt);
+      d.querySelector('.cd-kicker').textContent = 'Tournament ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt);
       d.querySelector('.cd-live-title').textContent = x.title;
       d.querySelector('.cd-local').textContent = x.body(t);
       d.querySelector('.cd-actions').innerHTML = ph.key === 'live'
@@ -374,7 +374,7 @@
       '<button type="button" class="cd-hide" aria-label="Hide the countdown">×</button>';
     var UNITS = [['d', 'Days'], ['h', 'Hours'], ['m', 'Minutes'], ['s', 'Seconds']];
     var local = new Date(TARGET).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    var post = 'The countdown to Motion is on ⏳ ' + mdY().slice(0, 5) + '\n\nTrack it live: ' + SITE + ' via @MotionScout #Mogathon';
+    var post = 'The countdown to Motion is on ⏳ ' + mdY().slice(0, 5) + '\n\nTrack it live: ' + SITE + ' via @MotionScout';
     var dlg = makeDialog('<p class="cd-kicker">@motiongame_ · countdown</p><h2 id="cd-title" class="cd-date">' + mdY() + '</h2>' +
       '<div class="cd-grid">' + UNITS.map(function (u, i) {
         return (i ? '<span class="cd-sep" aria-hidden="true">:</span>' : '') +

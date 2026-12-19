@@ -111,8 +111,7 @@
     ctx.fillStyle = '#FFFFFF'; ctx.font = '400 22px ' + HEAD; ctx.fillText('MOTION SCOUT', 56 + bw, H - 34);
     var mw = ctx.measureText('MOTION SCOUT').width;
     ctx.fillStyle = '#7AFDFD'; ctx.font = '700 19px ' + COND; spaced(ctx, '  MOTION-SCOUT.VERCEL.APP', 56 + bw + mw, H - 35, 3);
-    ctx.textAlign = 'right'; ctx.fillStyle = '#FF3977'; ctx.font = '700 20px ' + COND; spaced(ctx, '#MOGATHON', W - 56, H - 35, 3);
-    if (note) { ctx.fillStyle = 'rgba(147,166,196,0.75)'; ctx.font = '400 15px ' + BODY; ctx.fillText(note, W - 56, H - 12); }
+    if (note) { ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(147,166,196,0.75)'; ctx.font = '400 15px ' + BODY; ctx.fillText(note, W - 56, H - 12); }
   }
 
   function draw(deck) {
@@ -124,7 +123,7 @@
 
       ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = '#7AFDFD'; ctx.font = '700 20px ' + COND;
-      spaced(ctx, 'MOTION · ' + (deck.kicker || 'MOGATHON').toUpperCase(), 56, 66, 5);
+      spaced(ctx, 'MOTION · DECK', 56, 66, 5);
       ctx.fillStyle = '#FF3977'; ctx.shadowColor = 'rgba(255,57,119,0.5)'; ctx.shadowBlur = 30;
       var totals = (deck.totals || []).slice(0, 3), step = totals.length > 2 ? 175 : 210; // 3 with a budget: value, stars, cost
       fit(ctx, deck.title.toUpperCase(), '400', 68, HEAD, totals.length > 2 ? 540 : 640);
