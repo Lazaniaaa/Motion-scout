@@ -844,37 +844,90 @@
       note: picks.some(function (c) { return c.stars == null; }) ? '≈ stars estimated from rank until the game shows them' : '',
       tweet: 'My Motion lineup this week: ' + picks.map(function (c) { return '@' + c.handle; }).join(' ') + '\n\nTracking it on motion-scout.vercel.app by @MotionScout #Mogathon' };
   }
-  var shareBlob = null;
+  var shareBlob = null, shareNow = null;
   function openShare(kind) {
-    var deck = shareDeck(kind), dlg = $('share-dlg');
-    if (!deck || !dlg) return;
-    shareBlob = null;
-    var canFile = false;
-    try { canFile = !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] })); } catch (e) { canFile = false; }
+    var deck = shareDeck(kind);
+    if (!deck) return;
+    openShareCard({ title: 'Share your deck', file: 'motion-deck.png', alt: 'Your deck as a card: ' + deck.picks.map(function (p) { return '@' + p.handle; }).join(', '),
+      tweet: function () { return deck.tweet; }, draw: function () { return MS.shareCard.draw(deck); } });
+  }
+  // o: { title, file, alt (text, or opts -> text), options: [{ key, label, on }], tweet(opts), draw(opts) -> canvas promise }; the PnL card uses it too (js/onchain.js)
+  // o.more: { label, go } adds a link that closes the window and calls go
+  // o.video: { file, label, make(opts, alive, progress) -> MP4 blob promise } adds a Picture / Video switch
+  function openShareCard(o) {
+    var dlg = $('share-dlg');
+    if (!dlg) return;
+    if (shareNow && shareNow.url) URL.revokeObjectURL(shareNow.url);
+    shareNow = { o: o, opts: {}, n: 0, video: false };
+    (o.options || []).forEach(function (x) { shareNow.opts[x.key] = x.on !== false; });
+    var canFile = canShareFile(new File([''], 'x.png', { type: 'image/png' }));
     var canCopy = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write);
-    dlg.innerHTML = '<div class="modal-head"><h2 id="share-title">Share your deck</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
-      '<div class="modal-body"><div class="share-prev" id="share-prev"><span class="muted">Drawing the card…</span></div>' +
-      '<p class="muted share-tip">X can’t attach an image from a link: save or copy the card, then add it to your post.</p></div>' +
+    dlg.innerHTML = '<div class="modal-head"><h2 id="share-title">' + esc(o.title) + '</h2><button type="button" class="modal-x" data-close aria-label="Close">✕</button></div>' +
+      '<div class="modal-body">' + (o.video ? '<div class="seg share-kind" role="group" aria-label="Picture or video"><button type="button" class="seg-btn active" data-share-kind="image" aria-pressed="true">Picture</button><button type="button" class="seg-btn" data-share-kind="video" aria-pressed="false">' + esc(o.video.label) + '</button></div>' : '') +
+      '<div class="share-prev" id="share-prev"><span class="muted">Drawing the card…</span></div>' +
+      (o.options ? '<div class="share-opts">' + o.options.map(function (x) { return '<label><input type="checkbox" data-share-opt="' + esc(x.key) + '"' + (x.on !== false ? ' checked' : '') + '> ' + esc(x.label) + '</label>'; }).join('') + '</div>' : '') +
+      '<p class="muted share-tip">X can’t attach ' + (o.video ? 'a picture or a video' : 'an image') + ' from a link: save ' + (o.video ? 'it' : 'or copy the card') + ', then add it to your post.' + (o.more ? ' <button type="button" class="link-btn" data-share-more>' + esc(o.more.label) + '</button>' : '') + '</p></div>' +
       '<div class="cfg-actions share-actions">' +
         (canFile ? '<button type="button" class="btn btn-pink" data-share-do="share" disabled><span>Share…</span></button>' : '') +
-        '<button type="button" class="btn ' + (canFile ? 'btn-ghost' : 'btn-pink') + '" data-share-do="save" disabled><span>Save image</span></button>' +
+        '<button type="button" class="btn ' + (canFile ? 'btn-ghost' : 'btn-pink') + '" data-share-do="save" disabled><span id="share-save">Save image</span></button>' +
         (canCopy ? '<button type="button" class="btn btn-ghost" data-share-do="copy" disabled><span>Copy image</span></button>' : '') +
-        '<a class="btn btn-ghost" target="_blank" rel="noopener" href="https://x.com/intent/post?text=' + encodeURIComponent(deck.tweet) + '"><span>Post on X</span></a>' +
+        '<a class="btn btn-ghost" id="share-x" target="_blank" rel="noopener" href="#"><span>Post on X</span></a>' +
       '</div><p class="share-status muted" id="share-status" aria-live="polite"></p>';
     dlg.showModal();
-    MS.shareCard.draw(deck).then(function (cv) {
-      cv.toBlob(function (blob) {
-        if (!blob) { $('share-status').textContent = 'Couldn’t draw the card in this browser.'; return; }
-        shareBlob = blob;
-        var url = URL.createObjectURL(blob);
-        $('share-prev').innerHTML = '<img src="' + url + '" alt="Your deck as a card: ' + esc(deck.picks.map(function (p) { return '@' + p.handle; }).join(', ')) + '">';
-        Array.prototype.forEach.call(dlg.querySelectorAll('[data-share-do]'), function (x) { x.disabled = false; });
-      }, 'image/png');
-    }).catch(function () { $('share-status').textContent = 'Couldn’t draw the card. Please try again.'; });
+    drawShare();
   }
+  function canShareFile(f) { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+  function drawShare() {
+    var s = shareNow, o = s.o, gen = ++s.n, dlg = $('share-dlg'), fail = 'Couldn’t draw the card. Please try again.';
+    var buttons = function (off) { Array.prototype.forEach.call(dlg.querySelectorAll('[data-share-do]'), function (x) { x.disabled = off; }); };
+    shareBlob = null; buttons(true); $('share-status').textContent = '';
+    $('share-x').href = 'https://x.com/intent/post?text=' + encodeURIComponent(o.tweet(s.opts));
+    $('share-save').textContent = s.video ? 'Save video' : 'Save image';
+    var copy = dlg.querySelector('[data-share-do="copy"]'); if (copy) copy.hidden = s.video; // browsers can't copy a video
+    var live = function () { return s === shareNow && gen === s.n && dlg.open; };
+    var keep = function (blob) { shareBlob = blob; if (s.url) URL.revokeObjectURL(s.url); s.url = URL.createObjectURL(blob); buttons(false);
+      var b = dlg.querySelector('[data-share-do="share"]'); if (b) b.disabled = !canShareFile(new File([blob], s.video ? o.video.file : o.file, { type: blob.type })); }; // some phones share pictures but not videos
+    var alt = typeof o.alt === 'function' ? o.alt(s.opts) : o.alt;
+    if (s.video) {
+      $('share-prev').innerHTML = '<div class="share-make"><b id="share-pct">0%</b><span class="muted" id="share-step">Collecting your packs and trades…</span><i><em id="share-bar"></em></i></div>';
+      o.video.make(s.opts, live, function (p) { if (live()) { $('share-pct').textContent = Math.round(p * 100) + '%'; $('share-bar').style.width = p * 100 + '%'; $('share-step').textContent = p < 0.8 ? 'Making your video…' : 'Almost done…'; } }).then(function (blob) {
+        if (!blob || !live()) return;
+        keep(blob);
+        $('share-prev').innerHTML = '<video src="' + s.url + '" autoplay muted loop playsinline controls aria-label="' + esc(alt) + '"></video>';
+        if (blob.silent) $('share-status').textContent = 'This browser can’t add the sounds, so the video is silent.';
+      }).catch(function (e) { if (live()) { $('share-prev').innerHTML = '<span class="muted">No video this time</span>'; $('share-status').textContent = 'Couldn’t make the video: ' + (e.message || e) + '.'; } });
+      return;
+    }
+    o.draw(s.opts).then(function (cv) {
+      cv.toBlob(function (blob) {
+        if (!live()) return; // another card or option was picked meanwhile, or the window was closed
+        if (!blob) { $('share-status').textContent = fail; return; }
+        keep(blob);
+        $('share-prev').innerHTML = '<img src="' + s.url + '" alt="' + esc(alt) + '">';
+      }, 'image/png');
+    }).catch(function () { if (s === shareNow && gen === s.n) $('share-status').textContent = fail; });
+  }
+  document.addEventListener('change', function (e) {
+    var k = e.target.getAttribute && e.target.getAttribute('data-share-opt');
+    if (k && shareNow) { shareNow.opts[k] = e.target.checked; drawShare(); }
+  });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-share-kind]');
+    if (!b || !shareNow) return;
+    var v = b.getAttribute('data-share-kind') === 'video';
+    if (v === shareNow.video) return;
+    shareNow.video = v;
+    Array.prototype.forEach.call($('share-dlg').querySelectorAll('[data-share-kind]'), function (x) { var on = x === b; x.classList.toggle('active', on); x.setAttribute('aria-pressed', on); });
+    drawShare();
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('[data-share-more]') || !shareNow) return;
+    $('share-dlg').close(); shareNow.o.more.go();
+  });
+  MS.openShareCard = openShareCard;
   function shareAction(what) {
     if (!shareBlob) return;
-    var name = 'motion-deck.png', st = $('share-status');
+    var name = shareNow.video ? shareNow.o.video.file : shareNow.o.file, st = $('share-status');
     if (what === 'save') {
       var a = document.createElement('a'), url = URL.createObjectURL(shareBlob);
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -884,8 +937,8 @@
       navigator.clipboard.write([new ClipboardItem({ 'image/png': shareBlob })])
         .then(function () { st.textContent = 'Copied. Paste it into your post.'; }, function () { st.textContent = 'Couldn’t copy here. Use Save image instead.'; });
     } else if (what === 'share') {
-      navigator.share({ files: [new File([shareBlob], name, { type: 'image/png' })], text: 'Built with motion-scout.vercel.app by @MotionScout #Mogathon' })
-        .catch(function () { /* closed the share sheet */ });
+      navigator.share({ files: [new File([shareBlob], name, { type: shareBlob.type })], text: shareNow.o.tweet(shareNow.opts) })
+        .catch(function (e) { if (!e || e.name !== 'AbortError') st.textContent = 'Couldn’t share it from here. Save it instead.'; }); // AbortError: closed the share sheet
     }
   }
   function syncPickerLimit() {
@@ -1040,30 +1093,48 @@
   // Hover (or tap) a chart to see the value at the nearest point: tips = [[x, y, html], ...] in viewBox units.
   // xy: pick the nearest point in both directions (scatter charts) instead of by x only.
   function chartWrap(tips, W, svg, xy) {
-    return '<div class="ch-wrap" data-w="' + W + '"' + (xy ? ' data-xy="1"' : '') + ' data-tips="' + esc(JSON.stringify(tips)) + '">' + svg + '<div class="ch-tip" aria-hidden="true"></div></div>';
+    return '<div class="ch-wrap" tabindex="0" role="group" aria-label="Chart: left and right arrow keys read it point by point" data-w="' + W + '"' + (xy ? ' data-xy="1"' : '') + ' data-tips="' + esc(JSON.stringify(tips)) + '">' + svg + '<div class="ch-tip" aria-hidden="true"></div></div>';
   }
   MS.chartWrap = chartWrap; // used by js/sales.js
+  function chartTips(wrap) { return wrap._tips || (wrap._tips = JSON.parse(wrap.dataset.tips || '[]')); }
   function chartHover(e) {
     var wrap = e.target.closest && e.target.closest('.ch-wrap');
     if (!wrap) return;
-    var tips = wrap._tips || (wrap._tips = JSON.parse(wrap.dataset.tips || '[]'));
-    var svg = wrap.querySelector('svg'), box = svg.getBoundingClientRect(), k = box.width / +wrap.dataset.w;
+    var tips = chartTips(wrap), svg = wrap.querySelector('svg'), box = svg.getBoundingClientRect(), k = box.width / +wrap.dataset.w;
     if (!tips.length || !k) return;
     var vx = (e.clientX - box.left) / k, vy = (e.clientY - box.top) / k, best = 0, xy = !!wrap.dataset.xy;
     var dist = function (p) { return xy ? (p[0] - vx) * (p[0] - vx) + (p[1] - vy) * (p[1] - vy) : Math.abs(p[0] - vx); };
     tips.forEach(function (p, i) { if (dist(p) < dist(tips[best])) best = i; });
+    chartPoint(wrap, best);
+  }
+  function chartPoint(wrap, best) {
+    var tips = chartTips(wrap), svg = wrap.querySelector('svg'), box = svg.getBoundingClientRect(), k = box.width / +wrap.dataset.w;
     var p = tips[best], tip = wrap.querySelector('.ch-tip');
     var cross = svg.querySelector('.ch-cross'), hot = svg.querySelector('.ch-hot'), band = svg.querySelector('.ch-band');
     if (cross) { cross.setAttribute('x1', p[0]); cross.setAttribute('x2', p[0]); }
     if (hot) { hot.setAttribute('cx', p[0]); hot.setAttribute('cy', p[1]); }
     if (band) band.setAttribute('x', p[0] - band.getAttribute('width') / 2);
     if (wrap._shown !== best) { tip.innerHTML = p[2]; wrap._shown = best; }
+    wrap._at = best;
     wrap.classList.add('is-hover');
     var px = p[0] * k, py = p[1] * k, tw = tip.offsetWidth, th = tip.offsetHeight;
     var left = Math.min(Math.max(px - tw / 2, 4), box.width - tw - 4);
     var top = py - th - 14 < 0 ? py + 16 : py - th - 14;
     tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
   }
+  // the same by keyboard: the newest point first, arrows, Home and End move, Escape hides; the value is read out
+  document.addEventListener('keydown', function (e) {
+    var wrap = e.target.classList && e.target.classList.contains('ch-wrap') ? e.target : null;
+    if (!wrap) return;
+    var last = chartTips(wrap).length - 1, at = wrap._at == null ? last + 1 : wrap._at, to = { ArrowLeft: Math.max(0, at - 1), ArrowRight: Math.min(last, at + 1), Home: 0, End: last }[e.key];
+    if (e.key === 'Escape') { wrap.classList.remove('is-hover'); return; }
+    if (to == null || last < 0) return;
+    e.preventDefault(); chartPoint(wrap, to);
+    var say = $('ch-say');
+    if (!say) { say = document.createElement('div'); say.id = 'ch-say'; say.className = 'sr-only'; say.setAttribute('aria-live', 'polite'); document.body.appendChild(say); }
+    say.textContent = chartTips(wrap)[to][2].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  });
+  document.addEventListener('focusout', function (e) { if (e.target.classList && e.target.classList.contains('ch-wrap')) e.target.classList.remove('is-hover'); });
   document.addEventListener('pointermove', chartHover);
   document.addEventListener('pointerdown', chartHover);
   document.addEventListener('pointerover', function (e) {
@@ -1941,7 +2012,7 @@
     try { return decodeURIComponent(m[1]); } catch (e) { return null; }
   }
   var OLD_HASH = { howto: 'play', top: 'play', 'lineup-section': 'build', 'check-section': 'build', deck: 'build',
-    'ranking-section': 'leaderboard', sales: 'leaderboard', packs: 'insights', roadmap: 'about', how: 'about' };
+    'ranking-section': 'leaderboard', sales: 'leaderboard', packs: 'insights', pnl: 'onchain', roadmap: 'about', how: 'about' };
   var LS_TAB = 'motionScout.tab.v1';
   function tabFromHash() {
     var h = (location.hash || '').replace(/^#/, '');
@@ -1969,13 +2040,17 @@
     if (tab === 'locks' && MS.locks) MS.locks.show();
     if (tab === 'leaderboard' && MS.tournament) MS.tournament.show();
   }
+  // #pnl: the Onchain tab with the PnL window open over it (the link in shared posts)
+  function pnlLink() { return location.hash === '#pnl'; }
+  function openPnl() { if (MS.onchain && MS.onchain.pnl) MS.onchain.pnl(); }
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
     if (ch) { if (!document.body.getAttribute('data-tab')) showTab('leaderboard'); pendingCreator = ch; renderAll(); return; }
-    var tab = tabFromHash() || 'play';
+    var tab = tabFromHash() || 'play', pnl = pnlLink();
     if ($('detail').open) $('detail').close(); // a link inside a creator's page went to another tab
     if (location.hash.replace(/^#/, '') !== tab) history.replaceState(null, '', '#' + tab); // old section links → tab name
     showTab(tab);
+    if (pnl) openPnl();
   });
 
   /* ---------- how to play: card deck ---------- */
@@ -2269,10 +2344,11 @@
         importWallet();
       }, 500);
     }
-    var tab = pendingCreator ? 'leaderboard' : tabFromHash() || lsGet(LS_TAB) || 'play';
+    var pnl = pnlLink(), tab = pendingCreator ? 'leaderboard' : tabFromHash() || lsGet(LS_TAB) || 'play';
     if (TABS.indexOf(tab) < 0) tab = 'play';
     if (!pendingCreator && location.hash.replace(/^#/, '') !== tab) history.replaceState(null, '', '#' + tab);
     showTab(tab);
+    if (pnl) openPnl();
   })();
   if (state.cfg.apiUrl) fromCache();
   loadOfficial(); loadMetrics();

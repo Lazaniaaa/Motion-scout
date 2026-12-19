@@ -17,7 +17,7 @@ const ITEMS = 'https://motion.game/api/marketplace/union/items/byCollection';
 const COLLECTION = 'FLUENT:0xba02b13aea8930af9f49d1dad8c3ac2615ff6778';
 const VISIBLE_FROM = '2026-11-30T05:00:00.000Z'; // the game's VITE_ACTIVITY_VISIBLE_FROM
 const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official" listings (docs: Marketplace)
-const PAGE = 100, MAX_PAGES = 30;
+const PAGE = 100, MAX_PAGES = 100; // 10,000 sales back to the cut-off; about 700 in the first 20 days
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 
 async function feedPage(cursor) {
@@ -64,6 +64,8 @@ async function allItems() {
 
 const addr = (s) => String(s || '').replace(/^[A-Z]+:/, '').toLowerCase();
 // null, '' and missing stay missing (Number(null) would be 0: a sale with no price would show as $0)
+// a wallet's start and end, as on the pack opens: full addresses never leave this function (opts.wallets is for our own sums)
+const shortWallet = (a) => (/^0x[0-9a-f]{40}$/.test(a) ? a.slice(0, 6) + '…' + a.slice(-4) : null);
 const num = (v) => { if (v == null || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 
 async function build(opts) {
@@ -102,7 +104,7 @@ async function build(opts) {
     return {
       t: a.date, key: a.id, token: tok, id: card ? card.id : null, name: card ? card.name : null, stars: card ? card.stars : null,
       rarity: card ? card.rarity : null, version: card ? card.version : null, price, qty,
-      official: addr(a.seller) === OFFICIAL, bid: (a['@type'] || a.type) === 'ACCEPT_BID',
+      official: addr(a.seller) === OFFICIAL, bid: a.type === 'ACCEPT_BID' || a['@type'] === 'ACCEPT_BID', w: shortWallet(addr(a.buyer)), // w: who bought it
       ...(opts && opts.wallets ? { buyer: addr(a.buyer), seller: addr(a.seller), fee: num(a.raribleSellerFees && a.raribleSellerFees.value) } : {})
     };
   }).filter((s) => s.price != null && s.price > 0 && !seen.has(s.key) && seen.add(s.key)).sort((a, b) => (a.t < b.t ? 1 : -1));

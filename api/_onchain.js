@@ -58,7 +58,7 @@ async function build(packsBuild, salesBuild) {
     rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]),
     rpc('eth_getBlockByNumber', ['0x' + LAUNCH_BLOCK.toString(16), false]),
     talents(),
-    packsBuild(),
+    packsBuild(latest), // the same block as the cards
     salesBuild({ wallets: true }).catch(() => null)
   ]);
   const t1 = parseInt(headBlk.timestamp, 16), t0 = parseInt(launchBlk.timestamp, 16), rate = (t1 - t0) / (latest - LAUNCH_BLOCK);
@@ -91,14 +91,14 @@ async function build(packsBuild, salesBuild) {
     bal[a] = now;
     if (was <= 0 && now > 0) holders++; else if (was > 0 && now <= 0) holders--;
   };
-  let cur = null, active = {};
+  let cur = null, active = {}, early = null; // early: cards that existed before the launch (Motion's tests)
   const close = (date) => { // end of a day: keep the running totals
     const d = days[date];
     if (!d) return;
     d.supply = supply.slice(); d.holders = holders; d.active = Object.keys(active).length;
   };
   logs.forEach((l) => {
-    const block = parseInt(l.blockNumber, 16), date = block < LAUNCH_BLOCK ? firstDay : dayOf(block);
+    const block = parseInt(l.blockNumber, 16), date = block < LAUNCH_BLOCK ? firstDay : l.blockTimestamp ? new Date(parseInt(l.blockTimestamp, 16) * 1000).toISOString().slice(0, 10) : dayOf(block);
     if (date !== cur) {
       if (cur) { close(cur); active = {}; for (let i = order.indexOf(cur) + 1; i < order.indexOf(date); i++) close(order[i]); }
       cur = date; active = {};
@@ -107,6 +107,7 @@ async function build(packsBuild, salesBuild) {
     const ids = l.topics[0] === SINGLE ? [w.at(0)] : list(w, 0);
     const amts = l.topics[0] === SINGLE ? [w.num(1)] : list(w, 1).map((x) => parseInt(x, 16));
     const d = days[date];
+    if (early == null && block >= LAUNCH_BLOCK) early = supply.slice();
     ids.forEach((id, i) => {
       const n = amts[i] || 0, r = rarityOf[id.toLowerCase()];
       if (!n) return;
@@ -118,7 +119,7 @@ async function build(packsBuild, salesBuild) {
       if (!system(from)) { const o = own[from] = own[from] || {}; o[k] = (o[k] || 0) - n; }
       if (!system(to)) { const o = own[to] = own[to] || {}; o[k] = (o[k] || 0) + n; }
     });
-    [from, to].forEach((a) => { if (!system(a)) { active[a] = 1; if (!seen[a] && bal[a] > 0) { seen[a] = date; if (d && block >= LAUNCH_BLOCK) d.newHolders++; } } });
+    [from, to].forEach((a) => { if (!system(a)) { if (block >= LAUNCH_BLOCK) active[a] = 1; if (!seen[a] && bal[a] > 0) { seen[a] = date; if (d && block >= LAUNCH_BLOCK) d.newHolders++; } } });
   });
   if (cur) { close(cur); active = {}; for (let i = order.indexOf(cur) + 1; i < order.length; i++) close(order[i]); }
   // a day with no events before the first one keeps zeros; carry the totals forward
@@ -133,7 +134,8 @@ async function build(packsBuild, salesBuild) {
 
   // Marketplace: volume, the 3% seller fee, median price per rarity
   const buys = {}, byDay = {}, payDay = {};
-  const sales = (market && market.sales) || [];
+  const sales = ((market && market.sales) || []).filter((s) => Date.parse(s.t) <= t1 * 1000); // nothing newer than the block the cards are read at
+  const exact = { volume: 0, fees: 0, packUsd: (packs.days || []).reduce((a, p) => a + (days[p.date] ? p.usd : 0), 0) }; // totals add up unrounded days
   sales.forEach((s) => {
     const date = s.t.slice(0, 10), d = days[date];
     if (!d || !(s.price > 0)) return;
@@ -154,12 +156,15 @@ async function build(packsBuild, salesBuild) {
   const payersSpan = { 7: payersOver(7), 14: payersOver(14), 0: payersOver(0) };
   order.forEach((date) => {
     const d = days[date];
+    exact.volume += d.volume; exact.fees += d.fees;
     d.volume = round2(d.volume); d.fees = round2(d.fees); d.revenue = round2(d.packUsd + d.fees);
     if (byDay[date]) d.median = byDay[date].map((a) => (a.length ? round2(median(a)) : null));
   });
 
   // Prices. A rarity's price on a day: the median sale (from $1) over the 3 days to it, widened to 7 days and then to all
-  // sales when there are fewer than 3. A card's price now: its median sale over the last 14 days, else its rarity's price
+  // sales when there are fewer than 3. A card's price now: its median sale over the last 14 days; else, from rare up, its own
+  // last sale (prices inside a rarity differ too much for the rarity's: on sales up to 19 Dec 2026 a rare's last sale missed the next
+  // by 1.2 times, the rarity's median by 2.2; for commons the median is closer); else its rarity's price
   // (listings aren't used: an asking price isn't a price anyone paid, and epic floors sit at many times what epics sell for). Pack EV and market caps are only as good as these: thin markets move them a lot.
   const real = sales.filter((x) => x.price >= 1 && RAR.indexOf(x.rarity) >= 0).map((x) => ({ t: Date.parse(x.t), r: RAR.indexOf(x.rarity), id: x.id, p: x.price }));
   const rarityPrice = (end, r) => {
@@ -179,24 +184,29 @@ async function build(packsBuild, salesBuild) {
   // creators: cards in existence, burned and holders per rarity, a price per card, and a market cap
   const nowMs = t1 * 1000, floors = (market && market.floors) || [];
   const cr = {};
-  board.forEach((t) => { if (t.talentId) cr[t.talentId] = { id: t.talentId, name: t.talentName, rank: Number(t.rank) > 0 ? Math.round(Number(t.rank)) : null, stars: Number(t.starScore) >= 1 && Number(t.starScore) <= 8 ? Math.round(Number(t.starScore)) : null, supply: [0, 0, 0, 0], burned: [0, 0, 0, 0], holders: 0, price: [null, null, null, null], src: ['', '', '', ''], floor: [null, null, null, null], listed: [0, 0, 0, 0], last: [null, null, null, null], cap: 0 }; });
+  board.forEach((t) => { if (t.talentId) cr[t.talentId] = { id: t.talentId, name: t.talentName, rank: Number(t.rank) > 0 ? Math.round(Number(t.rank)) : null, stars: Number(t.starScore) >= 1 && Number(t.starScore) <= 8 ? Math.round(Number(t.starScore)) : null, supply: [0, 0, 0, 0], burned: [0, 0, 0, 0], holders: 0, price: [null, null, null, null], src: ['', '', '', ''], own: [0, 0, 0, 0], floor: [null, null, null, null], listed: [0, 0, 0, 0], last: [null, null, null, null], cap: 0 }; });
   Object.keys(tokSupply).forEach((k) => { const c = cardOf[k]; if (c && cr[c.id]) { cr[c.id].supply[c.r] += tokSupply[k]; cr[c.id].burned[c.r] += tokBurned[k] || 0; } });
   Object.keys(own).forEach((a) => { const seenC = {}; Object.keys(own[a]).forEach((k) => { const c = cardOf[k]; if (c && own[a][k] > 0 && !seenC[c.id] && cr[c.id]) { seenC[c.id] = 1; cr[c.id].holders++; } }); });
   floors.forEach((f) => { const c = cr[f.id], r = RAR.indexOf(f.rarity); if (!c || r < 0) return; if (c.floor[r] == null || f.price < c.floor[r]) c.floor[r] = f.price; c.listed[r] += f.listed || 0; });
   real.slice().sort((a, b) => a.t - b.t).forEach((x) => { const c = cr[x.id]; if (c) c.last[x.r] = x.p; });
+  const REAL_FROM = [4, 8, 30, 100]; // as js/sales.js: below these a sale is mostly a move between a player's own wallets
   const nowRarity = [0, 1, 2, 3].map((r) => rarityPrice(nowMs + 1, r));
+  let capExact = 0;
   Object.keys(cr).forEach((id) => {
     const c = cr[id];
     for (let r = 0; r < 4; r++) {
       const wk = real.filter((x) => x.id === id && x.r === r && x.t <= nowMs && x.t >= nowMs - 14 * 86400000).map((x) => x.p);
+      const old = wk.length || !r ? null : real.filter((x) => x.id === id && x.r === r && x.t <= nowMs && x.p >= REAL_FROM[r]).sort((a, b) => b.t - a.t)[0];
+      c.own[r] = wk.length; // how many sales the price stands on
       if (wk.length) { c.price[r] = round2(median(wk)); c.src[r] = 'sales'; }
+      else if (old) { c.price[r] = round2(old.p); c.src[r] = 'last'; }
       else if (nowRarity[r] != null) { c.price[r] = round2(nowRarity[r]); c.src[r] = 'rarity'; }
       c.cap += (c.supply[r] || 0) * (c.price[r] || 0);
     }
-    c.cap = Math.round(c.cap);
+    capExact += c.cap; c.cap = Math.round(c.cap);
   });
   const creators = Object.keys(cr).map((k) => cr[k]).filter((c) => c.supply.some((v) => v > 0) || c.burned.some((v) => v > 0)).sort((a, b) => b.cap - a.cap);
-  const capNow = creators.reduce((a, c) => a + c.cap, 0);
+  const capNow = Math.round(capExact);
 
   // Pack value (Insights): what past packs' cards would resell for, after the 3% fee, at prices from three windows (14, 7
   // and 3 days back). A card's price blends its own median sale in the window with its rarity's median in the window:
@@ -300,14 +310,15 @@ async function build(packsBuild, salesBuild) {
   const list2 = order.map((k) => days[k]);
   const sum = (f) => list2.reduce((s, d) => s + f(d), 0);
   return {
-    asOf: new Date(t1 * 1000).toISOString(), block: latest, since: new Date(t0 * 1000).toISOString(),
+    asOf: new Date(t1 * 1000).toISOString(), priceRule: PRICE_RULE, block: latest, since: new Date(t0 * 1000).toISOString(),
     days: list2,
     total: {
       supply: supply.slice(), supplyAll: supply.reduce((a, b) => a + b, 0),
       minted: [0, 1, 2, 3].map((r) => sum((d) => d.minted[r])), burned: [0, 1, 2, 3].map((r) => sum((d) => d.burned[r])),
       holders, heldTotal, perHolder: holders ? Math.round(supply.reduce((x, y) => x + y, 0) / holders * 10) / 10 : 0, // cards in existence / holders, like the chart
-      packs: sum((d) => d.packs), exchange: sum((d) => d.exchange), packUsd: round2(sum((d) => d.packUsd)),
-      sales: sum((d) => d.sales), volume: round2(sum((d) => d.volume)), fees: round2(sum((d) => d.fees)), revenue: round2(sum((d) => d.revenue)),
+      packs: sum((d) => d.packs), exchange: sum((d) => d.exchange), packUsd: round2(exact.packUsd),
+      sales: sum((d) => d.sales), volume: round2(exact.volume), fees: round2(exact.fees), revenue: round2(exact.packUsd + exact.fees),
+      early: early ? early.reduce((a, b) => a + b, 0) : 0, // early + minted - burned = in existence
       payers: payers.length, packPayers, avgSpend: payers.length ? round2(payers.reduce((a, b) => a + b, 0) / payers.length) : 0, medianSpend: round2(median(payers) || 0),
       unknownCards: unknown
     },
@@ -327,18 +338,25 @@ async function build(packsBuild, salesBuild) {
 // contract moves the card from the seller to the buyer and the buyer pays in the stablecoin: to the seller, and 3% to
 // the fee wallet. (All card moves between wallets go through the exchange or the PackMinter.) A buy of cards from
 // several sellers in one transaction splits the price by what each seller got.
+const PRICE_RULE = 2; // raise it when the way cards are priced changes: api/packs.js then won't pass on a saved copy made the old way
 const EXCHANGE = '0xcfde5dba228968a84c853552f1db5a228442b542';
 const STABLE = '0xd48e565561416de59da1050ed70b8d75e8ef28f9'; // 6 decimals, a dollar each
+const BLEND = '0x1385b8f55a84f2bda13eed4099d29eae03d553b2'; // 18 decimals
+// the wallet Motion pays tournament prizes from: one transaction about half an hour after a tournament is final
+// (11 Dec 2026, 22:31 UTC: 50 winners, 12,075 USDnr and 200,000 BLEND, the whole prize table)
+const PRIZE_PAYER = '0xe69e18237b6c4139997158a7b7194f7859ce64cb';
+// the wallet that gets the Marketplace's 3% (every one of the 698 sales up to 19 Dec 2026 paid it)
+const FEE_WALLET = '0x0b01761b56edc3181bd27edf91edcff1bb2e9423';
 const ERC20_TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 /* One Marketplace transaction's buys and sells for wallet w. The cards move from seller to buyer (operator: the exchange)
  * and the stablecoin moves from buyer to seller and to the fee wallet in the same transaction. Moves are grouped by
  * buyer + seller first, so a payment is counted once however many transfer events carry the cards it paid for, then
- * split over those cards by count in whole cents (the cents left over go to the first cards, so the parts add up to the total).
- * Only the buyer's payments to this transaction's sellers count, plus a fee of at most 5% on top; any other stablecoin
- * transfer by the buyer in the same transaction is left out. Per-card prices inside one group are an estimate. */
-function splitCents(cents, weights) {
-  const all = weights.reduce((a, x) => a + x, 0) || 1, parts = weights.map((x) => Math.floor(cents * x / all));
-  let left = cents - parts.reduce((a, x) => a + x, 0);
+ * split over those cards by count in millionths of a dollar, the stablecoin's smallest unit, so that any sum of them is exact.
+ * Only the buyer's payments to this transaction's sellers and to the fee wallet count; any other stablecoin transfer by
+ * the buyer in the same transaction is left out. A wallet that bought its own listing gets both rows: it lost the fee. Per-card prices inside one group are an estimate. */
+function splitUnits(units, weights) {
+  const all = weights.reduce((a, x) => a + x, 0) || 1, parts = weights.map((x) => Math.floor(units * x / all));
+  let left = units - parts.reduce((a, x) => a + x, 0);
   for (let i = 0; left > 0 && parts.length; i = (i + 1) % parts.length, left--) parts[i]++;
   return parts;
 }
@@ -362,35 +380,63 @@ function receiptTrades(rc, w, t, cardOf) {
     const g = pairs[k], paid = pays.filter((x) => x.from === g.to);
     const sellers = {}; moves.filter((x) => x.to === g.to).forEach((x) => { sellers[x.from] = 1; });
     const toSellers = paid.filter((x) => sellers[x.to]).reduce((a, x) => a + x.usd, 0), toThis = paid.filter((x) => x.to === g.from).reduce((a, x) => a + x.usd, 0);
-    const other = paid.filter((x) => !sellers[x.to]).reduce((a, x) => a + x.usd, 0);
-    // the fee: what the buyer paid on top, if it looks like a fee (at most 5%); else the usual 3% of the seller's part
-    const fee = toSellers && other <= 0.05 * (toSellers + other) ? other * toThis / toSellers : toThis * FEE / (1 - FEE);
+    const toFee = paid.filter((x) => x.to === FEE_WALLET).reduce((a, x) => a + x.usd, 0);
+    // the fee: what went to the fee wallet, if it looks like a fee (at most 5%); else the usual 3% of the price
+    const fee = toSellers && toFee > 0 && toFee <= 0.05 * (toSellers + toFee) ? toFee * toThis / toSellers : toThis * FEE / (1 - FEE);
     const ids = Object.keys(g.n), counts = ids.map((id) => g.n[id]);
-    const price = splitCents(Math.round((toThis + fee) * 100), counts), got = splitCents(Math.round(toThis * 100), counts);
+    const price = splitUnits(Math.round((toThis + fee) * 1e6), counts), got = splitUnits(Math.round(toThis * 1e6), counts);
     ids.forEach((id, i) => {
       const c = cardOf[id] || null;
-      out.push({ t, side: g.to === w ? 'buy' : 'sell', id: c ? c.id : null, name: c ? c.name : 'Unknown card', rarity: c ? RAR[c.r] : null, qty: g.n[id], price: price[i] / 100, got: got[i] / 100 });
+      (g.to === g.from ? ['buy', 'sell'] : [g.to === w ? 'buy' : 'sell']).forEach((side) => out.push({ t, side, id: c ? c.id : null, name: c ? c.name : 'Unknown card', rarity: c ? RAR[c.r] : null, qty: g.n[id], price: price[i] / 1e6, got: got[i] / 1e6 }));
     });
   });
   return out;
 }
 
-async function trades(wallet) {
+// Cards that came or went without a sale or a pack: burned in a trade-in (12 for a pack), or sent.
+// With these, packs and trades a wallet's cards at any moment are known exactly. [{ t, kind, cards: [[id, rarity 1-4, ±n]] }]
+function moveList(logs, w, timeOf, cardOf) {
+  const out = [];
+  logs.forEach((l) => {
+    if (l.removed || addrOf(l.topics[1]) === EXCHANGE) return;
+    const from = addrOf(l.topics[2]), to = addrOf(l.topics[3]), minter = PACK_MINTER.toLowerCase();
+    if (from === to || (to === w && addrOf(l.topics[1]) === minter) || (to === w && from === minter)) return; // a pack being opened (some are minted straight to the wallet): api/packs.js has it
+    const wd = words(l.data), one = l.topics[0] === SINGLE, ids = one ? [wd.at(0)] : list(wd, 0), amts = one ? [wd.num(1)] : list(wd, 1).map((x) => parseInt(x, 16)), sign = to === w ? 1 : -1;
+    const cards = ids.map((id, i) => { const c = cardOf[id.toLowerCase()]; return c && amts[i] ? [c.id, c.r + 1, sign * amts[i]] : null; }).filter(Boolean);
+    if (cards.length) out.push({ t: timeOf(l), kind: to === minter ? 'burn' : sign > 0 ? 'in' : 'out', cards });
+  });
+  return out.sort((a, b) => (a.t < b.t ? -1 : a.t > b.t ? 1 : 0));
+}
+
+// tournament prizes paid to a wallet, one row a payout: dollars and BLEND (two transfers in the same transaction)
+function prizeList(logs, timeOf) {
+  const by = {};
+  logs.filter((l) => !l.removed).forEach((l) => {
+    const p = by[l.transactionHash] = by[l.transactionHash] || { t: timeOf(l), usd: 0, blend: 0 };
+    if (l.address.toLowerCase() === STABLE) p.usd += Number(BigInt(l.data)) / 1e6; else p.blend += Number(BigInt(l.data)) / 1e18;
+  });
+  return Object.keys(by).map((k) => ({ t: by[k].t, usd: round2(by[k].usd), blend: round2(by[k].blend) })).sort((a, b) => (a.t < b.t ? 1 : -1));
+}
+
+async function trades(wallet, at) { // at: read up to this block (else to the newest)
   const w = wallet.toLowerCase(), topic = '0x' + '0'.repeat(24) + w.slice(2);
-  const latest = parseInt(await rpc('eth_blockNumber', []), 16) - 5;
+  const latest = at || parseInt(await rpc('eth_blockNumber', []), 16) - 5;
   const ranges = [];
   for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
   const q = (r, pos) => { const t = [[SINGLE, BATCH], null, null, null]; t[pos] = topic; return rpc('eth_getLogs', [{ address: CARDS, topics: t, fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]); };
-  const [outs, ins, headBlk, launchBlk, board] = await Promise.all([
-    Promise.all(ranges.map((r) => q(r, 2))), Promise.all(ranges.map((r) => q(r, 3))),
+  const won = (r) => rpc('eth_getLogs', [{ address: [STABLE, BLEND], topics: [ERC20_TRANSFER, '0x' + '0'.repeat(24) + PRIZE_PAYER.slice(2), topic], fromBlock: '0x' + r[0].toString(16), toBlock: '0x' + r[1].toString(16) }]);
+  const [outs, ins, prizeLogs, headBlk, launchBlk, board] = await Promise.all([
+    Promise.all(ranges.map((r) => q(r, 2))), Promise.all(ranges.map((r) => q(r, 3))), Promise.all(ranges.map(won)),
     rpc('eth_getBlockByNumber', ['0x' + latest.toString(16), false]), rpc('eth_getBlockByNumber', ['0x' + LAUNCH_BLOCK.toString(16), false]),
     talents()
   ]);
   const t1 = parseInt(headBlk.timestamp, 16), t0 = parseInt(launchBlk.timestamp, 16), rate = (t1 - t0) / (latest - LAUNCH_BLOCK);
+  // the block's own time, which the Marketplace's feed has too; worked out from the block number if the RPC leaves it out
+  const timeOf = (l) => new Date((parseInt(l.blockTimestamp, 16) || t0 + (parseInt(l.blockNumber, 16) - LAUNCH_BLOCK) * rate) * 1000).toISOString();
   const cardOf = {};
   board.forEach((t) => { if (!t.talentId) return; const h = talentHash(t.talentId); for (let r = 1; r <= 4; r++) for (const v of CARD_VERSIONS) cardOf[tokenIdFor(h, r, v).slice(2).toLowerCase()] = { id: t.talentId, name: t.talentName, r: r - 1 }; });
-  const txs = {};
-  [].concat.apply([], outs.concat(ins)).forEach((l) => { if (!l.removed && addrOf(l.topics[1]) === EXCHANGE) txs[l.transactionHash] = parseInt(l.blockNumber, 16); });
+  const txs = {}, cardLogs = [].concat.apply([], outs.concat(ins));
+  cardLogs.forEach((l) => { if (!l.removed && addrOf(l.topics[1]) === EXCHANGE) txs[l.transactionHash] = timeOf(l); });
   const hashes = Object.keys(txs), receipts = [];
   const receipt = (h) => rpc('eth_getTransactionReceipt', [h]).catch(() => null).then((rc) => rc || rpc('eth_getTransactionReceipt', [h]).catch(() => null)); // one retry
   for (let i = 0; i < hashes.length; i += 25) receipts.push.apply(receipts, await Promise.all(hashes.slice(i, i + 25).map(receipt)));
@@ -399,16 +445,17 @@ async function trades(wallet) {
   receipts.forEach((rc) => {
     if (!rc) { missing++; return; }
     if (rc.status === '0x0') return;
-    const t = new Date((t0 + (parseInt(rc.blockNumber, 16) - LAUNCH_BLOCK) * rate) * 1000).toISOString();
-    out.push.apply(out, receiptTrades(rc, w, t, cardOf));
+    out.push.apply(out, receiptTrades(rc, w, txs[rc.transactionHash], cardOf));
   });
   out.sort((a, b) => (a.t < b.t ? 1 : -1));
+  const prizes = prizeList([].concat.apply([], prizeLogs), timeOf);
   const sum = (side, k) => round2(out.filter((x) => x.side === side).reduce((a, x) => a + x[k], 0));
   return {
-    list: out, partial: missing > 0, missing,
+    list: out, partial: missing > 0, missing, prizes, moves: moveList(cardLogs, w, timeOf, cardOf),
+    soldCards: out.filter((x) => x.side === 'sell').reduce((a, x) => a + x.qty, 0), // sells: how many sales, some of several cards
     buys: out.filter((x) => x.side === 'buy').length, bought: sum('buy', 'price'),
     sells: out.filter((x) => x.side === 'sell').length, sold: sum('sell', 'price'), fees: round2(sum('sell', 'price') - sum('sell', 'got'))
   };
 }
 
-module.exports = { build, trades, _test: { receiptTrades, splitCents } };
+module.exports = { build, trades, PRICE_RULE, _test: { receiptTrades, splitUnits, prizeList, moveList } };

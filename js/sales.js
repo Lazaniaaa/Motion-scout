@@ -201,7 +201,7 @@
   }
 
   /* ---------- Insights: the whole Marketplace (latest sales, cheapest listings) ---------- */
-  // cards and prices only: the feed's buyer and seller wallets never reach the page
+  // a sale shows its buyer's wallet as start…end; full addresses and sellers never reach the page (api/sales.js)
   var BOOST = { common: 1, rare: 1.5, epic: 2, legendary: 2.5 }, STEP = 10;
   var mk = { r: 'all', sort: 'price' };
   function who(id) { return MS.creatorById ? MS.creatorById(id) : null; }
@@ -244,7 +244,8 @@
     var c = who(s.id);
     return mkRow(s.id, s.name || (c && c.name), s.rarity, s.stars,
       '<b>' + usd(s.price) + (s.qty > 1 ? ' <i>×' + s.qty + '</i>' : '') + '</b><small>' + esc(ago(s.t)) + '</small>',
-      s.official || s.bid ? '<em class="mk-tag">' + (s.official ? 'Motion Official' : 'accepted bid') + '</em>' : '');
+      (s.official || s.bid ? '<em class="mk-tag">' + (s.official ? 'Motion Official' : 'accepted bid') + '</em>' : '') +
+        (s.w ? '<span class="mk-buyer">bought by <i>' + esc(s.w) + '</i></span>' : ''));
   }
   function listRow(l) {
     return mkRow(l.id, l.name, l.rarity, l.stars,
@@ -280,7 +281,7 @@
     var nListed = list.reduce(function (a, l) { return a + l.listed; }, 0);
     var mood = mk.r === 'all' ? '' : ' ' + mk.r;
     box.innerHTML = '<div class="ins-card card-cut mk">' +
-      '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every few minutes. Cards and prices only. Click a card to open the creator.</p></div>' +
+      '<div class="ins-head"><div><h3>Marketplace</h3><p class="muted">Every' + mood + ' sale and the cheapest' + mood + ' listings on Motion’s Marketplace, refreshed every few minutes. Sales show the buyer’s wallet. Click a card to open the creator.</p></div>' +
         rarBtns() + '</div>' +
       '<div class="mk-stats"><span><b>' + n(s24.length) + '</b> sale' + (s24.length === 1 ? '' : 's') + ' in 24h</span><span><b>' + usd(vol) + '</b> traded in 24h</span><span><b>' + n(nListed) + '</b> card' + (nListed === 1 ? '' : 's') + ' listed</span></div>' +
       '<div class="mk-cols">' +
@@ -341,6 +342,8 @@
   MS.sales = {
     showMarket: renderMarket, // the Marketplace block on Insights
     worth: worth, // { price, how: 'listing' | 'sale' | 'estimate' } for one card, now or at a past moment; null before the prices load
+    list: function () { return data && !(data.partial && data.partial.sales) ? data.sales : null; }, // every sale, newest first (null: not loaded, or not all of them)
+    load: load,
     ready: function () { return !!(data && data.floors); },
     failed: function () { return !!error && !(data && data.floors); },
     floors: function (id) { return floorsOf(id); }, // { rarity: { price, listed, official } } for one creator

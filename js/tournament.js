@@ -15,7 +15,7 @@
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
   var cfind = ''; // the creator search on the Creators board
-  var pre = null, preFor = '', preAt = 0; // the listings saved just before this tournament's lock (/api/prelock)
+  var pre = null, preFor = '', preAt = 0, preAsked = ''; // the listings saved just before this tournament's lock (/api/prelock)
   var hist = null, histFor = '', histAt = 0, histBusy = false; // the saved updates, and the scores they were asked for
   var SORTS = [['place', 'Place'], ['cheap', 'Cheapest'], ['value', 'Points per $'], ['dear', 'Most expensive']], sortBy = 'place', paidOnly = true; // paidOnly: the cost sorts start with the prize places only
   var data = null, error = null, loading = false, loadedAt = 0, staleTries = 0, shown = STEP, open = {}, find = '';
@@ -64,10 +64,11 @@
 
   function loadPrelock() {
     var id = data && data.tournament && data.tournament.id;
+    if (id && id !== preAsked) { pre = null; preFor = null; preAt = 0; preAsked = id; } // another tournament: the last one's prices and stars don't apply
     if (!id || preFor === id || Date.now() - preAt < 300000) return;
     preAt = Date.now();
     (window.MotionScout.apiFetch || fetch)(PRELOCK + id, { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-      if (j && j.tournament === id) { pre = j.at || j.starsAt ? j : null; preFor = id; if (visible()) draw(); }
+      if (j && j.tournament === id && id === preAsked) { pre = j.at || j.starsAt ? j : null; preFor = id; if (visible()) draw(); }
     }).catch(function () { /* asked again in 5 minutes */ });
   }
   // asked again when Motion publishes new scores, and every 5 minutes while the update before them is missing
@@ -292,13 +293,14 @@
   function shortDay(iso) { return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
 
   function lineupRow(l, was) {
-    var isOpen = !!open[l.wallet], panel = esc('tb-deck-' + l.wallet), prize = prizeText(l.place);
+    var key = l.wallet.slice(0, 10), isOpen = !!open[key], panel = esc('tb-deck-' + key), // full addresses stay out of the page
+       prize = prizeText(l.place);
     var cards = l.cards.slice().sort(function (a, b) { return b[2] - a[2]; });
     var at = l.rank || l.order;
     return '<li class="lk-titem' + (isOpen ? ' is-open' : '') + '"><div class="lk-trow' + (l.rank && l.rank <= 3 ? ' lk-podium' : '') + '">' +
-      '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(l.wallet) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + at + '</span></button>' +
+      '<button type="button" class="pk-feed-tog" data-tb-deck="' + esc(key) + '" aria-expanded="' + isOpen + '" aria-controls="' + panel + '"><span class="sr-only">' + (isOpen ? 'Hide' : 'Show') + ' the deck in place ' + at + '</span></button>' +
       '<span class="lk-tplace">' + (l.rank ? '#' : '') + at + (was ? move(was[l.wallet.slice(0, 10)], l.rank) : '') + '</span>' +
-      '<span class="lk-twho" title="' + esc(l.wallet) + '">' + esc(shortWallet(l.wallet)) + '</span>' +
+      '<span class="lk-twho">' + esc(shortWallet(l.wallet)) + '</span>' +
       '<span class="lk-tcards">' + cards.map(function (c) {
         var who = data.creators[c[0]];
         return '<span class="lk-tcard" style="--rc:' + (RAR_COLOR[c[1] - 1] || RAR_COLOR[0]) + '" title="' + esc(nameOf(who) + ' · ' + (RAR[c[1] - 1] || 'card') + (c[2] == null ? '' : ' · ' + pts(c[2]) + ' pts')) + '">' + face(who.id, 30) + '</span>';

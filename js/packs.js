@@ -167,7 +167,7 @@
     var T = data.total;
     var kinds = [
       { label: '$100 packs', v: T.full, color: 'var(--cyan)', note: 'full price' },
-      { label: 'Promo $50', v: T.discount, color: '#7AB8FF', note: 'discounted' },
+      { label: 'Discounted', v: T.discount, color: '#7AB8FF', note: 'paid less than $100' },
       { label: 'Free promo', v: T.free, color: '#C9A3FF', note: 'claimed for free' },
       { label: 'Trade-ins', v: T.exchange, color: 'var(--warn)', note: '12 cards traded in for a pack' }
     ];
@@ -187,18 +187,18 @@
       var prev = i ? days[i - 1].packs : null, diff = prev == null ? null : d.packs - prev;
       var seg = function (v, cls, label) { return v ? '<i class="' + cls + '" style="height:' + (v / max * 100).toFixed(2) + '%" title="' + esc(label + ': ' + v) + '"></i>' : ''; };
       var promo = d.promo || 0;
-      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + (promo ? ', ' + promo + ' of them at the $50 promo' : '') + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
+      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + (promo ? ', ' + promo + ' of them discounted' : '') + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
       return '<div class="pk-col' + (d.today ? ' pk-today' : '') + '" title="' + esc(tip) + '">' +
         '<span class="sr-only">' + esc(tip + (diff == null ? '' : diff > 0 ? ', ' + diff + ' more than the day before' : diff < 0 ? ', ' + -diff + ' fewer than the day before' : ', the same as the day before')) + '</span>' +
         '<span class="pk-n" aria-hidden="true">' + n(d.packs) + '</span>' +
         (diff == null ? '<span class="pk-d" aria-hidden="true">&nbsp;</span>' : '<span aria-hidden="true" class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
-        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(promo, 'pk-promo', 'Promo $50') + seg(d.paid - promo, 'pk-paid', 'Paid $100') + '</span>' +
+        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(promo, 'pk-promo', 'Discounted') + seg(d.paid - promo, 'pk-paid', 'Paid $100') + '</span>' +
         '<span class="pk-day" aria-hidden="true">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
       '</div>';
     }).join('');
     return '<div class="pk-perday">' +
       '<div class="lk-bar"><div><h4 class="pk-sub">Packs per day</h4><p class="muted">▲▼ is the change from the day before.</p></div>' +
-        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid $100</span><span><i class="pk-promo"></i>Promo $50</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
+        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid $100</span><span><i class="pk-promo"></i>Discounted</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
       '<div class="pk-chart">' + cols + '</div></div>';
   }
 
@@ -337,7 +337,7 @@
     }).join('');
     var more = opAll ? 'Show the top 10' : allBusy && opWant ? 'Loading…' : 'Show the top 100';
     return '<div class="card-cut pk-block">' +
-      '<div class="lk-bar"><div><h3>Top pack openers</h3><p class="muted">Wallets by packs opened since launch (bought, promo, trade-in and free), with their best pulls: every epic and legendary, or their best 5 cards. Click a wallet to see every pack it opened, or a face to open the creator.</p></div></div>' +
+      '<div class="lk-bar"><div><h3>Top pack openers</h3><p class="muted">Wallets by packs opened since launch (bought, discounted, trade-in and free), with their best pulls: every epic and legendary, or their best 5 cards. Click a wallet to see every pack it opened, or a face to open the creator.</p></div></div>' +
       '<ol class="pk-ops">' + rows + '</ol>' +
       '<button type="button" class="link-btn pk-legmore" data-pk-ops="">' + more + '</button>' +
     '</div>';
@@ -346,7 +346,7 @@
   function feedRow(o) {
       var cards = o.cards.slice().sort(function (a, b) { return b.rarity - a.rarity || (b.stars || 0) - (a.stars || 0); });
       var best = cards[0], bestR = best ? RAR[best.rarity - 1] : 'common';
-      var how = o.kind === 'full' || o.kind === 'discount' ? (o.kind === 'discount' ? 'Promo · ' : 'Bought · ') + usd(o.paid) : o.kind === 'free' ? 'Free promo' : 'Trade-in';
+      var how = o.kind === 'full' || o.kind === 'discount' ? (o.kind === 'discount' ? 'Discount · ' : 'Bought · ') + usd(o.paid) : o.kind === 'free' ? 'Free promo' : 'Trade-in';
       var chips = cards.map(function (c) {
         var r = RAR[c.rarity - 1], src = MS.pfp ? MS.pfp(c.id) : '';
         var label = c.name + ', ' + r + (c.stars ? ', ' + c.stars + ' stars' : '') + (c.n > 1 ? ', ×' + c.n : '');
@@ -445,7 +445,7 @@
   function foot() {
     return '<p class="muted lk-foot">Read from the Fluent blockchain (Motion’s PackMinter contract) since launch on 30 Nov, 16:00 UTC; Motion’s tests before that aren’t counted. ' +
       'Updated ' + esc(when(data.asOf)) + ', usually updates within a minute or two of a new pack. Drop rates from <a href="' + DOCS_URL + '" target="_blank" rel="noopener">Motion’s docs</a>. ' +
-      'Paid = bought with USDnr at $100, or $50 with a promo. Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
+      'Paid = bought with USDnr at $100, or less with a discount ($50, $75 and $90 so far). Trade-ins = 12 cards traded in for a new pack (those cards are burned).</p>';
   }
 
   /* ---------- is a pack worth it: past packs' cards at recent sale prices ---------- */
@@ -526,7 +526,7 @@
       .then(function () { pv.loading = false; var el = $('pk-value'); if (el) el.innerHTML = valueBlock(); });
   }
   function valueBlock() {
-    var intro = 'An estimate of what past packs’ 7 cards would resell for on the Marketplace, after the 3% fee. Each card is priced from its own median sale over the last ' + pvDays + ' days, blended with its rarity’s median: the fewer sales a card has, the more its rarity counts. Real sales can go for less, and some cards rarely sell. Every kind of pack counts: bought, promo, free and trade-in.';
+    var intro = 'An estimate of what past packs’ 7 cards would resell for on the Marketplace, after the 3% fee. Each card is priced from its own median sale over the last ' + pvDays + ' days, blended with its rarity’s median: the fewer sales a card has, the more its rarity counts. Real sales can go for less, and some cards rarely sell. Every kind of pack counts: bought, discounted, free and trade-in.';
     var top = '<div class="lk-bar"><div><h3>Is a pack worth it?</h3><p class="muted">' + intro + '</p></div></div>';
     if (pv.stale) top += '<p class="pk-vwarn"><b>Motion Scout was updated.</b> Reload the page for the latest pack values.</p>';
     if (!pv.opens) return '<div class="card-cut pk-block">' + top + (pv.stale ? '' : pv.err ? '<p class="muted">Couldn’t work out pack values right now (' + esc(pv.err) + ').</p>' : '<p class="muted">Pricing every pack’s cards…</p>') + '</div>';
@@ -634,7 +634,7 @@
 
   /* ---------- "a pack was just opened" popup ---------- */
   var BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-  var KIND = { full: 'Bought for $', discount: 'Bought with a promo for $', free: 'Free promo pack', exchange: 'Got by trading in 12 cards' };
+  var KIND = { full: 'Bought for $', discount: 'Bought at a discount for $', free: 'Free promo pack', exchange: 'Got by trading in 12 cards' };
   var popTimer = null;
   function ago(iso) {
     var m = Math.round((Date.now() - Date.parse(iso)) / 6e4), u = function (k, w) { return k + ' ' + w + (k === 1 ? '' : 's') + ' ago'; };

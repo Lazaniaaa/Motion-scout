@@ -99,11 +99,24 @@
     spaced(ctx, p.rarity ? (p.rarity.toUpperCase() + ' · ' + p.boost + '×') : 'STARS', cx, y + h - 16, 2);
   }
 
-  function draw(deck) {
-    var fonts = document.fonts && document.fonts.load
-      ? Promise.all([document.fonts.load('400 40px Anton'), document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('600 20px "Barlow Condensed"'), document.fonts.load('400 20px Barlow')]).catch(function () {})
+  function loadFonts() {
+    return document.fonts && document.fonts.load
+      ? Promise.all([document.fonts.load('400 40px Anton'), document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('600 20px "Barlow Condensed"'), document.fonts.load('400 20px Barlow'), document.fonts.load('500 20px Barlow')]).catch(function () {})
       : Promise.resolve();
-    return Promise.all([fonts, Promise.all(deck.picks.map(function (p) { return loadImg(p.avatar); }))]).then(function (res) {
+  }
+  function footer(ctx, note) {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#93A6C4'; ctx.font = '500 19px ' + BODY;
+    ctx.fillText('Built with', 56, H - 34);
+    var bw = ctx.measureText('Built with ').width;
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '400 22px ' + HEAD; ctx.fillText('MOTION SCOUT', 56 + bw, H - 34);
+    var mw = ctx.measureText('MOTION SCOUT').width;
+    ctx.fillStyle = '#7AFDFD'; ctx.font = '700 19px ' + COND; spaced(ctx, '  MOTION-SCOUT.VERCEL.APP', 56 + bw + mw, H - 35, 3);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#FF3977'; ctx.font = '700 20px ' + COND; spaced(ctx, '#MOGATHON', W - 56, H - 35, 3);
+    if (note) { ctx.fillStyle = 'rgba(147,166,196,0.75)'; ctx.font = '400 15px ' + BODY; ctx.fillText(note, W - 56, H - 12); }
+  }
+
+  function draw(deck) {
+    return Promise.all([loadFonts(), Promise.all(deck.picks.map(function (p) { return loadImg(p.avatar); }))]).then(function (res) {
       var imgs = res[1], cv = document.createElement('canvas');
       cv.width = W; cv.height = H;
       var ctx = cv.getContext('2d');
@@ -131,18 +144,12 @@
       var x0 = (W - (cw * n + gap * (n - 1))) / 2, y0 = 212;
       deck.picks.forEach(function (p, i) { card(ctx, p, imgs[i], x0 + i * (cw + gap), y0, cw, ch); });
 
-      // footer
-      ctx.textAlign = 'left'; ctx.fillStyle = '#93A6C4'; ctx.font = '500 19px ' + BODY;
-      ctx.fillText('Built with', 56, H - 34);
-      var bw = ctx.measureText('Built with ').width;
-      ctx.fillStyle = '#FFFFFF'; ctx.font = '400 22px ' + HEAD; ctx.fillText('MOTION SCOUT', 56 + bw, H - 34);
-      var mw = ctx.measureText('MOTION SCOUT').width;
-      ctx.fillStyle = '#7AFDFD'; ctx.font = '700 19px ' + COND; spaced(ctx, '  MOTION-SCOUT.VERCEL.APP', 56 + bw + mw, H - 35, 3);
-      ctx.textAlign = 'right'; ctx.fillStyle = '#FF3977'; ctx.font = '700 20px ' + COND; spaced(ctx, '#MOGATHON', W - 56, H - 35, 3);
+      footer(ctx);
       if (deck.note) { ctx.fillStyle = 'rgba(147,166,196,0.75)'; ctx.font = '400 15px ' + BODY; ctx.fillText(deck.note, W - 56, y0 + ch + 30); }
       return cv;
     });
   }
 
-  MS.shareCard = { draw: draw, W: W, H: H };
+  // tools: js/pnl-card.js draws with the same background, fonts and footer
+  MS.shareCard = { draw: draw, W: W, H: H, tools: { HEAD: HEAD, COND: COND, BODY: BODY, fonts: loadFonts, background: background, footer: footer, fit: fit, spaced: spaced, round: round } };
 })();

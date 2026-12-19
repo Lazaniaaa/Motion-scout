@@ -4,7 +4,7 @@
  *   - PackMinter writes PackOpenRequested when someone buys, claims or trades for packs (with the amount
  *     paid in USDnr, 6 decimals) and PackOpened when the randomness arrives (the 7 cards per pack).
  *   - StarterPackExchangeRequested marks a pack got by trading in 12 cards (those cards are burned).
- *   - A pack with nothing paid that isn't an exchange is a free promo pack; under $100 a pack is a promo discount.
+ *   - A pack with nothing paid that isn't an exchange is a free promo pack; under $100 a pack is discounted ($50, $75 and $90 so far).
  *   - Card token ids are keccak256(abi.encode(talentIdHash, rarity 1-4, version)), so each card is matched
  *     to a creator and rarity without reading anything else on-chain.
  * Days are UTC. Fluent makes one block per second; block times are read at both ends and interpolated.
@@ -62,9 +62,9 @@ async function talents() {
 const hexWords = (data) => { const d = (data || '0x').replace(/^0x/, ''); return { at: (i) => d.slice(i * 64, i * 64 + 64), num: (i) => parseInt(d.slice(i * 64, i * 64 + 64), 16) }; };
 const arr = (w, slot) => { const o = w.num(slot) / 32, n = w.num(o), out = []; for (let j = 0; j < n; j++) out.push(w.at(o + 1 + j)); return out; };
 
-async function build() {
-  const [latestHex, board] = await Promise.all([rpc('eth_blockNumber', []), talents()]);
-  const latest = parseInt(latestHex, 16) - 5; // a few seconds behind the newest block, so a lagging RPC server can't return fewer events
+async function build(at) { // at: read up to this block
+  const [latestHex, board] = await Promise.all([at ? null : rpc('eth_blockNumber', []), talents()]);
+  const latest = at || parseInt(latestHex, 16) - 5; // a few seconds behind the newest block, so a lagging RPC server can't return fewer events
   const ranges = [];
   for (let f = LAUNCH_BLOCK; f <= latest; f += MAX_RANGE) ranges.push([f, Math.min(latest, f + MAX_RANGE - 1)]);
   const topics = [[TOPIC.requested, TOPIC.opened, TOPIC.exchange, TOPIC.refunded]];
@@ -85,10 +85,10 @@ async function build() {
   const req = {}, exchange = {}, refunded = {}, opened = [];
   logs.forEach((l) => {
     const id = parseInt(l.topics[1], 16), w = hexWords(l.data), block = parseInt(l.blockNumber, 16);
-    if (l.topics[0] === TOPIC.requested) req[id] = { block, buyer: '0x' + l.topics[3].slice(26).toLowerCase(), qty: w.num(5), paid: Number(BigInt('0x' + w.at(6))) / 1e6 };
+    if (l.topics[0] === TOPIC.requested) req[id] = { block, t: parseInt(l.blockTimestamp, 16) * 1000 || timeOf(block), buyer: '0x' + l.topics[3].slice(26).toLowerCase(), qty: w.num(5), paid: Number(BigInt('0x' + w.at(6))) / 1e6 };
     else if (l.topics[0] === TOPIC.exchange) exchange[id] = 1;
     else if (l.topics[0] === TOPIC.refunded) refunded[id] = 1;
-    else if (l.topics[0] === TOPIC.opened) opened.push({ id, block, ids: arr(w, 1), amounts: arr(w, 2).map((x) => parseInt(x, 16)) });
+    else if (l.topics[0] === TOPIC.opened) opened.push({ id, block, t: parseInt(l.blockTimestamp, 16) * 1000 || timeOf(block), ids: arr(w, 1), amounts: arr(w, 2).map((x) => parseInt(x, 16)) });
   });
 
   const byId = {};
@@ -100,14 +100,14 @@ async function build() {
     const r = req[o.id];
     if (!r || refunded[o.id]) return; // opened without a request after launch: a test leftover
     const kind = exchange[o.id] ? 'exchange' : r.paid === 0 ? 'free' : r.paid / r.qty < 100 ? 'discount' : 'full';
-    const at = timeOf(r.block), date = new Date(at).toISOString().slice(0, 10);
+    const at = r.t, date = new Date(at).toISOString().slice(0, 10);
     const d = days[date] = days[date] || { date, packs: 0, paid: 0, promo: 0, usd: 0, free: 0, exchange: 0 };
     d.packs += r.qty; total.packs += r.qty; total[kind] += r.qty;
     if (kind === 'full' || kind === 'discount') { d.paid += r.qty; d.usd += r.paid; total.paidPacks += r.qty; total.usd += r.paid; if (kind === 'discount') d.promo += r.qty; } // paid includes promo
     else d[kind] += r.qty;
     wallets[r.buyer] = 1;
     const w = shortWallet(r.buyer);
-    const op = openers[r.buyer] = openers[r.buyer] || { w, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0], cards: {}, last: null };
+    const op = openers[r.buyer] = openers[r.buyer] || { w, packs: 0, paid: 0, usd: 0, free: 0, exchange: 0, pulled: [0, 0, 0, 0], cards: {}, last: null, opens: [] };
     op.packs += r.qty; op.last = new Date(at).toISOString(); if (!op.first) op.first = op.last;
     if (kind === 'full' || kind === 'discount') { op.paid += r.qty; op.usd += r.paid; spenders[r.buyer] = (spenders[r.buyer] || 0) + r.paid; (payersByDay[date] = payersByDay[date] || {})[r.buyer] = 1; const pd = paidByDay[date] = paidByDay[date] || {}; pd[r.buyer] = (pd[r.buyer] || 0) + r.paid; } else op[kind] += r.qty;
     // odds per single pack: only opens whose 7 cards are all known, so an unknown card can't sit in the count without its rarity
@@ -116,6 +116,7 @@ async function build() {
       o.ids.forEach((tok, i) => { const c = cardOf[tok.toLowerCase()], k = o.amounts[i] || 0; n += k; if (!k) return; if (!c || !byId[c.id]) known = false; else has[c.rarity - 1] = 1; });
       if (known && n === 7) { singlePacks++; has.forEach((h, i) => { withRarity[i] += h; }); }
     }
+    const mine = []; op.opens.push({ t: new Date(o.t).toISOString(), packs: r.qty, paid: kind === 'exchange' ? 0 : r.paid, kind, cards: mine }); // for ?wallet=: when each card came
     const got = []; // this open's cards, for "Latest packs" and the popup
     recent.push({ id: o.id, at: new Date(at).toISOString(), kind, packs: r.qty, paid: r.paid, w, cards: got });
     o.ids.forEach((tok, i) => {
@@ -125,7 +126,7 @@ async function build() {
       const who = byId[c.id];
       who.pulled[c.rarity - 1] += n; rarity[c.rarity - 1] += n;
       got.push({ id: who.id, name: who.name, stars: who.stars, rarity: c.rarity, n });
-      op.pulled[c.rarity - 1] += n;
+      op.pulled[c.rarity - 1] += n; mine.push([who.id, c.rarity, n]);
       const ck = who.id + c.rarity, have = op.cards[ck] = op.cards[ck] || { id: who.id, name: who.name, stars: who.stars, rarity: c.rarity, n: 0 };
       have.n += n;
       if (who.stars >= 1 && who.stars <= 8) stars[who.stars - 1] += n;
@@ -183,7 +184,7 @@ async function savedOnchain() {
     const r = await fetch(SAVED_ONCHAIN, { signal: AbortSignal.timeout(5000) });
     if (!r.ok) return null;
     const text = await r.text(), m = /"asOf":"([^"]+)"/.exec(text.slice(0, 200)); // asOf is the answer's first field
-    return m && Date.now() - Date.parse(m[1]) < 75 * 60e3 && /"priced":true/.test(text) ? text : null;
+    return m && text.slice(0, 200).includes('"priceRule":' + require('./_onchain.js').PRICE_RULE + ',') && Date.now() - Date.parse(m[1]) < 75 * 60e3 && /"priced":true/.test(text) ? text : null;
   } catch (e) { return null; }
 }
 
@@ -217,11 +218,12 @@ module.exports = async function (req, res) {
     const wq = String(req.query && req.query.wallet || '').toLowerCase();
     if (wq) { // one wallet's packs and Marketplace trades, for the Onchain tab's wallet lookup (the address isn't kept)
       if (!/^0x[0-9a-f]{40}$/.test(wq)) return res.status(400).json({ error: 'not a wallet address' });
-      const [out, trades] = await Promise.all([build(), require('./_onchain.js').trades(wq)]); // both from the chain
+      const at = parseInt(await rpc('eth_blockNumber', []), 16) - 5; // packs, trades and (in the page) the cards held: all at this block
+      const [out, trades] = await Promise.all([build(at), require('./_onchain.js').trades(wq, at)]); // both from the chain
       const op = out.byWallet[wq] || null, r2 = (x) => Math.round(x * 100) / 100;
       const body = {
-        asOf: out.asOf, wallet: wq.slice(0, 6) + '…' + wq.slice(-4),
-        packs: op ? { packs: op.packs, paid: op.paid, usd: r2(op.usd), free: op.free, exchange: op.exchange, pulled: op.pulled, first: op.first || null, last: op.last } : null,
+        asOf: out.asOf, block: at, wallet: wq.slice(0, 6) + '…' + wq.slice(-4),
+        packs: op ? { packs: op.packs, paid: op.paid, usd: r2(op.usd), free: op.free, exchange: op.exchange, pulled: op.pulled, first: op.first || null, last: op.last, opens: op.opens } : null,
         trades
       };
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

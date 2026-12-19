@@ -216,7 +216,7 @@
         return h.byRarity[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + h.byRarity[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + h.byRarity[i] + '</i>' : '';
       }).join('') : '';
       return '<div class="lk-row lk-hrow" role="row">' +
-        '<span class="lk-c lk-c-name"><span class="lk-hrank">#' + r.rank + '</span><span><b title="' + esc(h.wallet) + '">' + (h.official ? 'Motion Official' : esc(shortWallet(h.wallet))) + '</b>' +
+        '<span class="lk-c lk-c-name"><span class="lk-hrank">#' + r.rank + '</span><span><b>' + (h.official ? 'Motion Official' : esc(shortWallet(h.wallet))) + '</b>' +
           (h.official ? '<small class="lk-mix">sells the launch packs’ cards on the Marketplace</small>' : '') + (mix ? '<small class="lk-mix">' + mix + '</small>' : '') + '</span></span>' +
         '<span class="lk-c lk-c-supply" data-l="Cards">' + n(r.cards) + '</span>' +
         '<span class="lk-c lk-c-locked" data-l="Locked">' + n(r.locked) + '</span>' +
@@ -300,7 +300,8 @@
         return '<span class="lk-tcard" style="--rc:' + RAR_COLOR[c.rarity] + '" title="' + esc(tip) + '">' +
           (src ? '<img src="' + src + '" alt="' + esc(tip) + '" loading="lazy" width="30" height="30" data-f="' + BLANK + '" onerror="this.onerror=null;this.src=this.dataset.f">' : '<span class="lk-noav"></span>') + '</span>';
       }).join('');
-      var key = d.wallet + '|' + d.cards.map(function (c) { return c.id + c.rarity; }).join(','), open = !!topOpen[key], panel = 'lk-deck-' + i;
+      var key = d.wallet.slice(0, 10) + '|' + // full addresses stay out of the page
+         d.cards.map(function (c) { return c.id + c.rarity; }).join(','), open = !!topOpen[key], panel = 'lk-deck-' + i;
       // the deck itself, card by card, drawn like the game's cards (js/packs.js)
       var deck = open && MS.packs && MS.packs.card ? '<div class="pk-feed-cards lk-tdeck" id="' + panel + '">' + d.cards.map(function (c) {
         return MS.packs.card({ id: c.id, rarity: RAR.indexOf(c.rarity) + 1, stars: c.stars, name: (names[c.id] || {}).name });
@@ -309,7 +310,7 @@
         '<button type="button" class="pk-feed-tog" data-lk-deck="' + esc(key) + '" aria-expanded="' + open + '" aria-controls="' + panel + '">' +
           '<span class="sr-only">' + (open ? 'Hide' : 'Show') + ' the deck in place ' + place + '</span></button>' +
         '<span class="lk-tplace">#' + place + '</span>' +
-        '<span class="lk-twho" title="' + esc(d.wallet) + '">' + esc(shortWallet(d.wallet)) + '</span>' +
+        '<span class="lk-twho">' + esc(shortWallet(d.wallet)) + '</span>' +
         '<span class="lk-tcards">' + cards + '</span>' +
         '<span class="lk-tpts"><b>' + n(d.points) + '</b><small>pts</small></span>' +
         '<span class="lk-tprize">' + (prize ? esc(prizeText(prize)) : '<span class="muted">no prize</span>') + '</span>' +

@@ -166,8 +166,9 @@ async function main() {
   }
 
   // 4. Marketplace: every card sale (kept once, by activity id) and each card's floor, every run (changes only between full saves)
+  let market = null; // read once: the Onchain answer below uses the same one (the buyers' wallets in it are only for its sums)
   await part('marketplace', async () => {
-    const market = await require('../../api/sales.js')._test.build();
+    market = await require('../../api/sales.js')._test.build({ wallets: true });
     const salesFile = file('market', 'sales.csv');
     const have = new Set();
     if (fs.existsSync(salesFile)) fs.readFileSync(salesFile, 'utf8').split('\n').slice(1).forEach((l) => { const k = l.split(',')[1]; if (k) have.add(k); });
@@ -210,7 +211,7 @@ async function main() {
   // over a second of Vercel's CPU, and the Hobby plan has 4 hours a month. Only a priced answer is kept (the function
   // builds its own when this copy is missing or old). Same public fields as the API; no full wallet addresses.
   await part('onchain', async () => {
-    const body = await require('../../api/_onchain.js').build(require('../../api/packs.js')._test.build, require('../../api/sales.js')._test.build);
+    const body = await require('../../api/_onchain.js').build(require('../../api/packs.js')._test.build, market ? async () => market : require('../../api/sales.js')._test.build);
     if (!body || !body.priced) { did.push('onchain skipped: no Marketplace prices'); return; }
     const text = JSON.stringify(body);
     if (/0x[0-9a-fA-F]{40}/.test(text)) throw new Error('onchain answer has a full wallet address: not saved');
