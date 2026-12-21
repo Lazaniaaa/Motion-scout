@@ -1,0 +1,5378 @@
+{
+ "day": "2026-12-21",
+ "fetchedAt": "2026-12-21T00:07:29.680Z",
+ "talents": [
+  {
+   "id": "02ff07d3-a15c-533a-b0c0-9e628761218a",
+   "name": "Marques Brownlee",
+   "score": 1000,
+   "rank": 1,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 388,
+      "chg": -0.7437252311756936
+     },
+     "views": {
+      "ok": true,
+      "sum": 14104,
+      "chg": -0.5840386940749698
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 3164,
+      "chg": -0.4167741935483871
+     },
+     "views": {
+      "ok": true,
+      "sum": 34368,
+      "chg": -0.33151793355636816
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1259699,
+      "chg": 0.4044093382090617
+     },
+     "likes": {
+      "ok": true,
+      "sum": 45095,
+      "chg": 1.473398420359807
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 35959,
+      "chg": -0.49883625315326613
+     },
+     "views": {
+      "ok": true,
+      "sum": 2921971,
+      "chg": -0.24998434243354517
+     }
+    }
+   }
+  },
+  {
+   "id": "a65b356a-1f71-589f-b12e-08d278462b30",
+   "name": "Pat McAfee",
+   "score": 955.5627846454134,
+   "rank": 2,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 116864,
+      "chg": -0.11333667167417794
+     },
+     "views": {
+      "ok": true,
+      "sum": 2265006,
+      "chg": -0.2565392370635708
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 12416273,
+      "chg": -0.5668608761281089
+     },
+     "likes": {
+      "ok": true,
+      "sum": 128808,
+      "chg": 0.1935728979410293
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 16401,
+      "chg": -0.5592195436587922
+     },
+     "views": {
+      "ok": true,
+      "sum": 2521745,
+      "chg": -0.4916002743458782
+     }
+    }
+   }
+  },
+  {
+   "id": "13e67500-bbcb-52b4-9c2a-d001b8d2fa86",
+   "name": "Bryan Johnson",
+   "score": 954.3916720884843,
+   "rank": 3,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 16838,
+      "chg": 6.78455848358761
+     },
+     "views": {
+      "ok": true,
+      "sum": 609717,
+      "chg": 5.2978184973247675
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 46868,
+      "chg": -0.15604854683617245
+     },
+     "views": {
+      "ok": true,
+      "sum": 560954,
+      "chg": -0.021299388305575036
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 507593,
+      "chg": -0.6355163876274921
+     },
+     "likes": {
+      "ok": true,
+      "sum": 7255,
+      "chg": -0.4989294840803923
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 15809,
+      "chg": -0.25309458565624116
+     },
+     "views": {
+      "ok": true,
+      "sum": 798336,
+      "chg": -0.07745535688491419
+     }
+    }
+   }
+  },
+  {
+   "id": "d59b284b-deca-5612-996e-0f3c2aae3ec1",
+   "name": "Zohran Mamdani",
+   "score": 918.4775536759923,
+   "rank": 4,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 47244,
+      "chg": 0.04100654430072935
+     },
+     "views": {
+      "ok": true,
+      "sum": 790432,
+      "chg": -0.0021272110054449027
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 56420,
+      "chg": -0.5850036409641567
+     },
+     "views": {
+      "ok": true,
+      "sum": 655117,
+      "chg": -0.06371596929536844
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 2805055,
+      "chg": -0.6871902282150666
+     },
+     "likes": {
+      "ok": true,
+      "sum": 75155,
+      "chg": -0.677492029025932
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "cb65f56b-7b30-58fc-b456-0767e1db9ff3",
+   "name": "Druski",
+   "score": 894.9251789199741,
+   "rank": 5,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 24524,
+      "chg": -0.39269971769600315
+     },
+     "views": {
+      "ok": true,
+      "sum": 4001471,
+      "chg": 4.43817773857689
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 92317,
+      "chg": -0.7159468182979024
+     },
+     "views": {
+      "ok": true,
+      "sum": 550961,
+      "chg": -0.792774657894133
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 534945,
+      "chg": 0.937567686016567
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6701,
+      "chg": 0.4711306256860593
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 87007,
+      "chg": -0.4363992045447184
+     },
+     "views": {
+      "ok": true,
+      "sum": 3302993,
+      "chg": -0.40950803136925956
+     }
+    }
+   }
+  },
+  {
+   "id": "ba610970-8b9e-5959-9d6a-d0a6eb6be4a4",
+   "name": "IShowSpeed",
+   "score": 869.8763825634355,
+   "rank": 6,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 221969,
+      "chg": -0.6141394194247093
+     },
+     "views": {
+      "ok": true,
+      "sum": 5798555,
+      "chg": -0.6220911609013495
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 2544997,
+      "chg": 0.963386842438213
+     },
+     "views": {
+      "ok": true,
+      "sum": 17296563,
+      "chg": 0.32848565015681164
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 659634,
+      "chg": 0.016711056856434727
+     },
+     "likes": {
+      "ok": true,
+      "sum": 13767,
+      "chg": 0.01309882993597763
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 565594,
+      "chg": -0.1798980081576074
+     },
+     "views": {
+      "ok": true,
+      "sum": 44172191,
+      "chg": -0.008582996463911932
+     }
+    }
+   }
+  },
+  {
+   "id": "137bb9b6-0dac-5b88-9c1c-5e6b3e3e6905",
+   "name": "Shams Charania",
+   "score": 862.7195836044244,
+   "rank": 7,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 37769,
+      "chg": 50.880494505494504
+     },
+     "views": {
+      "ok": true,
+      "sum": 1556713,
+      "chg": 40.17743684697791
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 10,
+      "chg": 4
+     },
+     "views": {
+      "ok": true,
+      "sum": 1311,
+      "chg": 1.754201680672269
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 16484902,
+      "chg": -0.6569198940339233
+     },
+     "likes": {
+      "ok": true,
+      "sum": 106638,
+      "chg": -0.5550019404349078
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "d32838a4-599d-5c61-adec-f7580eb603cd",
+   "name": "Grimes",
+   "score": 833.832140533507,
+   "rank": 8,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 1396,
+      "chg": 2.254079254079254
+     },
+     "views": {
+      "ok": true,
+      "sum": 30903,
+      "chg": 1.331246228123114
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 2573,
+      "chg": -0.41362807657247036
+     },
+     "views": {
+      "ok": true,
+      "sum": 32453,
+      "chg": -0.4597919267582189
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 128831,
+      "chg": -0.8614543151220425
+     },
+     "likes": {
+      "ok": true,
+      "sum": 5256,
+      "chg": -0.7568017767906718
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 1440,
+      "chg": -0.4301543332014246
+     },
+     "views": {
+      "ok": true,
+      "sum": 220032,
+      "chg": -0.2891990114842274
+     }
+    }
+   }
+  },
+  {
+   "id": "5aff38c9-c6fc-55ac-a40b-125579b540ad",
+   "name": "Dave Portnoy",
+   "score": 833.7020169160704,
+   "rank": 9,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 2877,
+      "chg": 5.509049773755656
+     },
+     "views": {
+      "ok": true,
+      "sum": 188561,
+      "chg": 1.7999673319078167
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 16671,
+      "chg": -0.417729034962104
+     },
+     "views": {
+      "ok": true,
+      "sum": 169921,
+      "chg": -0.5354239860015584
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 18263096,
+      "chg": -0.16796457678945445
+     },
+     "likes": {
+      "ok": true,
+      "sum": 148771,
+      "chg": 0.5347817564709645
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "e56e667f-aaf9-57fb-a415-a8d44f0d514a",
+   "name": "Gary Vaynerchuk",
+   "score": 823.7475601821734,
+   "rank": 10,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 127983,
+      "chg": 0.1894220313937603
+     },
+     "views": {
+      "ok": true,
+      "sum": 2546009,
+      "chg": 0.134019117018244
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 51996,
+      "chg": 0.4737259792528768
+     },
+     "views": {
+      "ok": true,
+      "sum": 501699,
+      "chg": 0.06253441542488754
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 428247,
+      "chg": -0.19825252460956075
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2565,
+      "chg": -0.3525996971226653
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 3428,
+      "chg": 0.27862737784408803
+     },
+     "views": {
+      "ok": true,
+      "sum": 175015,
+      "chg": 0.02917913826865742
+     }
+    }
+   }
+  },
+  {
+   "id": "8e99ee2e-a1bc-587a-8bb1-b333312e8076",
+   "name": "Greg Isenberg",
+   "score": 817.6317501626547,
+   "rank": 11,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 272,
+      "chg": 0.32038834951456313
+     },
+     "views": {
+      "ok": true,
+      "sum": 33835,
+      "chg": 3.912166085946574
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 245,
+      "chg": -0.36363636363636365
+     },
+     "views": {
+      "ok": true,
+      "sum": 4963,
+      "chg": -0.34714548802946593
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 843949,
+      "chg": 1.1948117133048997
+     },
+     "likes": {
+      "ok": true,
+      "sum": 5762,
+      "chg": 0.5687448951810509
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 1740,
+      "chg": -0.6042756424835115
+     },
+     "views": {
+      "ok": true,
+      "sum": 106467,
+      "chg": -0.6360314101402653
+     }
+    }
+   }
+  },
+  {
+   "id": "5e9a5bfe-cb85-58f1-926d-16b71ba7b6c2",
+   "name": "Jake Lucky",
+   "score": 788.3539362394275,
+   "rank": 12,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 3609,
+      "chg": -0.7794414227219948
+     },
+     "views": {
+      "ok": true,
+      "sum": 69102,
+      "chg": -0.8215124253202223
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1253610,
+      "chg": -0.7494212809115748
+     },
+     "likes": {
+      "ok": true,
+      "sum": 12730,
+      "chg": -0.7510511391414882
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 2079,
+      "chg": -0.7309434450627669
+     },
+     "views": {
+      "ok": true,
+      "sum": 115391,
+      "chg": -0.7153475177304964
+     }
+    }
+   }
+  },
+  {
+   "id": "fdc5c7ad-322a-5229-afd8-a5587bd53952",
+   "name": "Andrew Huberman",
+   "score": 777.8789850357841,
+   "rank": 13,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 32050,
+      "chg": 14.132200188857412
+     },
+     "views": {
+      "ok": true,
+      "sum": 758274,
+      "chg": 7.7064861699562535
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 138,
+      "chg": -0.2698412698412698
+     },
+     "views": {
+      "ok": true,
+      "sum": 3524,
+      "chg": 0.2621776504297994
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 175829,
+      "chg": -0.7925098742165826
+     },
+     "likes": {
+      "ok": true,
+      "sum": 994,
+      "chg": -0.5861781848459617
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 6067,
+      "chg": -0.6716280580212167
+     },
+     "views": {
+      "ok": true,
+      "sum": 445042,
+      "chg": -0.49042723357870666
+     }
+    }
+   }
+  },
+  {
+   "id": "d9bb6bf0-5dfa-5a03-b8c0-b804e4c38db0",
+   "name": "DJ Akademiks",
+   "score": 771.4053350683151,
+   "rank": 14,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 90873,
+      "chg": 17.6482659552637
+     },
+     "views": {
+      "ok": true,
+      "sum": 2544943,
+      "chg": 5.372074914244222
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 2,
+      "chg": 1
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 2181872,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 10693,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 65,
+      "chg": -0.4583333333333333
+     },
+     "views": {
+      "ok": true,
+      "sum": 11988,
+      "chg": -0.3101225758186108
+     }
+    }
+   }
+  },
+  {
+   "id": "3c071339-a0ef-54c3-8db4-e590645978f8",
+   "name": "Jake Paul",
+   "score": 768.5100845803514,
+   "rank": 15,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 11211,
+      "chg": 0.6172821696480092
+     },
+     "views": {
+      "ok": true,
+      "sum": 745224,
+      "chg": 0.8033946867876313
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 14265,
+      "chg": -0.8330817565907256
+     },
+     "views": {
+      "ok": true,
+      "sum": 330700,
+      "chg": -0.6442865886255608
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 173244,
+      "chg": -0.8191362084625262
+     },
+     "likes": {
+      "ok": true,
+      "sum": 1977,
+      "chg": -0.620318801613213
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 562,
+      "chg": -0.213986013986014
+     },
+     "views": {
+      "ok": true,
+      "sum": 189274,
+      "chg": -0.07269083978815448
+     }
+    }
+   }
+  },
+  {
+   "id": "edebdfa3-784f-5482-8b27-5675f55c4545",
+   "name": "Kai Cenat",
+   "score": 757.2543916720887,
+   "rank": 16,
+   "stars": 8,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 60941,
+      "chg": -0.7601701685550234
+     },
+     "views": {
+      "ok": true,
+      "sum": 893481,
+      "chg": -0.6778129761014
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 19314,
+      "chg": -0.7432161138070863
+     },
+     "views": {
+      "ok": true,
+      "sum": 226237,
+      "chg": -0.7810435218548059
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 373161,
+      "chg": 1.5743941055943043
+     },
+     "likes": {
+      "ok": true,
+      "sum": 13102,
+      "chg": 0.8730521801286634
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 122,
+      "chg": -0.5906040268456376
+     },
+     "views": {
+      "ok": true,
+      "sum": 47238,
+      "chg": -0.4278412325432105
+     }
+    }
+   }
+  },
+  {
+   "id": "ebb27868-ea50-5d2d-9261-2d21ffcc7b94",
+   "name": "Theo Von",
+   "score": 729.9934938191284,
+   "rank": 17,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 4918,
+      "chg": 0.287434554973822
+     },
+     "views": {
+      "ok": true,
+      "sum": 76152,
+      "chg": 0.23665535328602283
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 16418,
+      "chg": -0.4723106097129817
+     },
+     "views": {
+      "ok": true,
+      "sum": 83479,
+      "chg": -0.802900802289287
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 170053,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 14799,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 13664,
+      "chg": -0.5319906836552952
+     },
+     "views": {
+      "ok": true,
+      "sum": 1085643,
+      "chg": -0.487823070071483
+     }
+    }
+   }
+  },
+  {
+   "id": "7af29611-39c9-5c27-8eb8-da2594aaf3d9",
+   "name": "Michael Saylor",
+   "score": 722.6415094339624,
+   "rank": 18,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 7,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 898,
+      "chg": 897
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1100062,
+      "chg": -0.6290316923969272
+     },
+     "likes": {
+      "ok": true,
+      "sum": 17092,
+      "chg": -0.497027838267318
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "b53942ba-71a6-5169-a79b-6fda7b52674f",
+   "name": "Ludwig",
+   "score": 713.4677944046846,
+   "rank": 19,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 3324,
+      "chg": -0.3080766028309742
+     },
+     "views": {
+      "ok": true,
+      "sum": 81987,
+      "chg": -0.2944927286808364
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 11643,
+      "chg": -0.8003908861801162
+     },
+     "views": {
+      "ok": true,
+      "sum": 141146,
+      "chg": -0.9055727378125839
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 88335,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 3541,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 96368,
+      "chg": -0.6324483483288773
+     },
+     "views": {
+      "ok": true,
+      "sum": 7006571,
+      "chg": -0.4364577912650837
+     }
+    }
+   }
+  },
+  {
+   "id": "bcdc0b7d-877b-52e6-be6a-8a9090e6b2ba",
+   "name": "Jim Cramer",
+   "score": 684.4502277163307,
+   "rank": 20,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 2
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     },
+     "views": {
+      "ok": true,
+      "sum": 43,
+      "chg": 4.375
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 337917,
+      "chg": -0.9438360834096081
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2523,
+      "chg": -0.8897386592081111
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 3,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "023a0d73-5631-58da-84ff-d0f5e65804cf",
+   "name": "MINHxDYNASTY",
+   "score": 648.9915419648668,
+   "rank": 21,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 24,
+      "chg": -0.7948717948717948
+     },
+     "views": {
+      "ok": true,
+      "sum": 1357,
+      "chg": -0.6680528375733855
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 678075,
+      "chg": -0.4602774726586752
+     },
+     "likes": {
+      "ok": true,
+      "sum": 8788,
+      "chg": -0.4235487044932765
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 49,
+      "chg": -0.4948453608247423
+     },
+     "views": {
+      "ok": true,
+      "sum": 1707,
+      "chg": -0.5458898643256185
+     }
+    }
+   }
+  },
+  {
+   "id": "fcfe7273-3f57-5af1-be8e-3c2451af0cc9",
+   "name": "Chamath Palihapitiya",
+   "score": 637.9635653871179,
+   "rank": 22,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 2909542,
+      "chg": 0.10517111577559139
+     },
+     "likes": {
+      "ok": true,
+      "sum": 21314,
+      "chg": 0.24287130444923902
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 11,
+      "chg": -0.6944444444444444
+     },
+     "views": {
+      "ok": true,
+      "sum": 1297,
+      "chg": -0.577386770935158
+     }
+    }
+   }
+  },
+  {
+   "id": "50ddbaa9-f5e4-5fd6-96ee-103198820bb9",
+   "name": "Mark Cuban",
+   "score": 631.3597918022123,
+   "rank": 23,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 31,
+      "chg": -0.46551724137931033
+     },
+     "views": {
+      "ok": true,
+      "sum": 265,
+      "chg": 0.325
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1302671,
+      "chg": -0.6899215967619925
+     },
+     "likes": {
+      "ok": true,
+      "sum": 7194,
+      "chg": -0.35842325871756
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 1,
+      "chg": -0.6666666666666666
+     }
+    }
+   }
+  },
+  {
+   "id": "d6a7169f-2d9e-50a3-99ba-617d6cc148a4",
+   "name": "AlexFinn",
+   "score": 622.5764476252441,
+   "rank": 24,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 337834,
+      "chg": -0.6239017656357847
+     },
+     "likes": {
+      "ok": true,
+      "sum": 4888,
+      "chg": -0.487308579819593
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 533,
+      "chg": -0.785513078470825
+     },
+     "views": {
+      "ok": true,
+      "sum": 58780,
+      "chg": -0.7069834449135856
+     }
+    }
+   }
+  },
+  {
+   "id": "0682efbd-2cc0-541d-903f-0fb117295a93",
+   "name": "David Senra",
+   "score": 621.6655823031882,
+   "rank": 25,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 1847,
+      "chg": -0.23677685950413224
+     },
+     "views": {
+      "ok": true,
+      "sum": 74619,
+      "chg": -0.1530000681059729
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 229871,
+      "chg": -0.6945045072582606
+     },
+     "likes": {
+      "ok": true,
+      "sum": 4288,
+      "chg": -0.28888888888888886
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 1021,
+      "chg": -0.6413768879522305
+     },
+     "views": {
+      "ok": true,
+      "sum": 76598,
+      "chg": -0.6151859815525591
+     }
+    }
+   }
+  },
+  {
+   "id": "25620b9a-0958-5b1e-855d-ab5cf12eb93e",
+   "name": "Logan Paul",
+   "score": 612.5569290826287,
+   "rank": 26,
+   "stars": 7,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 1293,
+      "chg": -0.6512004316158618
+     },
+     "views": {
+      "ok": true,
+      "sum": 116383,
+      "chg": -0.3455820334904016
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 4398,
+      "chg": -0.9672426634887532
+     },
+     "views": {
+      "ok": true,
+      "sum": 513263,
+      "chg": -0.2537905607078524
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 64227,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 183,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 93,
+      "chg": -0.8327338129496403
+     },
+     "views": {
+      "ok": true,
+      "sum": 30380,
+      "chg": -0.4523461864330395
+     }
+    }
+   }
+  },
+  {
+   "id": "caa50781-199f-53f7-a8cb-81d2e40970d3",
+   "name": "Valkyrae",
+   "score": 610.2147039687706,
+   "rank": 27,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 85,
+      "chg": -0.8983253588516746
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 361,
+      "chg": 0.15335463258785942
+     },
+     "views": {
+      "ok": true,
+      "sum": 8395,
+      "chg": -0.1277922077922078
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 2628,
+      "chg": -0.6033806217929369
+     },
+     "views": {
+      "ok": true,
+      "sum": 210697,
+      "chg": -0.49523376016674053
+     }
+    }
+   }
+  },
+  {
+   "id": "277bbb1f-fb22-53f9-ba24-9e9d04933990",
+   "name": "Garry Tan",
+   "score": 607.3194534808069,
+   "rank": 28,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 69716,
+      "chg": -0.9838624217987395
+     },
+     "likes": {
+      "ok": true,
+      "sum": 1023,
+      "chg": -0.9547124706715658
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     },
+     "views": {
+      "ok": true,
+      "sum": 61,
+      "chg": -0.46956521739130436
+     }
+    }
+   }
+  },
+  {
+   "id": "6a2f6385-3e29-5994-817e-d29b703cdf3a",
+   "name": "Mark Rober",
+   "score": 599.6746909564088,
+   "rank": 29,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 21100,
+      "chg": 1.6530868854520306
+     },
+     "views": {
+      "ok": true,
+      "sum": 345349,
+      "chg": 1.1042725356146188
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 48427,
+      "chg": -0.07698318911294934
+     },
+     "views": {
+      "ok": true,
+      "sum": 313395,
+      "chg": -0.7046708733362734
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 78736,
+      "chg": -0.6860943997257074
+     },
+     "views": {
+      "ok": true,
+      "sum": 54296444,
+      "chg": 0.05979809543566205
+     }
+    }
+   }
+  },
+  {
+   "id": "8ff2ee17-bcce-57fe-abe9-c01f26653eff",
+   "name": "Clemente",
+   "score": 584.2550422901758,
+   "rank": 30,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 4,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 1
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 12088,
+      "chg": 1.1099668353988479
+     },
+     "views": {
+      "ok": true,
+      "sum": 306160,
+      "chg": 0.3161435652289796
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 1,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 5,
+      "chg": 4
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 18843,
+      "chg": -0.8593218061279341
+     },
+     "likes": {
+      "ok": true,
+      "sum": 168,
+      "chg": -0.8882235528942116
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 34,
+      "chg": -0.32
+     },
+     "views": {
+      "ok": true,
+      "sum": 1601,
+      "chg": -0.3210347752332485
+     }
+    }
+   }
+  },
+  {
+   "id": "cceac8e6-5b48-50b6-9b73-6bc75890b25d",
+   "name": "Threadguy",
+   "score": 565.2569941444374,
+   "rank": 31,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 14,
+      "chg": -0.5483870967741935
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 394953,
+      "chg": -0.5383064233310422
+     },
+     "likes": {
+      "ok": true,
+      "sum": 4647,
+      "chg": -0.4656163753449862
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 235,
+      "chg": -0.6763085399449036
+     },
+     "views": {
+      "ok": true,
+      "sum": 19429,
+      "chg": -0.5907875060553086
+     }
+    }
+   }
+  },
+  {
+   "id": "bce70ac1-7c16-55e2-a249-b0619ac9a0fe",
+   "name": "David Sacks",
+   "score": 542.0949902407289,
+   "rank": 32,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1130099,
+      "chg": 2.2455177008813823
+     },
+     "likes": {
+      "ok": true,
+      "sum": 33251,
+      "chg": 2.8298779083160563
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "bf7f370c-fada-5c53-84f9-43d5cbd2a5b0",
+   "name": "Ansem",
+   "score": 530.9043591411843,
+   "rank": 33,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 568991,
+      "chg": -0.7812427071739302
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2908,
+      "chg": -0.7737493192250836
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "1dfe081d-34c2-5933-99c9-9485383aa144",
+   "name": "PlaqueBoyMax",
+   "score": 529.3428757319455,
+   "rank": 34,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 333,
+      "chg": -0.2219626168224299
+     },
+     "views": {
+      "ok": true,
+      "sum": 4554,
+      "chg": -0.22603670972127804
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 8311,
+      "chg": -0.541107614157142
+     },
+     "views": {
+      "ok": true,
+      "sum": 892628,
+      "chg": -0.3826817439004908
+     }
+    }
+   }
+  },
+  {
+   "id": "68c66496-69f2-57fe-a03b-7b1ab64665b1",
+   "name": "rasmr",
+   "score": 520.7872478854913,
+   "rank": 35,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 280085,
+      "chg": -0.7947729888910626
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2057,
+      "chg": -0.6814310051107325
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 30,
+      "chg": -0.375
+     },
+     "views": {
+      "ok": true,
+      "sum": 1954,
+      "chg": -0.5105210420841684
+     }
+    }
+   }
+  },
+  {
+   "id": "cc7e26d1-1db4-519f-ad4e-71aff733f746",
+   "name": "DogeDesigner",
+   "score": 519.1932335718934,
+   "rank": 36,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 10469772,
+      "chg": 0.7521924220295048
+     },
+     "likes": {
+      "ok": true,
+      "sum": 98172,
+      "chg": -0.19488912216244586
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "b24e1ce7-6378-5abe-83a6-eda0930d5d23",
+   "name": "Bill Ackman",
+   "score": 498.69876382563444,
+   "rank": 37,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 6546576,
+      "chg": -0.3892400392658166
+     },
+     "likes": {
+      "ok": true,
+      "sum": 80606,
+      "chg": -0.21488681965169285
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "ffff0019-d18f-575d-96f5-9d5883d9d09f",
+   "name": "Murray Hill Guy",
+   "score": 491.8672739102148,
+   "rank": 38,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 3143074,
+      "chg": -0.811030758153443
+     },
+     "likes": {
+      "ok": true,
+      "sum": 22396,
+      "chg": -0.7586715946682758
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "09a9e9d9-89ea-5b31-957c-ddb28f825466",
+   "name": "Beff Jezos",
+   "score": 485.0357839947951,
+   "rank": 39,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 3299500,
+      "chg": 0.46799007488328825
+     },
+     "likes": {
+      "ok": true,
+      "sum": 112244,
+      "chg": 1.11529691121874
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "90340c16-e403-5eff-a384-cce0c637b5c6",
+   "name": "Kai Trump",
+   "score": 465.191932335719,
+   "rank": 40,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 315,
+      "chg": 2.9375
+     },
+     "views": {
+      "ok": true,
+      "sum": 26851,
+      "chg": 3.1610103827677047
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 6272,
+      "chg": -0.5095785440613027
+     },
+     "views": {
+      "ok": true,
+      "sum": 129611,
+      "chg": -0.5505189747431136
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 605,
+      "chg": -0.5603197674418605
+     },
+     "views": {
+      "ok": true,
+      "sum": 51419,
+      "chg": -0.4487612431522636
+     }
+    }
+   }
+  },
+  {
+   "id": "84f5d0b9-8ca5-5490-a7e9-525e7cb248c4",
+   "name": "Paul Graham",
+   "score": 457.7098243331165,
+   "rank": 41,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 630426,
+      "chg": -0.6118797812727405
+     },
+     "likes": {
+      "ok": true,
+      "sum": 11038,
+      "chg": -0.1382621594191584
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "26092401-8724-5c9d-8378-ad8a24fb6293",
+   "name": "Lex Fridman",
+   "score": 451.6590761223163,
+   "rank": 42,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 8,
+      "chg": -0.8787878787878788
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 110,
+      "chg": 0.3253012048192771
+     },
+     "views": {
+      "ok": true,
+      "sum": 755,
+      "chg": -0.4956579826319305
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 981,
+      "chg": -0.470873786407767
+     },
+     "views": {
+      "ok": true,
+      "sum": 213044,
+      "chg": -0.41347355669961183
+     }
+    }
+   }
+  },
+  {
+   "id": "93eb99be-12bf-5288-b9c0-5793587ac12b",
+   "name": "Sir Doge of the Coin",
+   "score": 444.0468445022773,
+   "rank": 43,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 722868,
+      "chg": -0.7167036625971143
+     },
+     "likes": {
+      "ok": true,
+      "sum": 8273,
+      "chg": -0.7126233152702515
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "40fb0ea1-1e57-5a12-bf4c-a09f53a6d385",
+   "name": "Jason",
+   "score": 430.383864671438,
+   "rank": 44,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1721485,
+      "chg": -0.29761366089071445
+     },
+     "likes": {
+      "ok": true,
+      "sum": 15272,
+      "chg": -0.06301000061353457
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "587f5f3a-b821-51f7-98f8-22bb721bcca1",
+   "name": "Vitalik Buterin",
+   "score": 409.88939492517903,
+   "rank": 45,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 231970,
+      "chg": -0.8740826385270106
+     },
+     "likes": {
+      "ok": true,
+      "sum": 3036,
+      "chg": -0.8142778491466324
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "0728df0d-f799-504b-aa99-b02968e153cd",
+   "name": "greg",
+   "score": 375.7319453480808,
+   "rank": 46,
+   "stars": 6,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 526149,
+      "chg": -0.7717454962869258
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6659,
+      "chg": -0.8260858209929745
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "342a4a5b-d8a8-5245-a146-7d41267b2b7b",
+   "name": "Tarek Mansour",
+   "score": 371.6655823031881,
+   "rank": 47,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 3,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.75
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 68647,
+      "chg": -0.6448735922360233
+     },
+     "likes": {
+      "ok": true,
+      "sum": 1067,
+      "chg": -0.7098177862387817
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 1,
+      "chg": 0
+     },
+     "views": {
+      "ok": true,
+      "sum": 1,
+      "chg": -0.5
+     }
+    }
+   }
+  },
+  {
+   "id": "5585b9d2-6413-541d-8833-4f0ecfe625da",
+   "name": "Brian Armstrong",
+   "score": 368.9004554326611,
+   "rank": 48,
+   "stars": 4,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 359032,
+      "chg": -0.7006130631141472
+     },
+     "likes": {
+      "ok": true,
+      "sum": 4749,
+      "chg": -0.6014936645128808
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "cef94554-c546-580a-b1ce-41a693dd362c",
+   "name": "Jynxzi",
+   "score": 368.77033181522455,
+   "rank": 49,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 5001,
+      "chg": -0.44129147581275835
+     },
+     "views": {
+      "ok": true,
+      "sum": 409269,
+      "chg": 0.13845850000278168
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 69749,
+      "chg": -0.3073309764042266
+     },
+     "views": {
+      "ok": true,
+      "sum": 6382400,
+      "chg": -0.25731709757883325
+     }
+    }
+   }
+  },
+  {
+   "id": "8db9fff2-8944-5571-8da8-343023d5cf27",
+   "name": "Jack Butcher",
+   "score": 361.87378009108664,
+   "rank": 50,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 4,
+      "chg": 0.3333333333333333
+     },
+     "views": {
+      "ok": true,
+      "sum": 62,
+      "chg": 1.9523809523809523
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 129874,
+      "chg": -0.6120535407574685
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2050,
+      "chg": -0.7741046831955923
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "4df4b66d-8ac3-5de3-9de2-559e33211984",
+   "name": "Palmer Luckey",
+   "score": 355.2374756018218,
+   "rank": 51,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 461697,
+      "chg": -0.5961885620126156
+     },
+     "likes": {
+      "ok": true,
+      "sum": 11553,
+      "chg": -0.7914018489094323
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "a6045306-6ab8-525d-a476-c9c4119f5658",
+   "name": "Toly",
+   "score": 348.4059856864022,
+   "rank": 52,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 1245807,
+      "chg": -0.059783913021821525
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6647,
+      "chg": 0.43843323955853714
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "48e3454b-3eeb-517a-99cd-a68f6755215d",
+   "name": "ChooseRich",
+   "score": 340.14313597918033,
+   "rank": 53,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 3,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 78,
+      "chg": 18.5
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 36165,
+      "chg": -0.8073193602352766
+     },
+     "likes": {
+      "ok": true,
+      "sum": 165,
+      "chg": -0.9079754601226994
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "fbd10f4e-634e-53c1-8dba-5c50f8636286",
+   "name": "Tim Dillon",
+   "score": 336.30448926480165,
+   "rank": 54,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 1104,
+      "chg": -0.8384311429825845
+     },
+     "views": {
+      "ok": true,
+      "sum": 26111,
+      "chg": -0.8203664082225143
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 40423,
+      "chg": -0.5517122831921217
+     },
+     "likes": {
+      "ok": true,
+      "sum": 666,
+      "chg": -0.34833659491193736
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "3684bdca-10f0-58fc-9382-e6d8b583876e",
+   "name": "Roon",
+   "score": 334.74300585556284,
+   "rank": 55,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 399819,
+      "chg": -0.6813703769819766
+     },
+     "likes": {
+      "ok": true,
+      "sum": 8982,
+      "chg": -0.5763407386444036
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "68e921a1-d7d5-5972-bd91-0ac4976d57f0",
+   "name": "Martin Shkreli",
+   "score": 323.4222511385817,
+   "rank": 56,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 1,
+      "chg": -0.5
+     },
+     "views": {
+      "ok": true,
+      "sum": 174,
+      "chg": -0.652
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 269919,
+      "chg": -0.7565248374090077
+     },
+     "likes": {
+      "ok": true,
+      "sum": 1530,
+      "chg": -0.8434942716857611
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "6521f8d8-0d44-55cc-a6cf-c48b0d66c8aa",
+   "name": "Mert Mumtaz",
+   "score": 321.0800260247235,
+   "rank": 57,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 342664,
+      "chg": -0.468325009038028
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6466,
+      "chg": -0.19316196655852258
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "79c190af-06a7-5afa-a7b6-094bfcd0f80b",
+   "name": "Vlad Tenev",
+   "score": 307.41704619388423,
+   "rank": 58,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 539228,
+      "chg": -0.13002203872749743
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6272,
+      "chg": 0.2479108635097493
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "4b981eac-57ce-58c4-b4ab-823ef777c37c",
+   "name": "Flood",
+   "score": 300.5855562784646,
+   "rank": 59,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 207617,
+      "chg": -0.7882517924711114
+     },
+     "likes": {
+      "ok": true,
+      "sum": 6101,
+      "chg": -0.4909470171047142
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "4dd941d9-6394-54dc-a5e6-000ced3e7e62",
+   "name": "Haseeb Qureshi",
+   "score": 285.8815875081328,
+   "rank": 60,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     }
+    }
+   }
+  },
+  {
+   "id": "a86b292c-9a9c-5efc-b039-f4307b110415",
+   "name": "David Holz",
+   "score": 280.0910865322057,
+   "rank": 61,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "eea1575a-3baa-5ac2-9753-d72a539ab1d6",
+   "name": "Coffeezilla",
+   "score": 276.5777488614184,
+   "rank": 62,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     },
+     "views": {
+      "ok": true,
+      "sum": 9,
+      "chg": -0.8301886792452831
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 1061,
+      "chg": -0.43443496801705755
+     },
+     "views": {
+      "ok": true,
+      "sum": 191709,
+      "chg": -0.2608695652173913
+     }
+    }
+   }
+  },
+  {
+   "id": "48148786-dcea-561a-a82d-4c7f2f8dc6c4",
+   "name": "John Coogan",
+   "score": 251.4638906961614,
+   "rank": 63,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 9518,
+      "chg": -0.58140557656786
+     },
+     "likes": {
+      "ok": true,
+      "sum": 185,
+      "chg": -0.49175824175824173
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 21,
+      "chg": 0.16666666666666666
+     },
+     "views": {
+      "ok": true,
+      "sum": 5326,
+      "chg": -0.07630939993062782
+     }
+    }
+   }
+  },
+  {
+   "id": "2baa7312-65a7-54aa-8880-ae17f4709a1c",
+   "name": "Aaron Levie",
+   "score": 245.9336369551074,
+   "rank": 64,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 226178,
+      "chg": -0.18434746859865053
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2163,
+      "chg": 0.17045454545454544
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "aacb69c8-becb-5d57-867a-0b4bb701c937",
+   "name": "Andrej Karpathy",
+   "score": 244.86011711125576,
+   "rank": 65,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 751,
+      "chg": -0.1377726750861079
+     },
+     "views": {
+      "ok": true,
+      "sum": 104299,
+      "chg": -0.24528752433120835
+     }
+    }
+   }
+  },
+  {
+   "id": "460bdc38-0c7c-5e0f-8d19-20aca203c013",
+   "name": "Naval",
+   "score": 240.20819778789854,
+   "rank": 66,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 2,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.5
+   },
+   "placements": {
+    "top20": 1
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 12,
+      "chg": 2
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": -1
+     },
+     "views": {
+      "ok": true,
+      "sum": 13,
+      "chg": -0.38095238095238093
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "e8972afb-64c7-5e82-884a-17cf70e265bb",
+   "name": "Mike Solana",
+   "score": 225.43916720884843,
+   "rank": 67,
+   "stars": 3,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 635717,
+      "chg": -0.038514357620140896
+     },
+     "likes": {
+      "ok": true,
+      "sum": 4896,
+      "chg": -0.5001021033285685
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "36b225ea-f6fa-5426-bd03-8502b20aab40",
+   "name": "xQc",
+   "score": 219.90891346779446,
+   "rank": 68,
+   "stars": 5,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 20726,
+      "chg": -0.7587419099501793
+     },
+     "views": {
+      "ok": true,
+      "sum": 2279941,
+      "chg": -0.6277963340255195
+     }
+    }
+   }
+  },
+  {
+   "id": "3743c6dd-f7da-5daa-aec0-6ad5b37fd125",
+   "name": "Andy",
+   "score": 198.11320754716988,
+   "rank": 69,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 204978,
+      "chg": -0.42067152789554013
+     },
+     "likes": {
+      "ok": true,
+      "sum": 2123,
+      "chg": -0.5672645739910314
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "9fbbb2b0-c103-5631-be1b-89e3601b0eb2",
+   "name": "Nikita Bier",
+   "score": 150.2927781392323,
+   "rank": 70,
+   "stars": 2,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 122131,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 1840,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "fabceff4-29ef-552e-838b-8faedb26415f",
+   "name": "Brian Chesky",
+   "score": 142.09499024072872,
+   "rank": 71,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 1,
+      "chg": -0.96
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "e6bfeabf-85b7-59da-8235-19583d860cb6",
+   "name": "Taiki Maeda",
+   "score": 125.17891997397531,
+   "rank": 72,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 2,
+      "chg": -0.5
+     },
+     "views": {
+      "ok": true,
+      "sum": 128,
+      "chg": 1.0317460317460319
+     }
+    }
+   }
+  },
+  {
+   "id": "d15b9ca5-cdb4-50f4-bb6f-e99749d7c7b9",
+   "name": "Chris Dixon",
+   "score": 122.9668184775537,
+   "rank": 73,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 59769,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 393,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "cac731d7-dc8b-5964-9a61-75287b134e27",
+   "name": "Dylan Field",
+   "score": 102.47234873129476,
+   "rank": 74,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 1,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0.25
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": true,
+      "sum": 19691,
+      "chg": null
+     },
+     "likes": {
+      "ok": true,
+      "sum": 153,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "2c8b06ca-002a-534c-94f5-f027634f671e",
+   "name": "Balaji",
+   "score": 0,
+   "rank": 75,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 0,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "40ab08c3-1346-554c-8ac0-679a41ae3276",
+   "name": "Marc Andreessen",
+   "score": 0,
+   "rank": 75,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 0,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "b3c90095-e843-5999-96ba-a2bd00619bf8",
+   "name": "Jordi Hays",
+   "score": 0,
+   "rank": 75,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 0,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": "2026-12-21T00:00:00Z",
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     },
+     "views": {
+      "ok": true,
+      "sum": 0,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "ca216ca8-478a-528f-9b45-8525eaf2ef7b",
+   "name": "Cobie",
+   "score": 0,
+   "rank": 75,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 0,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": null,
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  },
+  {
+   "id": "f067ce8b-6440-5b6d-8533-a22fbfd37c17",
+   "name": "Shayne Coplan",
+   "score": 0,
+   "rank": 75,
+   "stars": 1,
+   "scoreAsOf": "2026-12-21T00:00:00Z",
+   "coverage": {
+    "coveredPlatformCount": 0,
+    "eligiblePlatformCount": 4,
+    "coverageScore": 0
+   },
+   "placements": {
+    "top20": 0
+   },
+   "metricsAsOf": null,
+   "windowSize": "3d",
+   "platforms": {
+    "instagram": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "tiktok": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "x": {
+     "impressions": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "likes": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    },
+    "youtube": {
+     "engagements": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     },
+     "views": {
+      "ok": false,
+      "sum": null,
+      "chg": null
+     }
+    }
+   }
+  }
+ ]
+}
