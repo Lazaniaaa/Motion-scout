@@ -56,7 +56,6 @@
   function fPct(p) { return p === 0 ? '0%' : p < 10 ? p.toFixed(2).replace(/0$/, '') + '%' : p.toFixed(1) + '%'; }
   function sum(a) { return a.reduce(function (x, y) { return x + y; }, 0); }
   function plural(k, one, many) { return k === 1 ? one : (many || one + 's'); }
-  function dayLabel(date) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }); }
   function shortDay(date) { return new Date(date + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
   function when(iso) { return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' your time'; }
 
@@ -181,25 +180,30 @@
       '<div class="lk-rbars">' + bars + '</div></div>';
   }
 
+  // every day since launch as one stacked bar, dates under the bars; the numbers show on hover or tap (the Onchain tab's chart)
   function chart(days) {
-    var max = Math.max.apply(null, days.map(function (d) { return d.packs; }).concat([1]));
-    var cols = days.map(function (d, i) {
-      var prev = i ? days[i - 1].packs : null, diff = prev == null ? null : d.packs - prev;
-      var seg = function (v, cls, label) { return v ? '<i class="' + cls + '" style="height:' + (v / max * 100).toFixed(2) + '%" title="' + esc(label + ': ' + v) + '"></i>' : ''; };
-      var promo = d.promo || 0;
-      var tip = dayLabel(d.date) + ': ' + d.packs + ' packs (' + d.paid + ' paid, ' + usd(d.usd) + (promo ? ', ' + promo + ' of them discounted' : '') + '; ' + d.free + ' free; ' + d.exchange + ' trade-ins)';
-      return '<div class="pk-col' + (d.today ? ' pk-today' : '') + '" title="' + esc(tip) + '">' +
-        '<span class="sr-only">' + esc(tip + (diff == null ? '' : diff > 0 ? ', ' + diff + ' more than the day before' : diff < 0 ? ', ' + -diff + ' fewer than the day before' : ', the same as the day before')) + '</span>' +
-        '<span class="pk-n" aria-hidden="true">' + n(d.packs) + '</span>' +
-        (diff == null ? '<span class="pk-d" aria-hidden="true">&nbsp;</span>' : '<span aria-hidden="true" class="pk-d ' + (diff > 0 ? 'up' : diff < 0 ? 'down' : '') + '">' + (diff > 0 ? '▲' : diff < 0 ? '▼' : '=') + (diff ? Math.abs(diff) : '') + '</span>') +
-        '<span class="pk-bar" aria-hidden="true">' + seg(d.exchange, 'pk-ex', 'Trade-ins') + seg(d.free, 'pk-free', 'Free') + seg(promo, 'pk-promo', 'Discounted') + seg(d.paid - promo, 'pk-paid', 'Paid $100') + '</span>' +
-        '<span class="pk-day" aria-hidden="true">' + esc(shortDay(d.date)) + (d.today ? '<small>so far</small>' : d.first ? '<small>from 16:00</small>' : '') + '</span>' +
-      '</div>';
-    }).join('');
+    var C = MS.onchain;
+    if (!C || !C.bars) return '';
+    var series = [
+      { label: 'Paid $100', color: '#7AFDFD', get: function (d) { return d.paid - (d.promo || 0); } },
+      { label: 'Discounted', color: '#7AB8FF', get: function (d) { return d.promo; } },
+      { label: 'Free promo', color: '#C9A3FF', get: function (d) { return d.free; } },
+      { label: 'Trade-ins', color: '#FFC94D', get: function (d) { return d.exchange; } }
+    ];
+    var before = {};
+    days.forEach(function (d, i) { if (i) before[d.date] = days[i - 1].packs; });
     return '<div class="pk-perday">' +
-      '<div class="lk-bar"><div><h4 class="pk-sub">Packs per day</h4><p class="muted">▲▼ is the change from the day before.</p></div>' +
-        '<div class="pk-legend"><span><i class="pk-paid"></i>Paid $100</span><span><i class="pk-promo"></i>Discounted</span><span><i class="pk-free"></i>Free promo</span><span><i class="pk-ex"></i>Trade-ins</span></div></div>' +
-      '<div class="pk-chart">' + cols + '</div></div>';
+      '<div class="lk-bar"><div><h4 class="pk-sub">Packs per day</h4><p class="muted">Hover or tap a day for its numbers.</p></div>' + C.legend(series) + '</div>' +
+      C.bars(days, series, {
+        label: 'Starter Packs opened per day since launch', left: 40, side: true,
+        tip: function (d) {
+          var diff = before[d.date] == null ? null : d.packs - before[d.date];
+          return C.tipHead(d) + '<b>' + n(d.packs) + ' ' + plural(d.packs, 'pack') + '</b>' +
+            (diff == null ? '' : '<span>' + (diff > 0 ? '<span class="pos">▲' + n(diff) + '</span> vs the day before' : diff < 0 ? '<span class="neg">▼' + n(-diff) + '</span> vs the day before' : 'same as the day before') + '</span>') +
+            series.map(function (s) { var v = s.get(d) || 0; return v ? '<span><i class="pk-dot" style="background:' + s.color + '"></i>' + s.label + ': ' + n(v) + '</span>' : ''; }).join('') +
+            (d.usd ? '<span>' + usd(d.usd) + ' spent</span>' : '') + (d.first ? '<span>launch day, from 16:00 UTC</span>' : '');
+        }
+      }) + '</div>';
   }
 
   function oddsTable(title, intro, rows, total, wide) {
@@ -624,12 +628,10 @@
         : '<div class="empty">Loading packs from the blockchain…</div>';
       return;
     }
-    var days = allDays(), st = streak(days), ch = box.querySelector('.pk-chart'), fromEnd = ch ? ch.scrollWidth - ch.scrollLeft : null;
+    var days = allDays(), st = streak(days);
     box.innerHTML = head(days, st) + (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
       latestBlock() + openersBlock() + '<div id="pk-value">' + valueBlock() + '</div>' + kindsBlock() + rarityBlock() + starsBlock() + creatorsBlock() + foot();
     watchValues();
-    ch = box.querySelector('.pk-chart'); // when the days don't fit, start at today; a redraw keeps the place
-    ch.scrollLeft = fromEnd == null ? ch.scrollWidth : ch.scrollWidth - fromEnd;
   }
 
   /* ---------- "a pack was just opened" popup ---------- */

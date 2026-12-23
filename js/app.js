@@ -1127,6 +1127,11 @@
     var px = p[0] * k, py = p[1] * k, tw = tip.offsetWidth, th = tip.offsetHeight;
     var left = Math.min(Math.max(px - tw / 2, 4), box.width - tw - 4);
     var top = py - th - 14 < 0 ? py + 16 : py - th - 14;
+    if (svg.classList.contains('ch-side')) { // a tall tooltip goes beside its bar, so the bar stays in sight
+      var gap = (band ? band.getAttribute('width') / 2 * k : 0) + 8;
+      left = px + gap + tw + 4 <= box.width ? px + gap : Math.max(4, px - gap - tw);
+      top = Math.max(4, Math.min(py, box.height - th - 4));
+    }
     tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
   }
   // the same by keyboard: the newest point first, arrows, Home and End move, Escape hides; the value is read out

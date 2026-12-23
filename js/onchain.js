@@ -61,7 +61,8 @@
     var every = Math.max(1, Math.ceil(days.length / (small ? 4 : nar ? 5 : 8)));
     var labels = days.map(function (d, i) {
       if ((days.length - 1 - i) % every) return '';
-      return '<text class="ch-ax" x="' + X(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(day(d.date)) + '</text>';
+      var edge = X(i) + (nar || small ? 32 : 20) > W; // the last date would be cut off at the right edge
+      return '<text class="ch-ax" x="' + (edge ? W - 2 : X(i).toFixed(1)) + '" y="' + (H - 8) + '" text-anchor="' + (edge ? 'end' : 'middle') + '">' + esc(day(d.date)) + '</text>';
     }).join('');
     return { W: W, H: H, L: L, R: R, T: T, B: B, Y: Y, X: X, bw: bw, lo: lo, hi: hi, axes: grid + labels };
   }
@@ -86,7 +87,7 @@
       var top = sum(vals[i].filter(function (x) { return x > 0; }));
       return [+f.X(i).toFixed(1), +f.Y(top).toFixed(1), opts.tip(d)];
     });
-    return MS.chartWrap(tips, f.W, '<svg class="daily-chart oc-chart" viewBox="0 0 ' + f.W + ' ' + f.H + '" role="img" aria-label="' + esc(opts.label) + '">' + f.axes + shapes +
+    return MS.chartWrap(tips, f.W, '<svg class="daily-chart oc-chart' + (opts.side ? ' ch-side' : '') + '" viewBox="0 0 ' + f.W + ' ' + f.H + '" role="img" aria-label="' + esc(opts.label) + '">' + f.axes + shapes +
       '<rect class="ch-band" x="-100" y="' + f.T + '" width="' + f.bw.toFixed(1) + '" height="' + (f.H - f.T - f.B) + '"/></svg>');
   }
   // lines per day; a missing value (null) leaves a gap
@@ -597,5 +598,5 @@
   var wasNarrow = narrow();
   window.addEventListener('resize', function () { if (narrow() !== wasNarrow) { wasNarrow = narrow(); if (data && document.body.getAttribute('data-tab') === 'onchain') render(); } });
 
-  MS.onchain = { pnl: function () { openPnl(); }, show: function () { render(); load(); }, lines: lines, legend: legend, tipHead: tipHead }; // the chart helpers: Insights' pack value chart too
+  MS.onchain = { pnl: function () { openPnl(); }, show: function () { render(); load(); }, lines: lines, bars: bars, legend: legend, tipHead: tipHead }; // the chart helpers: Insights' pack charts too
 })();
