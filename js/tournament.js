@@ -244,9 +244,29 @@
     return '<div class="card-cut lk-table">' + head('Creators', 'Points from posts made during the tournament only, so everyone started at zero. The top creator always has 1,000.' + (split ? ' The bar shows which network the points come from.' : '')) + (running() && split ? thinNote(list) : '') + raceChart(list) +
       bestDeck(list) +
       '<div class="cs" data-cs="tour"><input type="text" class="cs-input" id="tb-cfind" placeholder="Find a creator: name or @handle" aria-label="Find a creator by name or X handle" autocomplete="off" spellcheck="false" maxlength="40" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="tb-cfind-list" value="' + esc(cfind) + '"><ul class="cs-list" id="tb-cfind-list" role="listbox" aria-label="Matching creators" hidden></ul></div>' +
-      (pre && pre.stars ? '<p class="muted tb-since"><b>Stars before lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') +
+      (pre && pre.stars ? '<p class="muted tb-since"><b>Stars before lock</b>: each creator’s stars on ' + esc(when(pre.starsAt)) + ', before lineups locked, so the stars decks were built with. A small “now” under them shows their stars today, if they have changed since.</p>' : '') + postedNote(list) +
       '<div class="tb-row tb-th' + (earlier().length ? ' tb-has-past' : '') + '"><span>#</span><span>Creator</span><span>Points</span><span title="' + esc(pre && pre.stars ? 'Stars on ' + when(pre.starsAt) + ', before lineups locked; “now” when they have changed since' : 'Stars now') + '">' + (pre && pre.stars ? 'Stars before lock' : 'Stars') + '</span><span title="Rank on Motion’s global leaderboard (last 7 days)">Global</span><span title="Share of lineups with this creator">Picked by</span>' + (earlier().length ? '<span title="Places in earlier tournaments, newest first">Past places</span>' : '') + '</div>' +
       '<div id="tb-crows">' + creatorRows(list, best, total, prev, was) + '</div></div>';
+  }
+  // what each creator posted during the tournament, under their name: our own daily count on X and YouTube (js/app.js)
+  function posted(c) {
+    var t = data.tournament, p = t && MS.postsBetween ? MS.postsBetween(c.id, t.startsAt, t.endsAt) : null;
+    if (!p) return null;
+    ['x', 'yt'].forEach(function (k) { if (p[k] && !p[k].all) p[k] = null; }); // its first days are older than what we keep
+    return p.x || p.yt ? p : null;
+  }
+  function postedLine(c) {
+    var p = posted(c);
+    if (!p) return '';
+    var one = function (s, name, what) { return s ? '<span' + (s.posts ? '' : ' class="tb-none"') + ' title="' + esc(n(s.posts) + ' ' + what + (s.posts === 1 ? '' : 's') + ' in ' + s.days + ' day' + (s.days === 1 ? '' : 's') + ', ' + n(s.views) + ' views') + '">' + name + ' ' + n(s.posts) + '</span>' : ''; };
+    return '<small class="tb-posted">Posted: ' + [one(p.x, 'X', 'post'), one(p.yt, 'YouTube', 'video')].filter(Boolean).join(' · ') + '</small>';
+  }
+  function postedNote(list) {
+    var to = '', yt = false;
+    list.forEach(function (c) { var p = posted(c); if (!p) return; ['x', 'yt'].forEach(function (k) { if (p[k] && p[k].to > to) to = p[k].to; }); if (p.yt) yt = true; });
+    if (!to) return '';
+    return '<p class="muted tb-since"><b>Posted</b>: posts on X' + (yt ? ' and videos on YouTube' : '') + ' on the tournament’s days (UTC), up to ' + esc(new Date(to + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })) +
+      '. It’s our own count, made once a day, not Motion’s, and Instagram and TikTok aren’t in it.</p>';
   }
   function pastCell(c, gone) { // the last 3, the rest on the creator's page
     if (!gone.length) return '';
@@ -265,7 +285,7 @@
     return list.map(function (c) {
         var g = MS.creatorById ? MS.creatorById(c.id) : null;
         return '<button type="button" class="tb-row' + (gone.length ? ' tb-has-past' : '') + '" data-tb-id="' + esc(c.id) + '"><span class="lk-tplace' + (c.rank <= 3 ? ' tb-top' : '') + '">' + c.rank + (prev ? move(was[c.id.slice(0, 8)], c.rank) : '') + '</span>' +
-          '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b></span></span>' +
+          '<span class="lk-c-name">' + face(c.id, 32) + '<span><b>' + esc(nameOf(c)) + '</b>' + postedLine(c) + '</span></span>' +
           '<span class="tb-pts"><b>' + pts(c.score) + '</b>' + netBar(c, best) + '</span>' +
           '<span class="tb-c tb-stars" data-l="Stars">' + starsCell(c, g) + '</span>' +
           '<span class="tb-c" data-l="Global">' + (g ? '#' + g.position : '—') + '</span>' +

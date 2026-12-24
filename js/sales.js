@@ -13,7 +13,7 @@
   var RAR_COLOR = { common: '#93A6C4', rare: '#7AB8FF', epic: '#C9A3FF', legendary: '#FFC857' };
 
   var data = null, error = null, loading = false, loadedAt = 0;
-  var lastSig = '', changed = false, floorBy = null; // floorBy: creator id -> { rarity -> cheapest listing }
+  var lastSig = '', changed = false, floorBy = null, bidBy = null; // floorBy: creator id -> { rarity -> cheapest listing }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function usd(v) { v = +v || 0; return '$' + (v >= 100 || v === Math.round(v) ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)); }
@@ -44,14 +44,14 @@
     }).then(function (j) {
       if (!j || !Array.isArray(j.sales)) throw new Error('unexpected answer');
       if (data && j.asOf < data.asOf) { error = null; loadedAt = Date.now(); return; } // never step back to older prices
-      var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '') + '|' + JSON.stringify((j.floors || []).map(function (f) { return f.token + ':' + f.price + '/' + f.listed; }));
+      var sig = j.sales.length + '|' + (j.sales[0] ? j.sales[0].t + j.sales[0].token : '') + '|' + JSON.stringify((j.floors || []).map(function (f) { return f.token + ':' + f.price + '/' + f.listed; })) + '|' + JSON.stringify(j.bids || []);
       changed = sig !== lastSig; lastSig = sig;
       data = j; error = null; loadedAt = Date.now();
     }).catch(function (e) { error = e.message || String(e); }).then(function () {
       loading = false;
       staleTries = stale ? staleTries + 1 : 0;
       if (stale && staleTries <= 3) setTimeout(function () { load(true); }, 5000); // fetch the new copy instead of waiting for the next refresh
-      if (changed || prevErr !== error) { changed = false; floorBy = null; worthCache = {}; renderMarket(); if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
+      if (changed || prevErr !== error) { changed = false; floorBy = bidBy = null; worthCache = {}; renderMarket(); if (MS.onSales) MS.onSales(); if (MS.refreshDetail) MS.refreshDetail(); }
     });
   }
 
@@ -102,6 +102,12 @@
   }
 
   /* ---------- floors: the cheapest active listing ---------- */
+  // the highest bid on a creator's card of one rarity, from $2 up (api/sales.js); null when there's none
+  function topBid(id, rarity) {
+    if (!data || !data.bids || !id) return null;
+    if (!bidBy) { bidBy = {}; data.bids.forEach(function (b) { var k = b.id + '|' + b.rarity; if (!(bidBy[k] >= b.price)) bidBy[k] = b.price; }); }
+    return bidBy[id + '|' + rarity] || null;
+  }
   function floorsOf(id) {
     if (!data || !data.floors) return null;
     if (!floorBy) {
@@ -144,15 +150,16 @@
     var fl = floorsOf(id) || {};
     var byR = {};
     cards(data.sales.filter(function (s) { return s.id === id; })).forEach(function (c) { byR[c.rarity || '?'] = c; });
-    var rs = RAR.filter(function (r) { return fl[r] || byR[r]; });
+    var rs = RAR.filter(function (r) { return fl[r] || byR[r] || topBid(id, r); });
     if (!rs.length) return '<section class="dsec">' + title + '<p class="muted">None of this creator’s cards are listed or have sold yet.</p></section>';
     return '<section class="dsec">' + title + rs.map(function (r) {
-      var f = fl[r], c = byR[r];
+      var f = fl[r], c = byR[r], bid = topBid(id, r);
       return '<div class="sl-cre"><p class="sl-cre-h">' + rarTag(r) +
         (f ? ' floor <b>' + usd(f.price) + '</b> · ' + n(f.listed) + ' listed' + (f.official ? ' (cheapest by Motion Official)' : '') : partial('floors') ? ' no floor found' : ' not listed') +
+        (bid ? ' · top bid <b>' + usd(bid) + '</b>' : '') +
         (c ? ' · <b>' + n(c.count) + '</b> sale' + (c.count === 1 ? '' : 's') + ', last <b>' + usd(c.last.price) + '</b> ' + esc(ago(c.last.t)) + (c.count > 1 ? ', range ' + usd(c.low) + '–' + usd(c.high) : '') : ' · no sales yet') +
         '</p>' + (c ? priceChart(c) : '') + '</div>';
-    }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now. Charts show sale prices once a card has sold twice.' +
+    }).join('') + '<p class="muted ch-note">Floor = the cheapest listing right now, top bid = the highest offer (bids under $2 are left out). Charts show sale prices once a card has sold twice.' +
       (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales on the Marketplace are counted.' : '') + '</p></section>';
   }
 
@@ -248,10 +255,11 @@
         (s.w ? '<span class="mk-buyer">bought by <i>' + esc(s.w) + '</i></span>' : ''));
   }
   function listRow(l) {
+    var bid = topBid(l.id, l.rarity);
     return mkRow(l.id, l.name, l.rarity, l.stars,
       '<b>' + usd(l.price) + '</b><small><span>' + n(l.listed) + ' listed' + (l.pts ? ' · ' + n(Math.round(l.pts)) + ' pts' : '') + '</span>' +
         (l.ppd || l.pps ? '<span><i class="mk-sep"> · </i>' + [l.ppd ? Math.round(l.ppd) + ' pts/$' : '', l.pps ? Math.round(l.pps) + ' pts/★' : ''].filter(Boolean).join(' · ') + '</span>' : '') + '</small>',
-      l.official ? '<em class="mk-tag">Motion Official</em>' : '');
+      (l.official ? '<em class="mk-tag">Motion Official</em>' : '') + (data.bids ? '<span class="mk-buyer">' + (bid ? 'top bid <b class="mk-bid">' + usd(bid) + '</b>' : 'no bids') + '</span>' : ''));
   }
   function rarBtns() {
     return '<div class="seg mk-seg" role="group" aria-label="Rarity">' + ['all'].concat(RAR).map(function (r) {
@@ -289,7 +297,7 @@
         '<div class="mk-col"><div class="mk-col-h"><h4>Cheapest listings</h4>' + sortBtns() + '</div>' +
           (list.length ? '<ul class="mk-list">' + list.slice(0, STEP).map(listRow).join('') + '</ul>' + allBtn('list', list.length) : '<p class="muted">Nothing' + mood + ' is listed right now.</p>') + '</div>' +
       '</div>' +
-      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing and how many are on sale. Pts = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5); points per $ = pts for each dollar of the price; points per ★ = pts for each star the card takes from a deck’s star cap; past points don’t promise future ones. ' +
+      '<p class="muted mk-foot">One row per card (creator + rarity): its cheapest listing, how many are on sale and the highest bid (bids under $2 are left out). Pts = the creator’s Motion Score × the rarity boost (1, 1.5, 2, 2.5); points per $ = pts for each dollar of the price; points per ★ = pts for each star the card takes from a deck’s star cap; past points don’t promise future ones. ' +
         'Sales under $4 (common), $8 (rare), $30 (epic) or $100 (legendary) are left out: they’re mostly cards moved between a player’s own wallets.' +
         (partial('sales') ? ' Only the latest ' + n(data.sales.length) + ' sales are read.' : '') + ' Not financial advice.</p>' +
     '</div>';

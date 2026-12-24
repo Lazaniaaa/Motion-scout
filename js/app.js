@@ -59,12 +59,15 @@
   }
   // Everything from the servers is checked before it's used: numbers are numbers, dates are dates.
   function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  // Posts on X and YouTube are collected once a day (Grok emails and YouTube's API, apps-script/Code.gs). If one of them stops,
+  // everything built on it hides by itself: a platform whose newest day is older than this isn't shown.
+  var STATS_OLD = 5 * 864e5;
   function cleanStats(res) {
     if (!res || typeof res !== 'object' || !res.meta || !Array.isArray(res.creators)) throw new Error('unexpected answer from the server');
     res.creators = res.creators.filter(function (c) { return c && typeof c.key === 'string'; });
     res.creators.forEach(function (c) {
       c.stars = c.stars != null && isFinite(Number(c.stars)) ? Number(c.stars) : null;
-      c.stats = (Array.isArray(c.stats) ? c.stats : []).filter(function (x) { return x && typeof x === 'object'; });
+      c.stats = (Array.isArray(c.stats) ? c.stats : []).filter(function (x) { return x && typeof x === 'object' && Date.parse(x.dateTo) > Date.now() - STATS_OLD; });
       c.stats.forEach(function (x) {
         ['posts', 'activeDays', 'days', 'views', 'interactions', 'followersNow'].forEach(function (k) { if (x[k] != null) x[k] = num(x[k]); });
         x.daily = (Array.isArray(x.daily) ? x.daily : []).filter(function (d) { return Array.isArray(d) && /^\d{4}-\d{2}-\d{2}$/.test(d[0]); })
@@ -72,6 +75,7 @@
           .sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
       });
     });
+    if (!res.creators.some(function (c) { return c.stats.length; })) throw new Error('the post statistics are out of date');
     return res;
   }
   function cleanHistory(h) {
@@ -84,16 +88,13 @@
   }
   // The last server answers are kept in this browser so a repeat visit shows them at once while fresh ones load
   // (the server takes a couple of seconds to answer). Older than a day: not used.
-  // X posts/views come from the Grok automations, which need X Premium. Paused since 2026-11-30, so the
-  // page hides everything built on them (creator-page X section, X parts of Insights). false = back on.
-  var X_PAUSED = true;
-  var LS_C_STATS = 'motionScout.cache.stats.v1', LS_C_HIST = 'motionScout.cache.history.v1', LS_C_MET = 'motionScout.cache.metrics.v1';
+  var LS_C_STATS = 'motionScout.cache.stats.v2', LS_C_HIST = 'motionScout.cache.history.v1', LS_C_MET = 'motionScout.cache.metrics.v1';
   function cacheGet(k) {
     try { var o = JSON.parse(lsGet(k) || 'null'); return o && o.at && Date.now() - o.at < 864e5 ? o.d : null; } catch (e) { return null; }
   }
   function cachePut(k, d) { lsSet(k, JSON.stringify({ at: Date.now(), d: d })); }
   function fromCache() {
-    try { var s = !X_PAUSED && cacheGet(LS_C_STATS); if (s && !state.stats) state.stats = cleanStats(s); } catch (e) { /* bad cache: wait for the server */ }
+    try { var s = cacheGet(LS_C_STATS); if (s && !state.stats) state.stats = cleanStats(s); } catch (e) { /* bad cache: wait for the server */ }
     try { var h = cacheGet(LS_C_HIST); if (h && !state.history) { h = cleanHistory(h); if (h.snapshots.length) state.history = h; } } catch (e) { /* same */ }
     try { var m = cacheGet(LS_C_MET); if (m && !state.metrics) state.metrics = cleanMetrics(m); } catch (e) { /* same */ }
   }
@@ -126,7 +127,6 @@
       .catch(function (e) { if (g !== gen.metrics) return; state.metricsError = e.message; rebuild(); });
   }
   function loadStats() {
-    if (X_PAUSED) { state.stats = null; state.statsError = 'paused'; return; }
     state.statsError = null;
     var g = ++gen.stats;
     withTimeout(API.live(state.cfg), 20000)
@@ -1076,6 +1076,24 @@
     var t = e.target.closest && e.target.closest('[data-trend-retry]');
     if (t && trendC && trendC.id) { delete scoreHist[trendC.id]; redrawTrend(); }
   });
+  // "Dec 14 – Dec 23 · 9 days", and the days in between that weren't collected
+  function dayShort(d) { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); }
+  function statSpan(s) { return esc(dayShort(s.dateFrom)) + ' – ' + esc(dayShort(s.dateTo)) + ' · ' + s.days + ' day' + (s.days === 1 ? '' : 's'); }
+  function gapNote(s) {
+    var has = {}, out = [];
+    s.daily.forEach(function (d) { has[d[0]] = 1; });
+    for (var t = Date.parse(s.dateFrom); t < Date.parse(s.dateTo); t += 864e5) { var d = new Date(t).toISOString().slice(0, 10); if (!has[d]) out.push(esc(dayShort(d))); }
+    return out.length ? ' Not collected: ' + out.join(', ') + '.' : '';
+  }
+  // posts between two moments, by UTC day: { x: { posts, days, views, to }, yt: … }, each null when nothing was collected (js/tournament.js)
+  MS.postsBetween = function (id, from, to) {
+    var c = MS.creatorById(id), a = new Date(from).toISOString().slice(0, 10), b = new Date(to).toISOString().slice(0, 10);
+    var of = function (s) {
+      var d = s ? s.daily.filter(function (r) { return r[0] >= a && r[0] <= b; }) : [];
+      return d.length ? { posts: d.reduce(function (n, r) { return n + r[1]; }, 0), views: d.reduce(function (n, r) { return n + r[2]; }, 0), days: d.length, to: d[d.length - 1][0], all: s.dateFrom <= a } : null;
+    };
+    return { x: of(c && c.x), yt: of(c && c.yt) };
+  };
   // Views per day as bars, the number of posts above each bar.
   function dailyChart(s) {
     var days = (s && s.daily) || [];
@@ -1380,7 +1398,7 @@
   // a creator's live rank, stars and Motion Score, for the pack cards on Insights (js/packs.js)
   MS.creatorById = function (id) {
     var c = state.board && state.board.list.filter(function (x) { return x.id === id; })[0];
-    return c ? { name: c.name, handle: c.hasX ? c.handle : null, position: c.position, stars: c.stars, score: c.score, delta: c.delta, coverage: c.coverage } : null;
+    return c ? { name: c.name, handle: c.hasX ? c.handle : null, position: c.position, stars: c.stars, score: c.score, delta: c.delta, coverage: c.coverage, x: c.x, yt: c.yt } : null;
   };
   function openDetail(key, keepScroll) {
     var c = state.board && state.board.list.filter(function (x) { return x.key === key; })[0];
@@ -1408,22 +1426,20 @@
       contentHtml(c) + trendSection(c);
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
-      body += '<section class="dsec"><h3>X · last ' + x.days + ' days <span class="muted">' + esc(x.dateFrom || '') + ' → ' + esc(x.dateTo || '') + '</span></h3><div class="dtiles">' +
+      body += '<section class="dsec"><h3>Posts on X <span class="muted">' + statSpan(x) + '</span></h3><div class="dtiles">' +
         tile('Followers', fK(x.followersNow)) +
         tile('Posts', fInt(x.posts), x.activeDays + ' of ' + x.days + ' days active') +
         tile('Views', fK(x.views), fK(x.posts ? x.views / x.posts : null) + ' per post') +
         tile('Interactions', fK(x.interactions), fK(x.posts ? x.interactions / x.posts : null) + ' per post') +
         tile('Engagement', eng == null ? '—' : eng.toFixed(eng < 1 ? 2 : 1) + '%', 'interactions ÷ views') +
       '</div>' + dailyChart(x) +
-      '<p class="muted ch-note">Original posts and quotes only, as Motion counts them. Interactions = likes + replies + reposts + quotes.</p></section>' +
+      '<p class="muted ch-note">Our own count, once a day: original posts and quotes, without replies. Interactions = likes + replies + reposts + quotes.' + gapNote(x) + '</p></section>' +
       rhythmHtml(x);
-    } else if (!X_PAUSED) {
-      body += '<section class="dsec"><h3>X</h3><p class="muted">' + (state.stats ? 'No stats collected for this creator yet.' : 'Creator stats temporarily unavailable.') + '</p></section>';
     }
     if (yt) {
-      body += '<section class="dsec"><h3>YouTube · last ' + yt.days + ' days</h3><div class="dtiles">' +
+      body += '<section class="dsec"><h3>Videos on YouTube <span class="muted">' + statSpan(yt) + '</span></h3><div class="dtiles">' +
         tile('Subscribers', fK(yt.followersNow)) + tile('Videos', fInt(yt.posts)) + tile('Views', fK(yt.views)) + tile('Likes + comments', fK(yt.interactions)) +
-      '</div>' + dailyChart(yt) + '</section>';
+      '</div>' + dailyChart(yt) + '<p class="muted ch-note">Our own count, once a day: videos, Shorts and streams, with the views each had the morning after it came out.' + gapNote(yt) + '</p></section>';
     }
     var dlg = $('detail');
     dlg.className = 'modal modal-detail t' + tierOf(c);
@@ -1599,7 +1615,7 @@
       '<p class="muted ch-note">Rows: main format. Columns: main topic. The number is the official rank; a small dot means they also make another format (hover for the mix). Click a format or topic to highlight everyone who makes it, even on the side. Formats and topics are tagged by hand from what each creator posts, so read them as a rough guide.</p></div>' +
       '<div class="cm-stats"><div class="ins-card card-cut"><h3>Which formats rank best</h3><div class="tbl-wrap"><table class="tbl cm-tbl">' + thead('Format') + '<tbody>' + stat('f', CM.formats, FORMAT_COLOR) + '</tbody></table></div></div>' +
       '<div class="ins-card card-cut"><h3>Which topics rank best</h3><div class="tbl-wrap"><table class="tbl cm-tbl">' + thead('Topic') + '<tbody>' + stat('t', CM.topics, TOPIC_COLOR) + '</tbody></table></div></div></div>' +
-      '<p class="muted ch-note">Average official rank right now, by each creator’s main format or topic.' + (showPpd ? ' Posts a day: original posts and quotes on X over the last 14 days.' : '') + '</p>';
+      '<p class="muted ch-note">Average official rank right now, by each creator’s main format or topic.' + (showPpd ? ' Posts a day: original posts and quotes on X, over the days we collected in the last two weeks.' : '') + '</p>';
   }
 
   /* ---------- insights: Week in Motion, steady vs swingy, X activity vs rank ---------- */
@@ -1718,7 +1734,7 @@
     var days = topBy(rows, function (r) { return r.top[2] || 0; }, 3, function (r) { return r.top; });
     var top1 = rows.filter(function (r) { return r.b === 1; })[0];
     var xd = S.xDates.length, allViews = sum(rows, function (r) { return r.views || 0; }), allPosts = sum(rows, function (r) { return r.posts || 0; });
-    var span = esc(fRange(S.w.start, S.w.start + 6 * DAY)), showX = !!state.stats;
+    var span = esc(fRange(S.w.start, S.w.start + 6 * DAY)), showX = !!state.stats && (live || xd > 0); // a past week nobody collected: leave X out
     var sub = 'Ranks ' + esc(shortTime(S.s0.t)) + ' → ' + esc(shortTime(S.s1.t)) + ' · ' + S.n + ' updates' + (S.late ? ' (tracking started mid-week)' : '') +
       (showX ? ' · X: ' + (xd ? xd + ' of 7 days' + (xd < 7 ? ', ' + esc(dayLabel(S.xDates[0]).slice(0, 3)) + '–' + esc(dayLabel(S.xDates[xd - 1]).slice(0, 3)) : '') : 'no days yet') : '');
     var hero = top1 ? '<button type="button" class="wk-hero" data-key="' + esc(top1.c.key) + '">' + avatarHtml(top1.c, 64) +
@@ -1889,7 +1905,7 @@
       if (va == null || vb == null) return (va == null) - (vb == null) || a.c.position - b.c.position;
       return (va - vb) * dir || a.c.position - b.c.position;
     });
-    var shown = ins.actAll ? rows : rows.slice(0, 20), days = state.stats.meta ? state.stats.meta.windowDays || 14 : 14;
+    var shown = ins.actAll ? rows : rows.slice(0, 20), days = Math.max.apply(null, rows.map(function (r) { return r.c.x.days; }).concat([0]));
     var head = ACT.map(function (a) {
       var on = a.key === ins.act.key;
       return '<th' + (on ? ' aria-sort="' + (dir < 0 ? 'descending' : 'ascending') + '"' : '') + '><button type="button" class="act-sort' + (on ? ' active' : '') + '" data-act="' + a.key + '"' + (a.title ? ' title="' + a.title + '"' : '') + '>' + a.label + (on ? (dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
@@ -1898,8 +1914,8 @@
       return '<tr data-key="' + esc(r.c.key) + '"><td><button type="button" class="tbl-who act-who" data-key="' + esc(r.c.key) + '">' + avatarHtml(r.c, 26) + '<b>@' + esc(r.c.handle) + '</b></button></td>' +
         ACT.slice(1).map(function (a) { return '<td' + (a.key === ins.act.key ? ' class="act-on"' : '') + '>' + a.fmt(a.get(r)) + '</td>'; }).join('') + '</tr>';
     }).join('');
-    el.innerHTML = '<div class="ins-card card-cut"><div class="ins-head"><div><h3>Who posts the most</h3><p class="muted">Posts a day, average reach (views per post) and views a day on X over the last ' + days +
-      ' days, next to each creator’s rank now and their average rank over the last 7 days. Click a column to sort, a creator to open their page.</p></div></div>' +
+    el.innerHTML = '<div class="ins-card card-cut"><div class="ins-head"><div><h3>Who posts the most</h3><p class="muted">Posts a day, average reach (views per post) and views a day on X over the ' + days +
+      ' days we collected in the last two weeks, next to each creator’s rank now and their average rank over the last 7 days. Click a column to sort, a creator to open their page.</p></div></div>' +
       '<div class="tbl-wrap"><table class="tbl act-tbl"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       (rows.length > 20 ? '<div class="act-more"><button type="button" class="btn btn-ghost" data-act-all><span>' + (ins.actAll ? 'Show top 20' : 'Show all ' + rows.length) + '</span></button></div>' : '') + '</div>';
   }

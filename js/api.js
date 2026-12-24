@@ -1,7 +1,7 @@
 /* Motion Scout API client (public). The page never scores anything itself: it asks the
  * Apps Script Web App (apps-script/Code.gs), which keeps the formula private.
  *
- *   live()             GET  <apiUrl>?mode=scores          scores of the live creator pool
+ *   live()             GET  <apiUrl>?mode=activity        posts per creator and day on X and YouTube
  *   score(csv, self)   POST {mode:'score', csv, self}     scores an uploaded / demo CSV (+ optional self-check)
  *   check(self)        POST {mode:'check', self}          self-check against the live pool
  *
@@ -46,7 +46,7 @@
     live: function (cfg) {
       var l = local(); if (l) return l.live(cfg);
       if (!cfg.apiUrl) return Promise.reject(new Error('no server URL'));
-      return cachedGet(cfg, 'scores');
+      return cachedGet(cfg, 'activity');
     },
     // Official leaderboard snapshots logged by the server: { names: [...], snapshots: [{ t, p: [...] }] }.
     // Always the real server (there's no local copy of the history).

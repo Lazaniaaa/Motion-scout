@@ -87,7 +87,7 @@
     var rules = [
       t.lineupSize + ' cards' + (t.uniqueCreators !== false ? ', ' + t.lineupSize + ' different creators' : ''),
       c.starCap ? 'Up to ' + c.starCap + ' stars in total' : null,
-      caps.length ? 'Cards: ' + caps.join(', ') + ' (any number of commons)' : null,
+      c.rareCardCap === 0 && c.epicCardCap === 0 && c.legendaryCardCap === 0 ? 'Common cards only' : caps.length ? 'Cards: ' + caps.join(', ') + ' (any number of commons)' : null,
       (t.maxLineupsPerOwner === 1 ? 'One lineup per player' : t.maxLineupsPerOwner ? 'Up to ' + t.maxLineupsPerOwner + ' lineups per player' : null),
       t.entryFee === '0' ? 'Free to enter' : null
     ].filter(Boolean);

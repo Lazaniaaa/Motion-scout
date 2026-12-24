@@ -5,6 +5,7 @@
  * Cards collection and names each card (creator + rarity) from its token id:
  *   tokenId = keccak256(abi.encode(talentIdHash, rarity 1-4, cardVersion)), see api/locks.js.
  * Floors: each card's cheapest active listing, from the collection's items (Rarible keeps bestSellOrder on each).
+ * Bids: each card's highest active bid from MIN_BID up, from the same items (bestBidOrder), so it costs no extra request.
  * Only sales from VISIBLE_FROM on count, the same cut-off the game uses (earlier ones were Motion's tests).
  * The CDN keeps the answer for 1 minute, so Motion's API sees at most about one request a minute.
  */
@@ -17,6 +18,7 @@ const ITEMS = 'https://motion.game/api/marketplace/union/items/byCollection';
 const COLLECTION = 'FLUENT:0xba02b13aea8930af9f49d1dad8c3ac2615ff6778';
 const VISIBLE_FROM = '2026-11-30T05:00:00.000Z'; // the game's VITE_ACTIVITY_VISIBLE_FROM
 const OFFICIAL = '0x6fd2705066f76c834814ce23018fd403cc95d0c9'; // "Motion Official" listings (docs: Marketplace)
+const MIN_BID = 2; // $1 bids (and $1.01 on top of them) are placeholders, not offers
 const PAGE = 100, MAX_PAGES = 100; // 10,000 sales back to the cut-off; about 700 in the first 20 days
 const UA = 'Mozilla/5.0 (compatible; MotionScout/1.0; +https://motion-scout.vercel.app)';
 
@@ -119,9 +121,16 @@ async function build(opts) {
     };
   }).filter((f) => f.price != null && f.price > 0);
 
+  // highest active bid per card, listed or not (no wallets); null when the items list didn't load
+  const now = Date.now();
+  const bids = items && items.filter((it) => it && !it.deleted && it.bestBidOrder && it.bestBidOrder.status === 'ACTIVE' && !(Date.parse(it.bestBidOrder.endedAt) <= now)).map((it) => {
+    const card = names[String(it.tokenId)] || null;
+    return card && { id: card.id, rarity: card.rarity, version: card.version, price: num(it.bestBidOrder.takePrice) };
+  }).filter((b) => b && b.price >= MIN_BID);
+
   // partial: a list was longer than this reads (never so far); the page then says so instead of showing gaps as "not listed"
   const partial = { sales: !!acts.partial, floors: !!(items && items.partial) };
-  return { asOf: new Date().toISOString(), from, sales, floors, partial };
+  return { asOf: new Date().toISOString(), from, sales, floors, bids, partial };
 }
 
 module.exports = async function (req, res) {
