@@ -1392,6 +1392,9 @@ body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
 .board-switch .tb-tours .seg-btn { flex: 0 0 auto; padding: 8px 14px; white-space: nowrap; }
 #tb-tour { max-width: 100%; min-width: 0; padding: 9px 12px; font: 700 16px/1.2 var(--f-cond); letter-spacing: 0.04em; color: var(--text); background: var(--navy); border: 1px solid var(--line); cursor: pointer; }
 @media (max-width: 480px) { .board-switch .tb-tours .seg-btn { padding: 8px 9px; } }
+.lk-tours { margin: 0 0 14px; }
+.lk-tours .seg-btn { padding: 8px 14px; white-space: nowrap; }
+@media (max-width: 600px) { .lk-tours { flex-direction: column; align-items: stretch; gap: 8px; } .lk-tours .seg { display: flex; } .lk-tours .seg-btn { flex: 1 1 auto; padding: 10px 8px; } }
 #board-tour .lk-bar { flex-wrap: nowrap; }
 .lk-bar .tb-when { flex: none; text-align: right; line-height: 1.5; }
 .tb-row {

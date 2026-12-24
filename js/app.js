@@ -453,9 +453,11 @@
     var cfg = state.cfg, boosts = cardBoosts(), list = state.board.list;
     var useCards = Object.keys(boosts).length > 0;
     var rules = tourRules(), budget = state.budget;
-    // each new tournament starts the builder on its own star cap; a cap the visitor sets after that stays until the next one
-    if (rules.startsAt && capFor !== rules.startsAt) {
-      capFor = rules.startsAt; lsSet(LS_CAPFOR, capFor);
+    // each new tournament, or another one picked in the switch, starts the builder on its own star cap;
+    // a cap the visitor sets after that stays until then
+    if (rules.id && capFor === rules.startsAt) { capFor = rules.id; lsSet(LS_CAPFOR, capFor); } // saved by its start until 24 Dec 2026
+    if (rules.id && capFor !== rules.id) {
+      capFor = rules.id; lsSet(LS_CAPFOR, capFor);
       var tc = Math.min(CAP_MAX, Math.max(CAP_MIN, rules.starCap));
       if (cfg.lineup.starCap !== tc) { cfg.lineup.starCap = tc; lsSet(LS_SET, JSON.stringify(savedSettings())); }
     }
@@ -487,7 +489,8 @@
         '<span class="muted" id="lineup-mode"></span></div><div id="lineup-rules"></div><div id="lineup-body"></div></div>';
       if (budget != null) $('budget-num').value = budget;
     }
-    $('lineup-rules').innerHTML = rulesHtml(rules, cfg.lineup.starCap);
+    var rh = rulesHtml(rules, cfg.lineup.starCap), re = $('lineup-rules');
+    if (re._html !== rh) { re.innerHTML = rh; re._html = rh; } // only when it changed, so the switch keeps the focus
     if (String($('cap-range').value) !== String(cfg.lineup.starCap)) $('cap-range').value = cfg.lineup.starCap;
     if (document.activeElement !== $('cap-num')) $('cap-num').value = cfg.lineup.starCap;
     // the wallet row: a field until cards are in, then what's loaded
@@ -569,7 +572,8 @@
     var caps = ['rare', 'epic', 'legendary'].filter(function (k) { return r.caps[k] != null; })
       .map(function (k) { return r.caps[k] + ' ' + k; }).join(' · ');
     var dates = r.startsAt ? ' (' + new Date(r.startsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + '–' + new Date(r.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ')' : '';
-    return '<p class="lineup-rules"><b>Tournament' + esc(dates) + ':</b> ' + r.size + ' creators, up to <b>' + r.starCap + '★</b>' + (caps ? ', at most ' + esc(caps) : '') + '.' +
+    return (MS.locks && MS.locks.switchHtml ? MS.locks.switchHtml() : '') +
+      '<p class="lineup-rules"><b>' + (r.commons ? 'Commons tournament' : 'Tournament') + esc(dates) + ':</b> ' + r.size + ' creators, up to <b>' + r.starCap + '★</b>' + (r.commons ? ', <b>common cards only</b>' : caps ? ', at most ' + esc(caps) : '') + '.' +
       (r.locksAt && Date.parse(r.locksAt) > Date.now() ? ' Lineups lock ' + esc(fTime(r.locksAt)) + '.' : '') +
       (cap !== r.starCap ? ' <button type="button" class="status-refresh" id="cap-tour" data-cap="' + r.starCap + '">Use ' + r.starCap + '★</button>' : '') + '</p>';
   }
@@ -1422,7 +1426,8 @@
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';
-    var body = tournamentHtml(tr) + tournamentsHtml(MS.tournament && MS.tournament.history && c.id ? MS.tournament.history(c.id) : []) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
+    var twins = MS.tournament && MS.tournament.twins && c.id ? MS.tournament.twins(c.id) : []; // and in the others that run in the same days
+    var body = tournamentHtml(tr) + twins.map(function (t) { return twinHtml(t, tr); }).join('') + tournamentsHtml(MS.tournament && MS.tournament.history && c.id ? MS.tournament.history(c.id) : []) + (MS.sales && c.id ? MS.sales.creatorSection(c.id) : '') + motionStatsHtml(c) +
       contentHtml(c) + trendSection(c);
     if (x) {
       var eng = x.views > 0 ? (x.interactions / x.views * 100) : null;
@@ -1452,7 +1457,7 @@
   // the creator in the running tournament: its own points race, separate from the global leaderboard above
   function tournamentHtml(tr) {
     if (!tr) return '';
-    var title = '<h3>' + (tr.live ? 'This tournament' : 'Last tournament') + ' <span class="muted">' + esc((tr.no ? 'No. ' + tr.no + ' · ' : '') + tr.dates) + ' · scores from ' + esc(shortTime(tr.asOf)) + '</span></h3>';
+    var title = '<h3>' + (tr.live ? 'This tournament' : 'Last tournament') + ' <span class="muted">' + esc((tr.no ? 'No. ' + tr.no + ' · ' : '') + (tr.kind ? tr.kind + ' · ' : '') + tr.dates) + ' · scores from ' + esc(shortTime(tr.asOf)) + '</span></h3>';
     if (!tr.place) return '<section class="dsec">' + title + '<p class="muted">Not in the tournament’s top ' + tr.of + ' right now, so no points yet.</p></section>';
     var d = tr.was ? tr.was - tr.place : 0, best = Math.min.apply(null, tr.path);
     return '<section class="dsec">' + title + '<div class="dtiles">' +
@@ -1465,6 +1470,11 @@
       (tr.path.length > 1 ? '<p class="muted ch-note">Place after each update: ' + tr.path.map(function (p) { return '#' + p; }).join(' → ') + '</p>' : '') +
       '<p class="muted ch-note">Only posts made during the tournament count here, so this place can differ a lot from the global rank (last 7 days).</p></section>';
   }
+  // another tournament in the same days: creators can have the same points in both, then one line is enough
+  function twinHtml(t, main) {
+    if (!main || t.place !== main.place || t.score !== main.score) return tournamentHtml(t);
+    return t.place ? '<p class="muted ch-note">Same place and points in tournament ' + esc((t.no || '') + (t.kind ? ' (' + t.kind + ')' : '')) + ', where ' + Math.round(t.picked * 100) + '% of the lineups picked them.</p>' : '';
+  }
   function pageId(c) { return c.hasX ? c.handle : c.key; }
   function creatorLink(id) {
     var base = location.protocol === 'file:' ? 'https://motion-scout.vercel.app/' : location.origin + location.pathname;
@@ -1475,7 +1485,7 @@
     if (list.length < 2) return '';
     var places = list.map(function (t) { return t.place; }), avg = places.reduce(function (a, b) { return a + b; }, 0) / places.length;
     return '<section class="dsec"><h3>All tournaments <span class="muted">best place #' + Math.min.apply(null, places) + ' · average #' + (Math.round(avg * 10) / 10) + '</span></h3><ol class="dt-all">' + list.map(function (t) {
-      return '<li><span>' + (t.no ? 'Tournament ' + t.no + '<small class="muted">' + esc(t.dates) + '</small>' : esc(t.dates)) + (t.live ? ' <em class="wk-live">LIVE</em>' : '') + '</span><b>#' + t.place + '</b><span class="muted">of ' + t.of + '</span><span class="lk-track"><i style="width:' + Math.min(100, (t.score || 0) / 10).toFixed(1) + '%"></i></span><span>' + fInt(t.score || 0) + ' pts</span></li>';
+      return '<li><span>' + (t.no ? 'Tournament ' + t.no + '<small class="muted">' + esc(t.dates + (t.kind ? ' · ' + t.kind : '')) + '</small>' : esc(t.dates)) + (t.live ? ' <em class="wk-live">LIVE</em>' : '') + '</span><b>#' + t.place + '</b><span class="muted">of ' + t.of + '</span><span class="lk-track"><i style="width:' + Math.min(100, (t.score || 0) / 10).toFixed(1) + '%"></i></span><span>' + fInt(t.score || 0) + ' pts</span></li>';
     }).join('') + '</ol><p class="muted ch-note">The top creator of each tournament has 1,000 points.</p></section>';
   }
   // Average posts a day / week, tournament days vs weekends, and the busiest weekdays.

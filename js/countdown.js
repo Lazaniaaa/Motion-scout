@@ -311,7 +311,7 @@
       body: function (t) { return 'Lineups for the ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt) + ' tournament open at ' + utcAt(t.opensAt) + ' (' + yours(t.opensAt) + ').'; } },
     open: { lbl: 'Registration open', mini: 'closes in ', title: 'Lineup deadline',
       body: function (t) { return 'Submit your lineup in Motion before ' + utcAt(t.locksAt) + ' (' + yours(t.locksAt) + '). You can replace it until then; after that it’s locked.' +
-        (t.lineups ? ' ' + t.lineups.toLocaleString('en-US') + ' lineups in so far.' : ''); } },
+        (t.lineups ? ' ' + t.lineups.toLocaleString('en-US') + ' lineups in so far' + (t.tours > 1 ? ' across ' + t.tours + ' tournaments' : '') + '.' : ''); } },
     live: { lbl: 'Tournament live', mini: 'ends in ', title: 'Tournament ends in',
       body: function (t) { return 'Lineups are locked. ' + (Date.now() < Date.parse(t.startsAt) ? 'Scoring starts ' + utcAt(t.startsAt) + ' and runs' : 'Scoring runs') +
         ' until ' + utcAt(t.endsAt) + ' (' + yours(t.endsAt) + ').' + (t.lineups ? ' ' + t.lineups.toLocaleString('en-US') + ' lineups are in.' : ''); } }
@@ -335,7 +335,7 @@
     function fill(t, ph) { // the words, redrawn when the phase changes
       var x = TOUR_TEXT[ph.key];
       lbl.textContent = x.lbl;
-      d.querySelector('.cd-kicker').textContent = 'Tournament ' + dayOf(t.startsAt) + '–' + dayOf(t.endsAt);
+      d.querySelector('.cd-kicker').textContent = (t.tours > 1 ? t.tours + ' tournaments · ' : 'Tournament ') + dayOf(t.startsAt) + '–' + dayOf(t.endsAt);
       d.querySelector('.cd-live-title').textContent = x.title;
       d.querySelector('.cd-local').textContent = x.body(t);
       d.querySelector('.cd-actions').innerHTML = ph.key === 'live'

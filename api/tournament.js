@@ -35,24 +35,34 @@ function rarityOf(talentId, uid) {
   return rarityCache[uid];
 }
 
+// a tournament that takes common cards only
+function commons(t) { const c = t.constraints || {}; return [c.rareCardCap, c.epicCardCap, c.legendaryCardCap].every((v) => v === 0); }
+function kindOf(t) { return commons(t) ? 'Commons' : null; }
+// oldest first; of two that start together (28 Dec 2026) the one for all cards goes before the commons one
+function byStart(a, b) { return Date.parse(a.startsAt) - Date.parse(b.startsAt) || commons(a) - commons(b) || String(a.tournamentId).localeCompare(String(b.tournamentId)); }
+
 // the tournament that started last
 function pick(list, now) {
   return (Array.isArray(list) ? list : []).filter((t) => t && t.tournamentId && Date.parse(t.startsAt) <= now)
-    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0] || null;
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt) || byStart(a, b))[0] || null;
 }
 
 // its number, counted from Motion's first tournament
 function numberOf(list, id) {
-  return list.filter((t) => t && t.tournamentId && t.startsAt).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).findIndex((t) => t.tournamentId === id) + 1 || null;
+  return list.filter((t) => t && t.tournamentId && t.startsAt).sort(byStart).findIndex((t) => t.tournamentId === id) + 1 || null;
 }
 
 // The newest tournament whose lineups are locked: its decks are final from the lock, while Motion posts its boards
 // only hours after the start (about 12 h for the first one). Until then the lineups come from the chain (chainDecks).
 async function build(id) {
   const list = await L.getJson(API + '/tournaments/all'), now = Date.now();
-  const t = (Array.isArray(list) ? list : []).filter((x) => x && x.tournamentId && (!id || String(x.tournamentId).toLowerCase() === id) && Date.parse(x.lineupLocksAt || x.startsAt) <= now)
-    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt))[0];
+  const started = (Array.isArray(list) ? list : []).filter((x) => x && x.tournamentId && Date.parse(x.lineupLocksAt || x.startsAt) <= now)
+    .sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt) || byStart(a, b));
+  const t = started.find((x) => !id || String(x.tournamentId).toLowerCase() === id);
   if (!t) return { tournament: null, scored: false, creators: [], lineups: [] };
+  // the others on right now: not final yet, or in the same days as this one. Their boards are at ?t=
+  const also = id ? undefined : started.filter((x) => x !== t && (x.startsAt === t.startsAt || (!x.finalizedAt && Date.parse(x.endsAt) > now - 3 * 864e5)))
+    .map((x) => ({ id: x.tournamentId, no: numberOf(list, x.tournamentId), kind: kindOf(x), startsAt: x.startsAt, endsAt: x.endsAt }));
   const [talents, users, full] = await Promise.all([
     allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public'), // Motion's public copy (11 Dec 2026): totals only, no split by network
     allPages(API + '/tournaments/' + t.tournamentId + '/user-leaderboard'),
@@ -77,7 +87,7 @@ async function build(id) {
     cards: d.cards.map((c) => { if (at[c[0]] == null) { at[c[0]] = creators.length; creators.push({ id: c[0], name: null, rank: null, score: null, by: null, picks: 0 }); } creators[at[c[0]]].picks++; return [at[c[0]], c[1]]; })
   })).sort((a, b) => b.now - a.now || a.wallet.localeCompare(b.wallet));
   return {
-    tournament: { id: t.tournamentId, no: numberOf(list, t.tournamentId), startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
+    tournament: { id: t.tournamentId, no: numberOf(list, t.tournamentId), kind: kindOf(t), also, startsAt: t.startsAt, endsAt: t.endsAt, status: t.status, finalizedAt: t.finalizedAt || null, locksAt: t.lineupLocksAt || null, constraints: t.constraints || null },
     asOf: talents.head.asOf || null, status: users.head.calculationStatus || null,
     scored: !!talents.head.asOf && lineups.some((l) => l.score > 0), // false until Motion's first count
     prizes: full ? L.prizesOf(full) : null, creators, lineups, locked
@@ -95,19 +105,19 @@ async function chainDecks(id) {
   try { return find(await require('./locks.js')._test.build()); } catch (e) { return null; }
 }
 
-// Finished tournaments: { id, no, from, to, of, places: { first 8 characters of a creator's id: [place, points] } }.
+// Finished tournaments: { id, no, kind, from, to, of, places: { first 8 characters of a creator's id: [place, points] } }.
 // Final results don't change, so each is read from Motion once while this process lives.
 const finals = {};
 async function past() {
   const list = await L.getJson(API + '/tournaments/all');
   if (!Array.isArray(list)) throw new Error('no tournament list');
-  const done = list.filter((t) => t && t.tournamentId && t.finalizedAt).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const done = list.filter((t) => t && t.tournamentId && t.finalizedAt).sort(byStart);
   return { tournaments: (await Promise.all(done.map(async (t) => {
     if (finals[t.tournamentId]) return finals[t.tournamentId];
     const { head, rows } = await allPages(API + '/analytics/tournaments/' + t.tournamentId + '/talent-leaderboard-public');
     const places = {};
     rows.forEach((r) => { if (r.rank) places[String(r.talentId).slice(0, 8)] = [r.rank, r1(r.talentBaseScore)]; });
-    const of = Object.keys(places).length, out = { id: t.tournamentId, no: numberOf(list, t.tournamentId), from: t.startsAt, to: t.endsAt, of, places };
+    const of = Object.keys(places).length, out = { id: t.tournamentId, no: numberOf(list, t.tournamentId), kind: kindOf(t), from: t.startsAt, to: t.endsAt, of, places };
     if (of && head.calculationStatus === 'final') finals[t.tournamentId] = out;
     return out;
   }))).filter((t) => t.of) };

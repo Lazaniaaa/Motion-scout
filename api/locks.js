@@ -281,7 +281,7 @@ async function build(opts) {
     const o = { id: t.tournamentId.toLowerCase(), label: t.label, status: t.status, opensAt: t.lineupOpensAt, locksAt: t.lineupLocksAt,
       startsAt: t.startsAt, endsAt: t.endsAt, lineupSize: t.lineupSize, maxLineupsPerOwner: t.maxLineupsPerOwner, uniqueCreators: t.enforceUniqueTalents !== false,
       constraints: t.constraints || null, entryFee: t.entryFee, lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0,
-      cards: 0, byRarity: [0, 0, 0, 0], avgStars: null };
+      cards: 0, byRarity: [0, 0, 0, 0], picks: {}, avgStars: null };
     tourById[o.id] = o;
     return o;
   });
@@ -298,7 +298,7 @@ async function build(opts) {
     let T = tourById[L.tournament];
     if (!T) { // a tournament Motion's list no longer shows: count it only if it still holds cards
       if (L.end) return;
-      T = tourById[L.tournament] = { id: L.tournament, label: null, status: 'unlisted', lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0, cards: 0, byRarity: [0, 0, 0, 0], avgStars: null };
+      T = tourById[L.tournament] = { id: L.tournament, label: null, status: 'unlisted', lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0, cards: 0, byRarity: [0, 0, 0, 0], picks: {}, avgStars: null };
       tourList.push(T);
     }
     if (L.end === 'superseded') { T.replaced++; return; }
@@ -322,7 +322,7 @@ async function build(opts) {
       p.locked[r] += e.amount; lockedNow[r] += e.amount;
       (lockedBy[L.owner] = lockedBy[L.owner] || [0, 0, 0, 0])[r] += e.amount;
       T.cards += e.amount; T.byRarity[r] += e.amount;
-      if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; }
+      if (!seen[e.talent]) { seen[e.talent] = 1; p.picks++; const k = p.id.slice(0, 8); T.picks[k] = (T.picks[k] || 0) + 1; } // T.picks: this tournament's own lineups
       if (p.lineupStars == null) p.lineupStars = e.stars; // stars Motion signed for this card at submission
     });
     const pts = Math.round(units / 2) / 10;

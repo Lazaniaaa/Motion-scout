@@ -53,12 +53,37 @@
     });
   }
 
-  // the tournament to show: the next one that hasn't ended, else the latest
-  function current() {
-    var now = Date.now(), list = data.tournaments.filter(function (t) { return t.label; });
-    var live = list.filter(function (t) { return Date.parse(t.endsAt) > now; });
-    return live[0] || list[list.length - 1] || null;
+  function commons(t) { var c = t.constraints || {}; return c.rareCardCap === 0 && c.epicCardCap === 0 && c.legendaryCardCap === 0; }
+  // the tournaments that haven't ended, the next one first; of two that start together the one for all cards comes first
+  function coming() {
+    var now = Date.now();
+    return data.tournaments.filter(function (t) { return t.label && Date.parse(t.endsAt) > now; })
+      .sort(function (a, b) { return Date.parse(a.startsAt) - Date.parse(b.startsAt) || commons(a) - commons(b) || (a.id < b.id ? -1 : 1); });
   }
+  function next() { var list = data.tournaments.filter(function (t) { return t.label; }); return coming()[0] || list[list.length - 1] || null; }
+  // the tournament to show, here and in the deck builder: the one picked in the switch while it lasts, else the next one, else the latest
+  function current() { return coming().filter(function (t) { return t.id === view.tour; })[0] || next(); }
+  // "Dec 21–25", and what sets it apart when another one has the same dates: "Dec 28–Jan 1 · Commons 20★"
+  function nameIn(t, list) {
+    var twin = list.some(function (x) { return x !== t && x.startsAt === t.startsAt; }), sameDays = list.every(function (x) { return x.startsAt === t.startsAt; });
+    return [sameDays ? '' : dates(t), twin || !dates(t) ? (commons(t) ? 'Commons' : 'All cards') + (t.constraints && t.constraints.starCap ? ' ' + t.constraints.starCap + '★' : '') : ''].filter(Boolean).join(' · ');
+  }
+  function dates(t) { var a = day(t.startsAt), b = day(t.endsAt); return a + '–' + (a.split(' ')[0] === b.split(' ')[0] ? b.split(' ')[1] : b); }
+  // the switch between tournaments, for this page and the deck builder (js/app.js); empty while there's only one
+  function switchHtml() {
+    var list = data ? coming() : [], on = list.length > 1 ? current() : null;
+    return on ? '<div class="tb-tours lk-tours"><span class="muted">Tournament</span><div class="seg" role="group" aria-label="Tournament">' + list.map(function (t) {
+      return '<button type="button" class="seg-btn' + (t === on ? ' active' : '') + '" data-lk-tour="' + esc(t.id) + '" aria-pressed="' + (t === on) + '">' + esc(nameIn(t, list)) + '</button>';
+    }).join('') + '</div></div>' : '';
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-lk-tour]');
+    if (!b) return;
+    var box = b.closest('#locks,#lineup');
+    view.tour = b.getAttribute('data-lk-tour'); topAll = false; saveView(); render();
+    if (MS.onLocks) MS.onLocks();
+    var again = box && box.querySelector('[data-lk-tour].active'); if (again) again.focus({ preventScroll: true }); // the switch was redrawn
+  });
   function phase(t) {
     var now = Date.now();
     if (now < Date.parse(t.opensAt)) return { key: 'soon', text: 'Lineups open in ' + span(Date.parse(t.opensAt) - now), sub: 'Opens ' + when(t.opensAt) + '. Nobody can submit before that.' };
@@ -98,13 +123,13 @@
         '<span class="lk-rnum"><b>' + fPct(p) + '</b> ' + n(l) + ' of ' + n(s) + '</span></div>';
     }).join('');
     return '<div class="card-cut lk-head">' +
-      '<div class="wk-head"><div><span class="wk-tag">Tournament · ' + esc(day(t.startsAt)) + '–' + esc(day(t.endsAt)) + '</span>' +
+      '<div class="wk-head"><div><span class="wk-tag">' + (commons(t) ? 'Commons tournament' : 'Tournament') + ' · ' + esc(dates(t)) + '</span>' +
         '<h3>' + esc(ph.text) + (ph.key === 'open' ? '<em class="wk-live">LIVE</em>' : '') + '</h3>' +
         '<p class="muted">' + esc(ph.sub) + '</p></div>' +
         '<div class="lk-rules"><span>Rules</span><ul>' + rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div>' +
       '<div class="wk-nums lk-nums">' +
         '<div><b>' + n(t.lineups) + '</b><small>lineups in (' + n(t.owners) + ' player' + (t.owners === 1 ? '' : 's') + ')</small></div>' +
-        '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist' + (data.burned && data.burned.cards ? ' (' + n(data.burned.cards) + ' burned since launch)' : '') + '</small></div>' +
+        '<div><b>' + n(totalLocked) + '</b><small>cards locked of ' + n(totalSupply) + ' that exist' + (data.burned && data.burned.cards ? ' (' + n(data.burned.cards) + ' burned since launch)' : '') + (coming().length > 1 ? ', all tournaments together' : '') + '</small></div>' +
         '<div><b>' + fPct(pct(totalLocked, totalSupply)) + '</b><small>of all cards locked</small></div>' +
         '<div><b>' + (t.avgStars != null ? t.avgStars : '—') + '</b><small>average stars per lineup' + (c.starCap ? ' (cap ' + c.starCap + ')' : '') + '</small></div>' +
         pointsTile(t) +
@@ -134,12 +159,13 @@
       return '<button type="button" class="seg-btn' + (view.rarity === r ? ' active' : '') + '" data-lk-rar="' + r + '" aria-pressed="' + (view.rarity === r) + '">' + r + '</button>';
     }).join('') + '</div>';
   }
+  function allLineups() { return sum(data.tournaments.map(function (t) { return t.lineups || 0; })); }
   function rowsFor() {
-    // picks count every active lineup, so divide by all of them (usually one tournament at a time)
-    var ri = RAR.indexOf(view.rarity), lineups = sum(data.tournaments.map(function (t) { return t.lineups || 0; }));
+    // picks: this tournament's own lineups; an answer without them counts every active lineup, so divide by all of those
+    var ri = RAR.indexOf(view.rarity), t = current(), own = t && t.picks, lineups = own ? t.lineups : allLineups();
     return data.creators.map(function (c) {
       var s = ri < 0 ? sum(c.supply) : c.supply[ri], l = ri < 0 ? sum(c.locked) : c.locked[ri];
-      return { c: c, supply: s, locked: l, free: Math.max(0, s - l), pct: pct(l, s), picks: pct(c.picks, lineups), stars: c.stars };
+      return { c: c, supply: s, locked: l, free: Math.max(0, s - l), pct: pct(l, s), picks: pct(own ? own[c.id.slice(0, 8)] || 0 : c.picks, lineups), of: lineups, stars: c.stars };
     }).filter(function (r) { return r.supply > 0 || r.locked > 0; });
   }
   var COLS = [
@@ -177,11 +203,12 @@
         '<span class="lk-c lk-c-locked" data-l="Locked">' + n(r.locked) + '</span>' +
         '<span class="lk-c lk-c-pct" data-l="% locked"><span class="lk-track"><i style="width:' + Math.min(100, r.pct).toFixed(2) + '%"></i></span><b>' + fPct(r.pct) + '</b></span>' +
         '<span class="lk-c lk-c-free" data-l="Free">' + n(r.free) + '</span>' +
-        '<span class="lk-c lk-c-picks" data-l="Picked by">' + (r.c.picks || sum(data.tournaments.map(function (t) { return t.lineups || 0; })) ? fPct(r.picks) : '—') + '</span>' +
+        '<span class="lk-c lk-c-picks" data-l="Picked by">' + (r.of ? fPct(r.picks) : '—') + '</span>' +
       '</div>';
     }).join('');
     return '<div class="card-cut lk-table">' +
-      '<div class="lk-bar"><div>' + modeSeg() + '<p class="muted">Click a column to sort, a creator to open their page.</p></div>' + seg + '</div>' +
+      '<div class="lk-bar"><div>' + modeSeg() + '<p class="muted">Click a column to sort, a creator to open their page.' +
+        (coming().length > 1 ? ' Locked counts the lineups of every tournament, Picked by only the one chosen above.' : '') + '</p></div>' + seg + '</div>' +
       '<div class="lk-grid" role="table" aria-label="Cards locked per creator">' + headRow + (body || '<p class="empty">No cards of this rarity exist yet.</p>') + '</div>' +
     '</div>';
   }
@@ -346,7 +373,7 @@
     }
     var t = current();
     var st = box.querySelector('.lk-grid'), scroll = st ? st.scrollLeft : 0;
-    box.innerHTML = (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
+    box.innerHTML = switchHtml() + (t ? head(t) : '<div class="empty">Motion hasn’t announced a tournament yet.</div>') +
       (t && phase(t).key === 'soon' && !t.lineups ? '<p class="lk-note">Nothing is locked yet. Once lineups open on ' + esc(when(t.opensAt)) + ', this page fills in by itself.</p>' : '') +
       (error ? '<p class="lk-note">Couldn’t refresh just now, showing the last numbers.</p>' : '') +
       (t ? prizeBlock(t) + topBlock(t) : '') + holdersBlock() + table() + foot();
@@ -357,7 +384,7 @@
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('[data-lk-rar],[data-lk-sort],[data-lk-hsort],[data-lk-mode],[data-lk-more],[data-lk-retry],[data-lk-id],[data-lk-top],[data-lk-live],[data-lk-deck],[data-pk-id]');
     if (!t || !$('locks') || !$('locks').contains(t)) return;
-    if (t.hasAttribute('data-lk-live')) { if (MS.tournament) MS.tournament.show('lineups'); location.hash = '#leaderboard'; return; }
+    if (t.hasAttribute('data-lk-live')) { if (MS.tournament) { MS.tournament.pick(current().id); MS.tournament.show('lineups'); } location.hash = '#leaderboard'; return; }
     if (t.hasAttribute('data-lk-top')) { topAll = !topAll; render(); return; }
     if (t.hasAttribute('data-pk-id')) { if (MS.openCreatorById) MS.openCreatorById(t.getAttribute('data-pk-id')); return; } // a card in an open deck
     if (t.hasAttribute('data-lk-deck')) {
@@ -406,16 +433,20 @@
       return { place: place, of: t.points.length + 1, prize: prize, short: short, nextPrize: place > 1 ? prizeText(prizeAt(t.prizes, place - 1)) : '', prizeText: prizeText(prize), paid: t.prizes && t.prizes.length ? t.prizes[t.prizes.length - 1].to : 0, startsAt: t.startsAt,
         tiers: tiersOf(t, points) };
     },
-    // the coming tournament's dates and lineup count, for the floating clock (js/countdown.js); null until loaded
+    // the coming tournament's dates and lineup count, for the floating clock (js/countdown.js); null until loaded.
+    // Whichever one the switch shows; those with the same days count as one, tours says how many
     when: function () {
-      var t = data && current();
-      return t && t.locksAt ? { id: t.id, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, lineups: t.lineups } : null;
+      var t = data && next();
+      if (!t || !t.locksAt) return null;
+      var same = coming().filter(function (x) { return x.startsAt === t.startsAt && x.locksAt === t.locksAt; });
+      return { id: t.id, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, tours: Math.max(1, same.length), lineups: same.length ? sum(same.map(function (x) { return x.lineups || 0; })) : t.lineups };
     },
+    switchHtml: switchHtml,
     rules: function () {
       if (!data) return null;
       var t = current(), c = t && t.constraints;
       if (!c || !(c.starCap > 0)) return null;
-      return { label: t.label, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, size: t.lineupSize || 5, starCap: c.starCap,
+      return { id: t.id, commons: commons(t), label: t.label, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, size: t.lineupSize || 5, starCap: c.starCap,
         caps: { rare: c.rareCardCap, epic: c.epicCardCap, legendary: c.legendaryCardCap } };
     },
     show: function () {

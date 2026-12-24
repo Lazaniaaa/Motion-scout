@@ -31,6 +31,9 @@
     var caps = opts.caps || {};
     var lim = RAR.map(function (r, i) { return i === 0 || caps[r] == null ? size : Math.max(0, Math.min(size, caps[r])); });
 
+    var allowed = function (r) { var i = r ? RAR.indexOf(r) : 0; return i <= 0 || lim[i] > 0; }; // a cap of 0: that rarity can't play at all
+    var commonsOnly = lim[1] + lim[2] + lim[3] === 0;
+
     // what can go in the deck for each creator: one card per creator
     var groups = [], ownedCount = 0, listedCount = 0;
     creators.forEach(function (c) {
@@ -44,15 +47,17 @@
       var o = [];
       var mine = !!(owned && owned[c.key] > 0);
       if (mine) {
-        o.push(mk(rOf[c.key] || null, owned[c.key], 0, true)); ownedCount++;
-        (allOf[c.key] || []).forEach(function (r) { if (r !== rOf[c.key] && cb[r] > 0) o.push(mk(r, cb[r], 0, true)); });
+        if (allowed(rOf[c.key])) o.push(mk(rOf[c.key] || null, owned[c.key], 0, true));
+        (allOf[c.key] || []).forEach(function (r) { if (r !== rOf[c.key] && cb[r] > 0 && allowed(r)) o.push(mk(r, cb[r], 0, true)); });
+        if (o.length) ownedCount++;
       }
+      if (o.length) { /* yours */ }
       else if (onlyOwned) return;
       else if (budget == null) o.push(mk(null, 1, 0, false));
       if (budget > 0) { // also a rarer card of a creator you already own (a $0 budget buys nothing, however cheap)
         var f = opts.floors ? opts.floors(c) : null;
         if (f) RAR.forEach(function (r) {
-          if (f[r] && f[r].price > 0) o.push(mk(r, cb[r] || 1, Math.round(f[r].price * 100), false, f[r]));
+          if (allowed(r) && f[r] && f[r].price > 0) o.push(mk(r, cb[r] || 1, Math.round(f[r].price * 100), false, f[r]));
         });
         // a pricier card that doesn't boost more is never worth it
         o = o.filter(function (a) { return !o.some(function (b) { return b !== a && b.cents <= a.cents && b.boost >= a.boost && b.ri <= a.ri && (b.cents < a.cents || b.boost > a.boost || b.ri < a.ri); }); });
@@ -66,7 +71,7 @@
       return { error: budget != null
         ? 'Only ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' can go in a deck right now (cards you own, plus creators with a card listed on the Marketplace' + (opts.floors ? '' : ', which is still loading') + '). A deck needs ' + size + '.'
         : owned && onlyOwned
-        ? 'Your cards cover ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' in this data. A lineup needs ' + size + ' different creators: add more with Edit cards, or turn off “Only creators I own”.'
+        ? 'Your ' + (commonsOnly ? 'common ' : '') + 'cards cover ' + nCreators + ' creator' + (nCreators === 1 ? '' : 's') + ' in this data. ' + (commonsOnly ? 'This tournament takes common cards only. ' : '') + 'A lineup needs ' + size + ' different creators: add more with Edit cards, or turn off “Only creators I own”.'
         : 'Need at least ' + size + ' creators for a lineup.' };
     }
 
