@@ -405,10 +405,10 @@
   }
   // One card from the Marketplace in place of one card of this deck: up to 3 swaps, each adding more points for a higher price
   var SWAP_MAX = 100; // dollars: these are small steps, not whale buys
-  function swapsHtml(lu, caps) {
+  function swapsHtml(lu, caps, list) {
     var cfg = state.cfg, inDeck = {}, all = [];
     lu.picks.forEach(function (p) { inDeck[p.c.key] = 1; });
-    state.board.list.forEach(function (c) {
+    list.forEach(function (c) {
       var f = c.id ? MS.sales.floors(c.id) : null, stars = c.stars != null ? c.stars : c.predictedStars;
       if (!f || stars == null) return;
       RARITIES.forEach(function (r, ri) {
@@ -449,10 +449,27 @@
     renderLineup();
   }
 
+  // the stars a creator has in the picked tournament when Motion froze them for it and they differ from today's, else null
+  function frozenStars(c, rules) {
+    var s = rules && rules.stars && c.id ? rules.stars[c.id.slice(0, 8)] : null;
+    return s && s !== c.stars ? s : null;
+  }
+  function nextFrozen() { return MS.locks && MS.locks.frozen ? MS.locks.frozen() : null; }
+  // the creators with the stars that count in the picked tournament's decks; nowStars keeps today's where they differ
+  function deckList(rules) {
+    return state.board.list.map(function (c) {
+      var s = frozenStars(c, rules);
+      if (!s) return c;
+      var d = Object.create(c);
+      d.stars = s; d.nowStars = c.stars;
+      return d;
+    });
+  }
+
   function renderLineup() {
-    var cfg = state.cfg, boosts = cardBoosts(), list = state.board.list;
+    var cfg = state.cfg, boosts = cardBoosts();
     var useCards = Object.keys(boosts).length > 0;
-    var rules = tourRules(), budget = state.budget;
+    var rules = tourRules(), budget = state.budget, list = deckList(rules);
     // each new tournament, or another one picked in the switch, starts the builder on its own star cap;
     // a cap the visitor sets after that stays until then
     if (rules.id && capFor === rules.startsAt) { capFor = rules.id; lsSet(LS_CAPFOR, capFor); } // saved by its start until 24 Dec 2026
@@ -537,7 +554,7 @@
         return '<button type="button" class="lineup-pick' + (r ? ' r-' + r : '') + '" data-key="' + esc(p.c.key) + '">' +
           '<span class="lp-top">' + avatarHtml(p.c, 34) + '<span class="lp-rank">#' + p.c.position + '</span></span>' +
           '<span class="lp-handle">@' + esc(p.c.handle) + '</span>' +
-          '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' +
+          '<span class="lp-meta"><b>' + (p.predicted ? '≈' : '') + p.stars + '★</b>' + (p.c.nowStars ? ' <small title="Motion froze stars for this tournament, so the deck counts ' + p.stars + '★">(now ' + p.c.nowStars + '★)</small>' : '') +
             (p.rarity && (budget != null || (useCards && r)) ? ' · ' + esc(rarityLabel(p.rarity)) + ' <b>' + p.boost + '×</b>' : '') + '</span>' +
           (budget != null ? '<span class="lp-buy">' + (p.owned ? 'yours' : '<b>$' + fUsd(p.cost) + '</b>' + (p.listing && p.listing.listed ? ' · ' + p.listing.listed + ' listed' : '')) + '</span>' : '') +
           (p.c.usual != null ? '<span class="lp-hist">' + (hw && p.c.risk ? '<i class="rk rk-' + p.c.risk + '" title="At this level or higher ' + Math.round(p.c.share * 100) + '% of the last ' + histDays() + ' days">' + p.c.risk + ' risk</i>' : '') +
@@ -550,7 +567,7 @@
         (hw && hw < 100 ? '<span>With history <b>' + fInt(lu.valued) + '</b></span>' : '') +
         (MS.shareCard ? '<button type="button" class="btn btn-pink btn-share" data-share="draft"><span>Share as image</span></button>' : '') + '</div>' +
       standingHtml(lu.score) +
-      (budget == null && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps) : '') +
+      (budget == null && useCards && state.onlyMine && floorsReady ? swapsHtml(lu, rules.caps, list) : '') +
       (budget ? packValueHtml() : '') + // not for $0
       '<p class="lineup-note muted">' + (state.board.hasScores ? 'The deck is valued by Motion’s creator scores (top creator = 1,000) × card boost. ' : 'Motion doesn’t publish creator scores yet, so the deck is valued by official rank (#1 = 1,000 … last ≈ ' + fInt(1000 / state.board.N) + ') × card boost. ') +
       (lu.usesPredicted ? '<b>Stars marked ≈ are estimated from rank</b>, so the real total may differ: add the stars your cards show with <b>Edit cards</b>. ' : '') +
@@ -568,13 +585,22 @@
     if (!r && MS.locks && MS.locks.load && Date.now() - askedLocks > 60e3) { askedLocks = Date.now(); MS.locks.load(); }
     return r || TOUR_DEFAULT;
   }
+  function freezeHtml(r) {
+    if (!r.freezeStars) return '';
+    if (r.stars) {
+      var n = state.board.list.filter(function (c) { return frozenStars(c, r); }).length;
+      return ' <b>Stars are frozen</b> for this tournament as of ' + esc(fTime(r.starsAt)) + ', so decks here count those' + (n ? ', not today’s (' + n + ' creator' + (n === 1 ? ' has' : 's have') + ' changed since)' : '') + '.';
+    }
+    return r.starsAt ? ' Motion froze the stars for this tournament, but we couldn’t read them right now: these are today’s, so check the total in the game.'
+      : ' Motion will freeze the stars for this tournament. Until then these are today’s and can still change.';
+  }
   function rulesHtml(r, cap) {
     var caps = ['rare', 'epic', 'legendary'].filter(function (k) { return r.caps[k] != null; })
       .map(function (k) { return r.caps[k] + ' ' + k; }).join(' · ');
     var dates = r.startsAt ? ' (' + new Date(r.startsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + '–' + new Date(r.endsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) + ')' : '';
     return (MS.locks && MS.locks.switchHtml ? MS.locks.switchHtml() : '') +
       '<p class="lineup-rules"><b>' + (r.commons ? 'Commons tournament' : 'Tournament') + esc(dates) + ':</b> ' + r.size + ' creators, up to <b>' + r.starCap + '★</b>' + (r.commons ? ', <b>common cards only</b>' : caps ? ', at most ' + esc(caps) : '') + '.' +
-      (r.locksAt && Date.parse(r.locksAt) > Date.now() ? ' Lineups lock ' + esc(fTime(r.locksAt)) + '.' : '') +
+      (r.locksAt && Date.parse(r.locksAt) > Date.now() ? ' Lineups lock ' + esc(fTime(r.locksAt)) + '.' : '') + freezeHtml(r) +
       (cap !== r.starCap ? ' <button type="button" class="status-refresh" id="cap-tour" data-cap="' + r.starCap + '">Use ' + r.starCap + '★</button>' : '') + '</p>';
   }
   // What a pack's 7 random cards would cost at today's cheapest listings, using the docs' drop rates:
@@ -1239,7 +1265,7 @@
     $('mobile-sort').innerHTML = '<span>Sort</span>' + SORTS.filter(function (s) { return hasStats || !STAT_SORTS[s.key]; })
       .map(function (s) { return sortBtn(s.key === 'rank' ? { key: 'rank', label: 'Rank' } : s); }).join('');
 
-    var list = state.board.list;
+    var list = state.board.list, froze = nextFrozen();
     var max = {};
     STAT_COLS.forEach(function (s) { max[s.key] = Math.max.apply(null, list.map(function (c) { return s.get(c) || 0; }).concat([0])); });
     if (state.find) { var hit = {}; findCreators(state.find).forEach(function (c) { hit[c.key] = 1; }); list = list.filter(function (c) { return hit[c.key]; }); }
@@ -1265,7 +1291,8 @@
         '<span class="r-score">' + deltaHtml(c.delta) + '<small>change</small>' + sparkline(c, 64, 18) + '</span>' +
         '<span class="r-subs">' + (hasStats ? subs : '<span class="muted r-nostats">' + noStats + '</span>') + '</span>' +
         '<span class="r-stars"><span class="pred" title="' + (c.stars != null ? 'Stars from the game' : 'Estimated from rank') + '">' + starsText(c) + '</span>' + (c.score != null && state.board.hasScores ? '<br><small title="Motion Score from the game (top = 1,000)">' + fInt(c.score) + ' pts</small>' : '') +
-          (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') + '</span>' +
+          (c.starsFrom === 'game' ? '' : '<br><small>' + (c.starsFrom === 'yours' ? 'your card' : 'from rank') + '</small>') +
+          (frozenStars(c, froze) ? '<br><small class="r-froze" title="Motion froze stars on ' + esc(fTime(froze.starsAt)) + ' for the tournament that starts ' + esc(fDay(froze.startsAt)) + ': in its decks this creator counts ' + frozenStars(c, froze) + '★">' + frozenStars(c, froze) + '★ in decks</small>' : '') + '</span>' +
         '<span class="r-value">' + (hasStats ? '<b>' + fK(c.reach) + '</b><small>views · 3 days</small>' : '') + '</span>' +
         '<span class="r-card">' + (MS.sales && c.id ? MS.sales.rowCell(c.id) : '') + '</span>' +
       '</button>';
@@ -1282,7 +1309,7 @@
     $('how-body').innerHTML =
       '<div class="card-cut how-card"><h3>Official <em>leaderboard</em></h3><p>The order comes straight from Motion’s public leaderboard (<a href="https://leaderboard.motion.game" target="_blank" rel="noopener">leaderboard.motion.game</a>), which Motion refreshes every 4 hours. Arrows show the change since its last update; press Refresh to reload. Motion Scores come from the game’s own leaderboard (the one in the Pack Shop).</p></div>' +
       (state.board && state.board.list.every(function (c) { return c.stars != null; })
-        ? '<div class="card-cut how-card"><h3><em>Stars</em></h3><p>Each creator’s star rating (1–8) comes straight from the game, which updates stars every 30 minutes. Ranks and Motion Scores change every 4 hours, so a creator’s stars can move while their rank stays the same. If the game doesn’t answer, stars are estimated (≈) from rank with Fantasy Top’s published split.</p></div>'
+        ? '<div class="card-cut how-card"><h3><em>Stars</em></h3><p>Each creator’s star rating (1–8) comes straight from the game, which updates stars every 30 minutes. Ranks and Motion Scores change every 4 hours, so a creator’s stars can move while their rank stays the same. For a tournament Motion can freeze the stars before lineups open: Build a deck then counts the frozen ones. If the game doesn’t answer, stars are estimated (≈) from rank with Fantasy Top’s published split.</p></div>'
         : '<div class="card-cut how-card"><h3>Stars <em>≈</em></h3><p>Until real stars from the game load, each creator’s stars are estimated from their rank with Fantasy Top’s published split: ' + esc(bands) + '. Real stars in the game can differ.</p></div>') +
       '<div class="card-cut how-card"><h3>Build a <em>deck</em></h3><p>Five different creators whose stars fit under your cap. ' + (state.board && state.board.hasScores ? 'Each creator is worth their Motion Score (top = 1,000)' : 'Each creator is worth their rank (#1 = 1,000, the last ≈ ' + (state.board ? fInt(1000 / state.board.N) : '13') + ')') + ' × your card’s boost:</p><ul>' +
         RARITIES.map(function (r) { return '<li>' + rarityLabel(r) + ': ' + cfg.cardBoosts[r] + '×</li>'; }).join('') + '</ul>' +
@@ -1388,7 +1415,13 @@
       '<p class="muted ch-note">Motion’s own analytics, updated once a day. Percentages compare with the 3 days before.</p></section>';
   }
   MS.onSales = function () { if (state.board) { renderRanking(); if (state.budget != null || Object.keys(myCards).length) renderLineup(); } }; // Marketplace floors arrived or changed (js/sales.js)
-  MS.onLocks = function () { if (state.board) renderLineup(); }; // the tournament's rules arrived (js/locks.js)
+  var frozenSig = '';
+  MS.onLocks = function () {
+    if (!state.board) return;
+    renderLineup();
+    var r = nextFrozen(), sig = r ? r.id : '';
+    if (sig !== frozenSig) { frozenSig = sig; renderRanking(); MS.refreshDetail(); } // the frozen stars show there too
+  }; // the tournament's rules arrived (js/locks.js)
   MS.refreshDetail = function () {
     if (!detailKey || !$('detail').open) return;
     var st = $('detail').scrollTop; openDetail(detailKey, true); $('detail').scrollTop = st;
@@ -1422,7 +1455,7 @@
       tile('Official rank', '#' + c.position, 'as of ' + esc(shortTime(state.official.asOf))) +
       tile('Last update', moveText(c.delta), 'change in rank') +
       tile(since, c.weekChange != null ? moveText(c.weekChange) : '—', c.basePos ? '#' + c.basePos + ' → #' + c.position : 'no history yet') +
-      tile('Stars', starsText(c), c.starsFrom === 'yours' ? 'from your card' : c.stars != null ? 'from the game' : 'estimated from rank', 'hot') +
+      tile('Stars', starsText(c), frozenStars(c, nextFrozen()) ? 'now · ' + frozenStars(c, nextFrozen()) + '★ in tournament decks (frozen)' : c.starsFrom === 'yours' ? 'from your card' : c.stars != null ? 'from the game' : 'estimated from rank', 'hot') +
       (b.hasScores && c.score != null ? tile('Motion Score', fInt(c.score), 'from the game, top = 1,000') : tile('Deck value', fInt(c.points), '× your card’s boost')) +
       swingTile(c) +
     '</div>';

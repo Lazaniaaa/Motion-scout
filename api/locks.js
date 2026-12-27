@@ -282,6 +282,7 @@ async function build(opts) {
       startsAt: t.startsAt, endsAt: t.endsAt, lineupSize: t.lineupSize, maxLineupsPerOwner: t.maxLineupsPerOwner, uniqueCreators: t.enforceUniqueTalents !== false,
       constraints: t.constraints || null, entryFee: t.entryFee, lineups: 0, owners: 0, replaced: 0, cancelled: 0, released: 0,
       cards: 0, byRarity: [0, 0, 0, 0], picks: {}, avgStars: null };
+    if (t.freezeStars) o.freezeStars = true; // decks count the stars of one moment (step 9)
     tourById[o.id] = o;
     return o;
   });
@@ -398,6 +399,13 @@ async function build(opts) {
   await pool(tourList.filter((T) => T.label), 4, async (T) => {
     try { T.entrantsApi = (await getJson(API + '/tournaments/' + T.id + '/entrant-count')).entrantCount; } catch (e) { T.entrantsApi = null; }
     try { T.prizes = prizesOf(await getJson(API + '/tournaments/' + T.id)); } catch (e) { T.prizes = null; }
+  });
+
+  // 9. the frozen stars of the tournaments that aren't over: what decks are built with, instead of today's
+  await pool((Array.isArray(tours) ? tours : []).filter((t) => t.freezeStars && t.frozenStarsAsOf > 0 && Date.parse(t.endsAt) > Date.now()), 1, async (t) => {
+    const T = tourById[t.tournamentId.toLowerCase()];
+    T.starsAt = new Date(t.frozenStarsAsOf * 1000).toISOString();
+    try { T.stars = (await require('./_stars.js').frozen(t)).stars; } catch (e) { T.stars = null; } // the page says so and uses today's
   });
 
   return {

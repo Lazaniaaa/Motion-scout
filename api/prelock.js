@@ -3,7 +3,8 @@
  * times a day into the public motion-log branch; this picks the last save before the lock.
  * Answer: { tournament, locksAt, at, floors: { "<creator id>|<rarity>": price }, starsAt, stars: { "<first 8 of creator id>": 1-8 } },
  * at = null when no save is close enough. Stars are the last ones saved at least STARS_BEFORE ahead of the lock (the stars
- * players saw while making their decks), from the leaderboard saves (scores/) and the star saves (stars/).
+ * players saw while making their decks), from the leaderboard saves (scores/) and the star saves (stars/); when Motion froze
+ * the stars for the tournament, those.
  * Once the lock has passed the answer never changes, so the CDN keeps it for a day.
  */
 'use strict';
@@ -91,7 +92,9 @@ async function build(id) {
       try { const j = JSON.parse(l); if (j && j.asOf && j.stars) snaps[j.asOf] = Object.assign(snaps[j.asOf] || {}, j.stars); } catch (e) { /* a broken line */ }
     });
   }
-  const starsAt = Object.keys(snaps).filter((at) => Date.parse(at) <= until && Date.parse(at) > lock - 3 * MAX_AGE).sort().pop() || null;
+  const froze = await require('./_stars.js').frozen(t);
+  if (froze) snaps[froze.asOf] = froze.stars;
+  const starsAt = froze ? froze.asOf : Object.keys(snaps).filter((at) => Date.parse(at) <= until && Date.parse(at) > lock - 3 * MAX_AGE).sort().pop() || null;
   return { tournament: t.tournamentId, locksAt: t.lineupLocksAt, at: before, floors, starsAt, stars: starsAt ? snaps[starsAt] : null, locked: Date.now() >= lock };
 }
 

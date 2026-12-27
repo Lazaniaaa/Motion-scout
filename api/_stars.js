@@ -34,4 +34,30 @@ async function freshen(rows) {
   } catch (e) { return null; }
 }
 
-module.exports = { read, freshen };
+/* Since the tournament of 28 Dec 2026 Motion freezes the stars before lineups open (freezeStars, frozenStarsAsOf in seconds):
+ * every deck counts the stars of that moment, however they move afterwards. Its leaderboard answers for a past time too.
+ * { asOf, stars: { "<first 8 of creator id>": 1-8 } }, or null when this tournament has no frozen stars (yet).
+ * They never change once set, so each moment is asked for once. */
+const LIST = 'https://motion.game/api/analytics/leaderboards/global';
+const kept = {};
+async function frozen(t) {
+  const at = t && t.freezeStars && t.frozenStarsAsOf > 0 ? t.frozenStarsAsOf * 1000 : 0;
+  if (!at) return null;
+  if (kept[at]) return kept[at];
+  const iso = new Date(at).toISOString().replace('.000Z', 'Z'), stars = {};
+  let asOf = null;
+  for (let offset = 0, guard = 0; offset != null && guard < 10; guard++) {
+    const r = await fetch(LIST + '?limit=100&offset=' + offset + '&asOf=' + iso, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error('frozen stars HTTP ' + r.status);
+    const j = await r.json();
+    asOf = j.asOf;
+    // it answers with the last count up to that time (one every 4 hours); anything else would be other stars
+    if (!(Date.parse(asOf) <= at && at - Date.parse(asOf) < 5 * 36e5)) throw new Error('frozen stars: got ' + asOf + ' for ' + iso);
+    (j.results || []).forEach((x) => { if (x.starScore >= 1 && x.starScore <= 8) stars[String(x.talentId).slice(0, 8)] = x.starScore; });
+    offset = j.pagination && j.pagination.nextOffset != null ? j.pagination.nextOffset : null;
+  }
+  if (!Object.keys(stars).length) throw new Error('frozen stars: empty list');
+  return (kept[at] = { asOf: iso, stars });
+}
+
+module.exports = { read, freshen, frozen };

@@ -163,9 +163,10 @@
   function rowsFor() {
     // picks: this tournament's own lineups; an answer without them counts every active lineup, so divide by all of those
     var ri = RAR.indexOf(view.rarity), t = current(), own = t && t.picks, lineups = own ? t.lineups : allLineups();
+    var froze = (t && t.stars) || {};
     return data.creators.map(function (c) {
       var s = ri < 0 ? sum(c.supply) : c.supply[ri], l = ri < 0 ? sum(c.locked) : c.locked[ri];
-      return { c: c, supply: s, locked: l, free: Math.max(0, s - l), pct: pct(l, s), picks: pct(own ? own[c.id.slice(0, 8)] || 0 : c.picks, lineups), of: lineups, stars: c.stars };
+      return { c: c, supply: s, locked: l, free: Math.max(0, s - l), pct: pct(l, s), picks: pct(own ? own[c.id.slice(0, 8)] || 0 : c.picks, lineups), of: lineups, stars: froze[c.id.slice(0, 8)] || c.stars };
     }).filter(function (r) { return r.supply > 0 || r.locked > 0; });
   }
   var COLS = [
@@ -192,7 +193,7 @@
     }).join('') + '</div>';
     var body = rows.map(function (r) {
       var c = r.c, av = MS.pfp ? MS.pfp(c.id) : '';
-      var stars = c.stars ? '<span class="lk-stars">' + c.stars + '★</span>' : '';
+      var stars = r.stars ? '<span class="lk-stars"' + (c.stars && r.stars !== c.stars ? ' title="Frozen for this tournament. Now ' + c.stars + '★"' : '') + '>' + r.stars + '★</span>' : '';
       var mix = view.rarity === 'all' ? RAR.map(function (rr, i) {
         return c.supply[i] ? '<i style="color:' + RAR_COLOR[rr] + '" title="' + rr + ': ' + c.locked[i] + ' locked of ' + c.supply[i] + '">' + rr.charAt(0).toUpperCase() + ' ' + c.locked[i] + '/' + c.supply[i] + '</i>' : '';
       }).join('') : '';
@@ -442,11 +443,18 @@
       return { id: t.id, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, tours: Math.max(1, same.length), lineups: same.length ? sum(same.map(function (x) { return x.lineups || 0; })) : t.lineups };
     },
     switchHtml: switchHtml,
+    // the nearest tournament with frozen stars, whichever one the switch shows: for the leaderboard and creator pages
+    frozen: function () {
+      var t = data && coming().filter(function (x) { return x.stars; })[0];
+      return t ? { id: t.id, startsAt: t.startsAt, starsAt: t.starsAt, stars: t.stars } : null;
+    },
     rules: function () {
       if (!data) return null;
       var t = current(), c = t && t.constraints;
       if (!c || !(c.starCap > 0)) return null;
       return { id: t.id, commons: commons(t), label: t.label, opensAt: t.opensAt, locksAt: t.locksAt, startsAt: t.startsAt, endsAt: t.endsAt, size: t.lineupSize || 5, starCap: c.starCap,
+        // the stars Motion froze for it: { first 8 of creator id: stars }, null if it has none (yet) or they couldn't be read
+        freezeStars: !!t.freezeStars, starsAt: t.starsAt || null, stars: t.stars || null,
         caps: { rare: c.rareCardCap, epic: c.epicCardCap, legendary: c.legendaryCardCap } };
     },
     show: function () {
