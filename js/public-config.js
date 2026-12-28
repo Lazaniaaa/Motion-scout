@@ -27,7 +27,7 @@
     // Cached copy of the reads above on Vercel (api/data.js), used when the page is served from Vercel
     // (*.vercel.app, or dataHost if the site moves to its own domain).
     dataUrl: '/api/data',
-    dataHost: '',
+    dataHost: 'lazaniaaa.github.io', // the spare copy on GitHub Pages, for when Vercel is down
 
     // Motion's public leaderboard (rank only, no scores). Shown as "Official #N". Empty = off.
     officialUrl: 'https://leaderboard.motion.game/api/leaderboard',
@@ -47,9 +47,9 @@
     starBands: [0, 7, 18, 32, 50, 68, 82, 93]
   };
 
-  // The data answers (/api/sales, /api/packs, /api/locks …) come from our own server first, so Vercel's free plan isn't
-  // spent on them; if it doesn't answer (down, slow, 5xx), the same request goes to Vercel's /api as before, and the
-  // server is skipped for 5 minutes. The site, its pictures and /api/card stay on Vercel. localStorage motionScout.dataServer = 'on' or
+  // The data answers (/api/sales, /api/packs, /api/locks …) come from our own server, so Vercel's free plan isn't
+  // spent on them; if it doesn't answer (down, slow, 5xx), the same request goes to the site's /api, which since 28 Dec 2026
+  // only redirects to that server: a second try. The site and its pictures stay on Vercel. localStorage motionScout.dataServer = 'on' or
   // 'off' overrides the default (on, except on localhost, which runs its own /api).
   var DATA_SERVER = 'https://45-76-86-120.sslip.io', DATA_ROUTES = /\/api\/(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data)(?=[?#]|$)/;
   var DOWN_KEY = 'motionScout.dataServerDown', DOWN_FOR = 5 * 60e3, downAt = 0;

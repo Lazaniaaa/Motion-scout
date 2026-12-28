@@ -1,4 +1,11 @@
 {
+  "redirects": [
+    {
+      "source": "/api/:name(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|card)",
+      "destination": "https://45-76-86-120.sslip.io/api/:name",
+      "permanent": false
+    }
+  ],
   "images": {
     "sizes": [
       256,
