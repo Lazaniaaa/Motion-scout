@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261229zzzzR">
+  <link rel="stylesheet" href="css/style.css?v=20261229zzzzS">
   <style>
     .wr { max-width: 940px; padding-top: 28px; padding-bottom: 56px; }
     .wr-brand { display: inline-block; color: var(--text); text-decoration: none; font: italic 400 24px/1 var(--f-head); text-transform: uppercase; }
@@ -38,8 +38,12 @@
     .wr-row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-top: 16px; }
     .wr-row label { display: inline-flex; gap: 9px; align-items: center; min-height: 40px; cursor: pointer; }
     .wr-row input { width: 19px; height: 19px; accent-color: var(--pink); }
-    [data-phase="story"] .wr-after, [data-phase="card"] .wr-while, [data-phase="film"] .wr-while { display: none; }
-    [data-phase="story"] #wr-pic canvas { cursor: pointer; }
+    /* the story plays over the whole screen */
+    .wr-full { position: fixed; inset: 0; z-index: 50; background: #020a18; }
+    .wr-full[hidden] { display: none; }
+    .wr-full canvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: manipulation; }
+    .wr-full .link-btn { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); min-height: 44px; padding: 0 18px; font-size: 16px; color: rgba(255, 255, 255, 0.75); }
+    @media (orientation: portrait) { .wr-full .link-btn { bottom: 48px; } }
     /* now and then light runs over the button, like sun over polished metal */
     .wr-shine { position: relative; overflow: hidden; }
     .wr-shine::after { content: ''; position: absolute; inset: -2px auto -2px 0; width: 46%; pointer-events: none; transform: translateX(-130%);
@@ -64,10 +68,9 @@
     </form>
     <p class="wallet-status muted" id="wr-status" aria-live="polite"></p>
     <p class="muted wr-note">Copy the address from your Motion profile. Only the address is needed: never a password, a key or a signature. It goes to Motion Scout’s server for the count and is remembered on this device only.</p>
-    <section id="wr-out" aria-label="Your card" data-phase="story" hidden>
+    <section id="wr-out" aria-label="Your card" data-phase="card" hidden>
       <div id="wr-pic"></div>
-      <div class="wr-row wr-while"><button type="button" class="link-btn" id="wr-skip">Skip to the card</button></div>
-      <div class="wr-row wr-after">
+      <div class="wr-row">
         <button type="button" class="btn btn-pink wr-shine" id="wr-video"><span>Make a video</span></button>
         <button type="button" class="btn" id="wr-x"><span>Post on X</span></button>
         <button type="button" class="btn" id="wr-share" hidden><span>Share</span></button>
@@ -75,16 +78,20 @@
         <button type="button" class="btn" id="wr-save"><span>Download</span></button>
       </div>
       <p class="muted" id="wr-say" role="status"></p>
-      <div class="wr-row wr-after">
+      <div class="wr-row">
         <label><input type="checkbox" id="wr-addr"> Show my address</label>
         <button type="button" class="link-btn" id="wr-again">Play it again</button>
       </div>
     </section>
     <p class="muted wr-note" style="margin-top:40px">Nov 30 to Dec 30, 2026. From the Fluent blockchain and Motion’s tournament boards. Best finish counts finished tournaments only. Community tool, made by <a href="https://x.com/NotYur" target="_blank" rel="noopener">@NotYur</a>.</p>
   </main>
-  <script src="js/public-config.js?v=20261229zzzzR"></script>
-  <script src="js/share-card.js?v=20261229zzzzR"></script>
-  <script src="js/card-images.js?v=20261229zzzzR"></script>
-  <script src="js/wrapped.js?v=20261229zzzzR"></script>
+  <div class="wr-full" id="wr-full" role="dialog" aria-modal="true" aria-label="Your month on Motion" hidden>
+    <canvas aria-label="Your month, one number at a time. The card with all of them is on the page underneath." role="img"></canvas>
+    <button type="button" class="link-btn" id="wr-skip" aria-label="Skip to the card">Skip</button>
+  </div>
+  <script src="js/public-config.js?v=20261229zzzzS"></script>
+  <script src="js/share-card.js?v=20261229zzzzS"></script>
+  <script src="js/card-images.js?v=20261229zzzzS"></script>
+  <script src="js/wrapped.js?v=20261229zzzzS"></script>
 </body>
 </html>
