@@ -51,7 +51,7 @@
   // spent on them; if it doesn't answer (down, slow, 5xx), the same request goes to the site's /api, which since 28 Dec 2026
   // only redirects to that server: a second try. The site and its pictures stay on Vercel. localStorage motionScout.dataServer = 'on' or
   // 'off' overrides the default (on, except on localhost, which runs its own /api).
-  var DATA_SERVER = 'https://45-76-86-120.sslip.io', DATA_ROUTES = /\/api\/(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data)(?=[?#]|$)/;
+  var DATA_SERVER = 'https://45-76-86-120.sslip.io', DATA_ROUTES = /\/api\/(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|wrapped)(?=[?#]|$)/;
   var DOWN_KEY = 'motionScout.dataServerDown', DOWN_FOR = 5 * 60e3, downAt = 0;
   function serverOn() {
     var pick = null;

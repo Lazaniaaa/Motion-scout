@@ -1,9 +1,15 @@
 {
   "redirects": [
     {
-      "source": "/api/:name(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|card)",
+      "source": "/api/:name(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|card|wrapped)",
       "destination": "https://45-76-86-120.sslip.io/api/:name",
       "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/wrapped",
+      "destination": "/wrapped.html"
     }
   ],
   "images": {

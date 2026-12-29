@@ -1,6 +1,7 @@
 /* PnL replay: one wallet's profit or loss from its first card to now, as an MP4 made in the browser (nothing is uploaded).
  *   MotionScout.pnlVideo.history(wallet, ctx, result) → { pts, marks } the PnL over time
  *   MotionScout.pnlVideo.make(wallet, ctx, result, { amounts, address, alive(), progress(0..1) }) → Promise<Blob video/mp4>; blob.silent: this browser couldn't make the sound
+ *   MotionScout.pnlVideo.film(scene, { alive(), progress(0..1) }) → the same for any scene (js/wrapped.js)
  *   MotionScout.pnlVideo.supported() → can this browser encode it (WebCodecs with H.264)
  * wallet and result: what js/pnl-card.js reads and returns. ctx: its ctx plus { sales, at, creator(id) → { name, avatar } }.
  * ctx.at: the moment the wallet was read at. The card's prices are the same pricer's (js/pnl-card.js) at that moment, so the line ends on its number.
@@ -349,14 +350,16 @@
 
   function make(w, ctx, r, o) {
     if (!supported()) return Promise.reject(new Error('this browser can’t make videos; try a recent Chrome, Edge or Safari'));
+    return scene(w, ctx, r, o).then(function (sc) { sc.cues = cues(sc.history, sc.timeline); return film(sc, o); });
+  }
+  // any scene as an MP4: { frames, fps, draw(canvas, frame number), cues: [{ t, big, type, chord }] }
+  function film(sc, o) {
     var alive = o.alive || function () { return true; };
-    return scene(w, ctx, r, o).then(function (sc) {
-      return config(sc.fps).then(function (cfg) {
-        if (!cfg) throw new Error('this browser can’t make MP4 videos; try a recent Chrome, Edge or Safari');
-        return encode(sc, cfg, alive, o.progress).catch(function (e) { // a device can promise 1080p and then fail at it: once more in 720p
-          if (cfg.height === 720 || !alive()) throw e;
-          return config(sc.fps, true).then(function (less) { if (!less) throw e; return encode(sc, less, alive, o.progress); });
-        });
+    return config(sc.fps).then(function (cfg) {
+      if (!cfg) throw new Error('this browser can’t make MP4 videos; try a recent Chrome, Edge or Safari');
+      return encode(sc, cfg, alive, o.progress).catch(function (e) { // a device can promise 1080p and then fail at it: once more in 720p
+        if (cfg.height === 720 || !alive()) throw e;
+        return config(sc.fps, true).then(function (less) { if (!less) throw e; return encode(sc, less, alive, o.progress); });
       });
     });
   }
@@ -377,7 +380,7 @@
       if (n >= sc.frames) return enc.flush().then(function () {
         if (broken) throw broken;
         if (!avcC || chunks.length !== sc.frames) throw new Error('the encoder left frames out');
-        return sound(cues(sc.history, sc.timeline), sc.frames / sc.fps).then(aac).catch(function () { return null; }).then(function (a) {
+        return sound(sc.cues, sc.frames / sc.fps).then(aac).catch(function () { return null; }).then(function (a) {
           var blob = mp4(chunks, avcC, cfg.width, cfg.height, sc.fps, a);
           blob.silent = !a;
           return blob;
@@ -394,5 +397,5 @@
     return Promise.resolve().then(function () { enc.configure(cfg); return next(); }).finally(function () { shut(enc); cv.width = cv.height = 0; });
   }
 
-  MS.pnlVideo = { make: make, scene: scene, history: history, supported: supported, _test: { steps: steps, highlights: highlights, timeline: timeline, mp4: mp4, cues: cues, sound: sound, aac: aac } };
+  MS.pnlVideo = { make: make, film: film, scene: scene, history: history, supported: supported, _test: { steps: steps, highlights: highlights, timeline: timeline, mp4: mp4, cues: cues, sound: sound, aac: aac } };
 })();

@@ -458,4 +458,4 @@ async function trades(wallet, at) { // at: read up to this block (else to the ne
   };
 }
 
-module.exports = { build, trades, PRICE_RULE, _test: { receiptTrades, splitUnits, prizeList, moveList } };
+module.exports = { build, trades, PRICE_RULE, chain: { rpc, CARDS, SINGLE, BATCH, LAUNCH_BLOCK, MAX_RANGE, EXCHANGE, STABLE, BLEND, PRIZE_PAYER, ERC20_TRANSFER }, _test: { receiptTrades, splitUnits, prizeList, moveList } };
