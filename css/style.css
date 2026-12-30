@@ -1621,3 +1621,18 @@ main.wrap { padding-top: 26px; }
 .oc-gnote { margin: 0 0 8px; font-size: 14px; }
 @media (max-width: 700px) { .oc-minis2 { grid-template-columns: 1fr; } }
 .pk-vlow { color: var(--warn); font-weight: 600; }
+
+/* ---------- the note about Motion Wrapped: above the tournament pill and the Feedback button ---------- */
+.wr-note { position: fixed; left: 16px; bottom: 74px; z-index: 40; width: min(400px, calc(100vw - 20px)); filter: drop-shadow(0 0 1px var(--pink)) drop-shadow(0 14px 34px rgba(0, 0, 0, 0.6)); animation: wr-note 0.45s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.wr-note[hidden] { display: none; }
+.wr-note-in { position: relative; display: flex; align-items: center; gap: 16px; padding: 18px 40px 18px 18px; border: 1px solid var(--pink); background: linear-gradient(140deg, #3a1236, var(--navy-2) 58%); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+.wr-note-art { flex: 0 0 92px; width: 92px; }
+.wr-note-k { margin: 0; font: 700 13px/1 var(--f-cond); letter-spacing: 0.16em; text-transform: uppercase; color: var(--cyan); }
+.wr-note-t { margin: 7px 0 0; font: 400 25px/1.05 var(--f-head); text-transform: uppercase; color: var(--text); }
+.wr-note-s { margin: 6px 0 12px; font-size: 14px; line-height: 1.35; color: #D6E0F0; }
+.wr-note .btn { margin-left: 4px; text-decoration: none; }
+.wr-note-x { position: absolute; right: 8px; top: 14px; width: 32px; height: 32px; padding: 0; cursor: pointer; font-size: 15px; color: var(--muted); background: none; border: 0; }
+.wr-note-x:hover { color: var(--text); }
+@keyframes wr-note { from { transform: translateY(30px); opacity: 0; } }
+@media (max-width: 640px) { .wr-note { left: 10px; bottom: 58px; } .wr-note-in { gap: 12px; padding: 16px 34px 16px 14px; } .wr-note-art { flex-basis: 76px; width: 76px; } .wr-note-t { font-size: 22px; } }
+@media (prefers-reduced-motion: reduce) { .wr-note { animation: none; } }
