@@ -23,16 +23,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=20261230zzzzU">
+  <link rel="stylesheet" href="css/style.css?v=20261230zzzzV">
   <style>
     .wr { max-width: 940px; padding-top: 28px; padding-bottom: 56px; }
-    .wr-brand { display: inline-block; color: var(--text); text-decoration: none; font: italic 400 24px/1 var(--f-head); text-transform: uppercase; }
     .wr h1 { margin: 44px 0 0; font: 400 clamp(54px, 13vw, 118px)/0.98 var(--f-head); text-transform: uppercase; color: var(--pink); text-shadow: 0 0 40px rgba(255, 57, 119, 0.45); }
     .wr-lead { margin: 16px 0 0; max-width: 34em; font-size: 19px; }
     .wr-form { margin-top: 24px; }
     .wr-form input { max-width: none; }
     .wr-note { margin: 12px 0 0; font-size: 14px; }
-    #wr-out { margin-top: 36px; scroll-margin-top: 16px; }
+    #wr-out { margin-top: 36px; scroll-margin-top: 74px; }
     #wr-pic canvas, #wr-pic video { display: block; width: 100%; height: auto; border-radius: 14px; }
     .wr-row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-top: 16px; }
     .wr-row label { display: inline-flex; gap: 9px; align-items: center; min-height: 40px; cursor: pointer; }
@@ -57,8 +56,23 @@
   <script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
+  <nav class="topnav" aria-label="Sections">
+    <div class="wrap topnav-inner">
+      <a class="topnav-brand" href="./#build" aria-label="Motion Scout, Build a deck"><span>Motion</span><span class="logo-accent">Scout</span></a>
+      <div class="topnav-links">
+        <a href="wrapped" class="topnav-wrapped active" aria-current="page">Wrapped</a>
+        <a href="./#build" class="topnav-cta">Build a deck</a>
+        <a href="./#pnl" class="topnav-pnl">Check my PnL</a>
+        <a href="./#leaderboard">Leaderboard</a>
+        <a href="./#locks">Locks</a>
+        <a href="./#insights">Insights</a>
+        <a href="./#onchain">Onchain</a>
+        <a href="./#map">Map</a>
+        <a href="./#about">About</a>
+      </div>
+    </div>
+  </nav>
   <main class="wrap wr">
-    <a class="wr-brand" href="./">Motion <span class="logo-accent">Scout</span></a>
     <h1>Motion<br>Wrapped</h1>
     <p class="wr-lead">Your first month on Motion on one card: packs, rarest pulls, lineups, best finish and the creator you drafted most.</p>
     <form class="wallet-form wr-form" id="wr-form">
@@ -88,9 +102,9 @@
     <canvas aria-label="Your month, one number at a time. The card with all of them is on the page underneath." role="img"></canvas>
     <button type="button" class="link-btn" id="wr-skip" aria-label="Skip to the card">Skip</button>
   </div>
-  <script src="js/public-config.js?v=20261230zzzzU"></script>
-  <script src="js/share-card.js?v=20261230zzzzU"></script>
-  <script src="js/card-images.js?v=20261230zzzzU"></script>
-  <script src="js/wrapped.js?v=20261230zzzzU"></script>
+  <script src="js/public-config.js?v=20261230zzzzV"></script>
+  <script src="js/share-card.js?v=20261230zzzzV"></script>
+  <script src="js/card-images.js?v=20261230zzzzV"></script>
+  <script src="js/wrapped.js?v=20261230zzzzV"></script>
 </body>
 </html>

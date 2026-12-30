@@ -2133,10 +2133,10 @@
 
   /* ---------- the Wrapped note: until it's opened or closed once; gone by mid-January ---------- */
   (function () {
-    var note = $('wr-note'), KEY = 'motionScout.wrappedNote.v1';
+    var note = $('wnote'), KEY = 'motionScout.wrappedNote.v1';
     if (!note || lsGet(KEY) || Date.now() > Date.UTC(2027, 0, 15)) return;
     function done() { lsSet(KEY, '1'); note.hidden = true; }
-    note.querySelector('.wr-note-x').addEventListener('click', done);
+    note.querySelector('.wnote-x').addEventListener('click', done);
     note.querySelector('a').addEventListener('click', function () { lsSet(KEY, '1'); });
     setTimeout(function () { note.hidden = false; }, 1200);
   })();
