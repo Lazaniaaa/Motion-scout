@@ -6,7 +6,7 @@ A community tool for **Motion**, made during the Motion Mogathon: Motion's offic
 
 ## What you get
 
-- **How to play:** a 7-card walkthrough of cards, lineups, tournament week and scoring, from docs.motion.game.
+- **Wrapped:** a player's first month on Motion (Nov 30 – Dec 30, 2026) by wallet address: packs, rarest pulls, lineups, prizes and best finish, one number at a time, then as a card or a video to post. No dollar amounts.
 - **Build a deck:** the best 5 different creators for any star cap from 8 to 40, valued by Motion's official rank × your card boosts. Add the cards you own, with their rarity and stars, under *My cards*.
 - **My lineup this week:** track the five you submitted, from Monday's lineup lock to Friday's results.
 - **Leaderboard and Movers:** Motion's official creator ranks with a trend line for each creator, the biggest climbers and fallers since Monday's lock or over the last 24 hours (`?movers=day` opens that view), and social stats from X where available. Hover a chart (or tap it on a phone) to see the rank or the views at each point.

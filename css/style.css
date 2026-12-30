@@ -475,76 +475,6 @@ table.tbl { width: 100%; border-collapse: collapse; font: 500 14px/1.3 var(--f-c
 .cap-ctl b { color: var(--cyan); font-size: 18px; margin-left: -6px; }
 @media (max-width: 420px) { .cap-ctl input[type=range] { width: 110px; } }
 
-/* ---------- how to play: card deck ---------- */
-.hero-cta + .hero-cta { margin-left: 10px; }
-.deck-wrap { display: flex; flex-direction: column; align-items: center; overflow-x: clip; overflow-y: visible; padding: 0 4px; }
-.deck {
-  --dh: 400px;
-  position: relative; width: min(680px, 100%); height: calc(var(--dh) + 48px);
-  cursor: pointer; outline: none; touch-action: manipulation;
-}
-.deck:focus-visible .deck-card.is-top { box-shadow: 0 0 0 2px var(--cyan), 0 18px 40px rgba(0, 0, 0, 0.45); }
-.deck-card {
-  position: absolute; left: 0; right: 0; top: 0; height: var(--dh);
-  display: flex; flex-direction: column; padding: 20px 24px;
-  border-radius: 22px; border: 1px solid var(--line);
-  background: linear-gradient(155deg, var(--navy-3), var(--navy-2) 70%);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
-  transform-origin: 50% 100%;
-  transition: transform 0.45s cubic-bezier(0.2, 0.75, 0.25, 1), opacity 0.35s, box-shadow 0.2s;
-  will-change: transform;
-}
-.deck-card::before {
-  content: ''; position: absolute; left: 22px; right: 22px; top: 0; height: 4px; border-radius: 0 0 4px 4px; background: var(--pink);
-}
-.deck-card:nth-child(even)::before { background: var(--cyan); }
-.dc-head { display: flex; align-items: baseline; gap: 14px; }
-.dc-lead { font: 600 16px/1.3 var(--f-cond); color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
-.dc-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 22px; align-items: center; margin-top: 8px; }
-.dc-text ul { margin: 8px 0 0; padding-left: 18px; }
-.dc-text li { margin: 0 0 6px; font-size: 15px; line-height: 1.45; color: #D6E0F0; }
-.dc-text li b { color: var(--text); }
-.ht-step { font: 400 46px/1 var(--f-head); color: var(--pink); font-style: italic; }
-.deck-card:nth-child(even) .ht-step { color: var(--cyan); }
-.ht-step small { font-size: 18px; color: var(--muted); margin-left: 2px; }
-.ht-title { margin: 0; font: 400 30px/1.05 var(--f-head); text-transform: uppercase; letter-spacing: 0.02em; }
-.ht-art { width: 100%; height: 160px; }
-.deck-ctl { display: flex; align-items: center; gap: 16px; margin-top: 4px; }
-.deck-pos { font: 400 26px/1 var(--f-head); min-width: 70px; text-align: center; }
-.deck-hint { margin: 10px 0 0; font-size: 14px; text-align: center; }
-/* card art */
-.ht-art .a-card { fill: var(--navy); stroke: var(--muted); stroke-width: 1.5; }
-.ht-art .a-pink { stroke: var(--pink); }
-.ht-art .a-cyan { stroke: var(--cyan); }
-.ht-art .a-rare { stroke: #7AB8FF; fill: rgba(122, 184, 255, 0.15); }
-.ht-art .a-epic { stroke: #C9A3FF; fill: rgba(201, 163, 255, 0.18); }
-.ht-art .a-leg { stroke: #FFC857; fill: rgba(255, 200, 87, 0.2); }
-.ht-art .a-chip { fill: var(--cyan); stroke: none; }
-.ht-art .a-chip.a-epic { fill: #C9A3FF; }
-.ht-art .a-bar { fill: var(--muted); }
-.ht-art .a-line, .ht-art .a-cup { fill: none; stroke: var(--cyan); stroke-width: 1.8; stroke-linecap: round; }
-.ht-art .a-cup { stroke: #FFC857; }
-.ht-art .a-lock { fill: var(--cyan); }
-.ht-art .a-day { fill: transparent; stroke-width: 1.5; }
-.ht-art .a-day.a-cyan { fill: rgba(122, 253, 253, 0.18); stroke: var(--cyan); }
-.ht-art .a-day.a-pink { fill: rgba(255, 57, 119, 0.22); stroke: var(--pink); }
-.ht-art .a-bar-v.a-pink { fill: var(--pink); }
-.ht-art .a-bar-v.a-cyan { fill: rgba(122, 253, 253, 0.35); }
-.ht-art .a-base { stroke: var(--muted); stroke-width: 1; }
-.ht-art .a-lens { fill: rgba(255, 57, 119, 0.12); stroke: var(--pink); stroke-width: 3; stroke-linecap: round; }
-.ht-art .a-txt { fill: var(--text); font: 400 18px var(--f-head); }
-.ht-art .a-hot { fill: var(--pink); }
-.ht-art .a-mini { fill: var(--text); font: 700 10px var(--f-cond); letter-spacing: 0.04em; }
-@media (prefers-reduced-motion: reduce) { .deck-card { transition: none; } }
-@media (max-width: 640px) {
-  .deck { --dh: 560px; }
-  .deck-card { padding: 16px 16px; border-radius: 18px; }
-  .dc-body { grid-template-columns: 1fr; align-items: start; gap: 8px; }
-  .ht-art { height: 105px; }
-  .ht-title { font-size: 26px; }
-  .dc-text li { font-size: 14px; }
-  .hero-cta + .hero-cta { margin-left: 0; margin-top: 10px; }
-}
 
 /* data status line (replaces the old data bar) */
 .data-status { margin: 0 0 6px; font: 600 14px/1.4 var(--f-cond); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
@@ -591,6 +521,8 @@ html { scroll-behavior: smooth; }
 .topnav-links a.topnav-cta.active { color: #fff; box-shadow: inset 0 -3px 0 var(--cyan); }
 .topnav-links a.topnav-pnl { color: var(--cyan); border: 1px solid var(--cyan); padding: 8px 12px; margin: 0 4px; }
 .topnav-links a.topnav-pnl:hover { color: var(--navy); background: var(--cyan); }
+.topnav-links a.topnav-wrapped { color: var(--pink); }
+.topnav-links a.topnav-wrapped:hover { color: #fff; }
 /* nine items in one row: tighter before they'd have to scroll */
 @media (min-width: 641px) and (max-width: 1360px) { .topnav-inner { gap: 12px; } .topnav-links { gap: 2px; } .topnav-links a { padding: 8px 8px; font-size: 14px; letter-spacing: 0.05em; } .topnav-links a.topnav-cta { padding: 9px 13px; } .topnav-links a.topnav-pnl { padding: 8px 9px; } }
 .sc-qc-note { margin: 10px 0 0; font-size: 14px; color: var(--warn); }
@@ -630,7 +562,7 @@ html { scroll-behavior: smooth; }
 .lineup-pick .lp-rank { display: block; font: 400 22px/1 var(--f-head); color: var(--cyan); margin-bottom: 4px; }
 .modal-head .big + h2 + .big { font-size: 34px; }
 
-/* review fixes: refresh, missing stats, empty search, mobile deck controls */
+/* review fixes: refresh, missing stats, empty search */
 .status-refresh {
   margin-left: 8px; padding: 4px 10px; cursor: pointer; vertical-align: 1px;
   font: 700 12px/1.2 var(--f-cond); letter-spacing: 0.1em; text-transform: uppercase;
@@ -639,10 +571,6 @@ html { scroll-behavior: smooth; }
 .status-refresh:hover { color: var(--navy); background: var(--cyan); }
 .r-nostats { grid-column: 1 / -1; align-self: center; font-size: 14px; }
 .cards-empty { margin: 4px 0 10px; }
-@media (max-width: 640px) {
-  .deck-ctl { order: -1; margin: 0 0 10px; }
-  .deck-hint { order: -1; margin: 0 0 6px; }
-}
 
 /* ---------- rank history: sparklines, movers, my lineup ---------- */
 .spark { display: block; margin-top: 4px; overflow: visible; }
@@ -692,7 +620,7 @@ html { scroll-behavior: smooth; }
 
 /* ---------- tabs ---------- */
 [data-views][hidden] { display: none !important; }
-body:not([data-tab="play"]) main.wrap { padding-top: 26px; }
+main.wrap { padding-top: 26px; }
 .topnav-links a.active { color: var(--cyan); border-bottom-color: var(--pink); }
 .topnav-links a.topnav-cta.active { color: #fff; box-shadow: inset 0 -3px 0 var(--cyan); }
 

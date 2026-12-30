@@ -2081,15 +2081,15 @@
   }
 
   /* ---------- tabs: one view at a time, chosen by the URL hash ---------- */
-  // #play (How to play) · #build (Build a deck) · #leaderboard · #about. Old section links still work.
-  var TABS = ['play', 'build', 'leaderboard', 'locks', 'insights', 'onchain', 'map', 'about'];
+  // #build (Build a deck, the start page) · #leaderboard · #about. Old section links still work.
+  var TABS = ['build', 'leaderboard', 'locks', 'insights', 'onchain', 'map', 'about'];
   var pendingCreator = null; // #c/<handle>: open that creator's page once the leaderboard loads
   function creatorFromHash() {
     var m = (location.hash || '').match(/^#c\/([^\/]{1,80})$/);
     if (!m) return null;
     try { return decodeURIComponent(m[1]); } catch (e) { return null; }
   }
-  var OLD_HASH = { howto: 'play', top: 'play', 'lineup-section': 'build', 'check-section': 'build', deck: 'build',
+  var OLD_HASH = { play: 'build', howto: 'build', top: 'build', 'lineup-section': 'build', 'check-section': 'build', deck: 'build',
     'ranking-section': 'leaderboard', sales: 'leaderboard', packs: 'insights', pnl: 'onchain', roadmap: 'about', how: 'about' };
   var LS_TAB = 'motionScout.tab.v1';
   function tabFromHash() {
@@ -2097,7 +2097,7 @@
     return TABS.indexOf(h) >= 0 ? h : OLD_HASH[h] || null;
   }
   function showTab(tab, keepScroll) {
-    if (TABS.indexOf(tab) < 0) tab = 'play';
+    if (TABS.indexOf(tab) < 0) tab = 'build';
     Array.prototype.forEach.call(document.querySelectorAll('[data-views]'), function (el) {
       el.hidden = el.getAttribute('data-views').split(' ').indexOf(tab) < 0;
     });
@@ -2124,64 +2124,12 @@
   window.addEventListener('hashchange', function () {
     var ch = creatorFromHash();
     if (ch) { if (!document.body.getAttribute('data-tab')) showTab('leaderboard'); pendingCreator = ch; renderAll(); return; }
-    var tab = tabFromHash() || 'play', pnl = pnlLink();
+    var tab = tabFromHash() || 'build', pnl = pnlLink();
     if ($('detail').open) $('detail').close(); // a link inside a creator's page went to another tab
     if (location.hash.replace(/^#/, '') !== tab) history.replaceState(null, '', '#' + tab); // old section links → tab name
     showTab(tab);
     if (pnl) openPnl();
   });
-
-  /* ---------- how to play: card deck ---------- */
-  // Cards lie in a stack. Tapping the top card throws it to the back of the deck; Back brings
-  // the last card to the front. `deckOrder` holds card indexes from top to bottom.
-  var deck = $('deck'), deckCards = deck ? Array.prototype.slice.call(deck.querySelectorAll('.deck-card')) : [];
-  var deckOrder = deckCards.map(function (c, i) { return i; }), deckBusy = false;
-  var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function layoutDeck() {
-    deckOrder.forEach(function (idx, p) {
-      var c = deckCards[idx], shown = p < 4;
-      c.style.zIndex = String(deckCards.length - p);
-      c.style.transform = 'translateY(' + (shown ? p * 14 : 42) + 'px) scale(' + (shown ? 1 - p * 0.045 : 0.865) + ')';
-      c.style.opacity = shown ? '1' : '0';
-      c.classList.toggle('is-top', p === 0);
-      c.setAttribute('aria-hidden', String(p !== 0));
-    });
-    if ($('deck-pos')) $('deck-pos').textContent = (deckOrder[0] + 1) + ' / ' + deckCards.length;
-  }
-  function deckNext() {
-    if (deckBusy || !deckCards.length) return;
-    var top = deckCards[deckOrder[0]];
-    deckOrder.push(deckOrder.shift());
-    layoutDeck(); // the next card rises right away, while the old top card flies out
-    if (reduceMotion) return;
-    deckBusy = true;
-    top.style.zIndex = String(deckCards.length + 1);
-    top.style.opacity = '1';
-    top.style.transform = 'translate(118%, 30px) rotate(12deg)';
-    setTimeout(function () { top.style.zIndex = '0'; layoutDeck(); deckBusy = false; }, 330);
-  }
-  function deckBack() {
-    if (deckBusy || !deckCards.length) return;
-    deckOrder.unshift(deckOrder.pop());
-    var c = deckCards[deckOrder[0]];
-    if (!reduceMotion) {
-      c.style.transition = 'none';
-      c.style.zIndex = String(deckCards.length + 1);
-      c.style.opacity = '1';
-      c.style.transform = 'translate(-118%, 30px) rotate(-12deg)';
-      void c.offsetWidth; // apply the start position before animating in
-      c.style.transition = '';
-    }
-    layoutDeck();
-  }
-  if (deck) {
-    layoutDeck();
-    deck.addEventListener('click', deckNext);
-    deck.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowRight') { e.preventDefault(); deckNext(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); deckBack(); }
-    });
-  }
 
   function fDay(t) { return new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
 
@@ -2303,8 +2251,7 @@
       return;
     }
     if (t.closest('[data-cm-clear]')) { cmFilter = null; renderMap(); return; }
-    var dk = t.closest('[data-deck]');
-    if (dk) { if (dk.dataset.deck === '1') deckNext(); else deckBack(); return; }
+
     var sb = t.closest('[data-sort]');
     if (sb) {
       var key = sb.dataset.sort;
@@ -2422,8 +2369,8 @@
         importWallet();
       }, 500);
     }
-    var pnl = pnlLink(), tab = pendingCreator ? 'leaderboard' : tabFromHash() || lsGet(LS_TAB) || 'play';
-    if (TABS.indexOf(tab) < 0) tab = 'play';
+    var pnl = pnlLink(), tab = pendingCreator ? 'leaderboard' : tabFromHash() || lsGet(LS_TAB) || 'build';
+    if (TABS.indexOf(tab) < 0) tab = 'build';
     if (!pendingCreator && location.hash.replace(/^#/, '') !== tab) history.replaceState(null, '', '#' + tab);
     showTab(tab);
     if (pnl) openPnl();
