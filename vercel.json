@@ -10,6 +10,10 @@
     {
       "source": "/wrapped",
       "destination": "/wrapped.html"
+    },
+    {
+      "source": "/live/:name(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|card|wrapped)",
+      "destination": "https://45-76-86-120.sslip.io/api/:name"
     }
   ],
   "images": {

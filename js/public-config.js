@@ -48,31 +48,36 @@
   };
 
   // The data answers (/api/sales, /api/packs, /api/locks …) come from our own server, so Vercel's free plan isn't
-  // spent on them; if it doesn't answer (down, slow, 5xx), the same request goes to the site's /api, which since 28 Dec 2026
-  // only redirects to that server: a second try. The site and its pictures stay on Vercel. localStorage motionScout.dataServer = 'on' or
-  // 'off' overrides the default (on, except on localhost, which runs its own /api).
+  // spent on them. Some networks, antiviruses and extensions block that address ("Failed to fetch"): then, or when it's slow
+  // or answers 5xx, the same request goes to the site's own /live/…, which Vercel passes on to the server (a rewrite, no function).
+  // localStorage motionScout.dataServer = 'on' or 'off' overrides the default (on, except on localhost, which runs its own /api).
   var DATA_SERVER = 'https://45-76-86-120.sslip.io', DATA_ROUTES = /\/api\/(sales|packs|locks|tournament|prelock|official|metrics|launch|tokens|scores|data|wrapped)(?=[?#]|$)/;
   var DOWN_KEY = 'motionScout.dataServerDown', DOWN_FOR = 5 * 60e3, downAt = 0;
   function serverOn() {
     var pick = null;
     try { pick = root.localStorage.getItem('motionScout.dataServer'); downAt = Math.max(downAt, Number(root.sessionStorage.getItem(DOWN_KEY)) || 0); } catch (e) {}
     if (pick === 'off' || Date.now() - downAt < DOWN_FOR) return false;
-    return pick === 'on' || !/^(localhost|127\.0\.0\.1)$/.test(root.location.hostname);
+    return pick === 'on' || !LOCAL.test(root.location.hostname);
   }
   function markDown() { downAt = Date.now(); try { root.sessionStorage.setItem(DOWN_KEY, String(downAt)); } catch (e) {} }
+  var LOCAL = /^(localhost|127\.0\.0\.1)$/;
   MS.apiFetch = function (url, init) {
     var m = DATA_ROUTES.exec(String(url));
-    if (!m || !serverOn()) return root.fetch(url, init);
+    if (!m) return root.fetch(url, init);
+    var vercel = function () {
+      if (LOCAL.test(root.location.hostname)) return root.fetch(url, init);
+      return root.fetch((/\.vercel\.app$/.test(root.location.hostname) ? '' : 'https://motion-scout.vercel.app') + String(url).slice(m.index).replace('/api/', '/live/'), init);
+    };
+    if (!serverOn()) return vercel();
     var own = DATA_SERVER + String(url).slice(m.index), ctl = root.AbortController ? new AbortController() : null, timer = 0;
     var opts = Object.assign({}, init);
     if (ctl) {
       opts.signal = init && init.signal && root.AbortSignal && AbortSignal.any ? AbortSignal.any([init.signal, ctl.signal]) : (init && init.signal) || ctl.signal;
-      timer = setTimeout(function () { ctl.abort(); }, 15000);
+      timer = setTimeout(function () { ctl.abort(); }, /[?&]wallet=/.test(url) ? 15000 : 8000); // a wallet is read from the chain while you wait
     }
-    var vercel = function () { return root.fetch(String(url).replace(/^https?:\/\/[^/]+(?=\/api\/)/, /\.vercel\.app$/.test(root.location.hostname) ? '' : 'https://motion-scout.vercel.app'), init); };
     return root.fetch(own, opts).then(function (r) {
       clearTimeout(timer);
-      if (r.status >= 500 || r.status === 429) { markDown(); return vercel(); }
+      if (r.status >= 500) { markDown(); return vercel(); }
       return r;
     }, function (e) {
       clearTimeout(timer);
